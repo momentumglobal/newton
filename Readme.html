@@ -172,7 +172,7 @@
         <li><strong>Visibility.</strong> The five personal lists (<code>CONFIG.PDP.PERSONAL_LIST_KEYS</code>) carry per-item permissions set by the PDP access flow (Power Automate, N-435: employee, line manager and CSD edit; <code>ReadOnlyEmails</code> read). Screens also filter by the record&rsquo;s own snapshot emails (<code>pdpAccessFor()</code>), because an admin token returns every row. Blind scoring is kept on screen for a record&rsquo;s own line manager / CSD even though a CSD holds the Admin role (<code>pdpScoreViewer()</code>).</li>
         <li><strong>Power Automate flows.</strong> The PDP access flow (locks item permissions after create, re-runs when <code>AccessKey</code> is stale) and the <em>PDP score reveal</em> flow (N-442: stamps <code>ScoresRevealedAt</code> and grants each side read on the other&rsquo;s score rows). Both are built by hand in Power Automate, outside the repo (see specs/N-435.md and specs/N-442-guide.md).</li>
         <li><strong>Notifications.</strong> Reminders (prep due soon, meetings overdue, actions due soon) go out in On mode only, never in Pilot, and never for anything due before <code>AppSettings.PDPRemindersFrom</code> (default 1 Jan 2027). Calibration release sends <code>pdpReleased</code> in On mode only.</li>
-        <li><strong>Go-live gate.</strong> The non-admin live Graph checks (read, edit, sign, tracker and scoring writes) cannot be proved until a non-admin user runs a PDP meeting; they are tracked as backlog N-448 and the manual run N-449. Set <code>PDPRemindersFrom</code> before switching PDP On.</li>
+        <li><strong>Go-live gate.</strong> The read, edit, sign and tracker checks are proved on live Graph. The non-admin blind-scoring and calibration checks are carried by backlog N-556 and must pass before the July 2027 Bi-Annual; until they do, non-admin managers do not score a Bi-Annual. Set <code>PDPRemindersFrom</code> before switching PDP On.</li>
         <li><strong>Where the detail is.</strong> File map: the <code>js/pdp-*.js</code> rows (Files section). Lists and columns: the PDP* rows and AppSettings / People / Notifications (SharePoint section). Access: the PDP rows of the access matrix (Roles section). Config: <code>CONFIG.PDP</code> in config.js.</li>
       </ul>
 
@@ -1761,6 +1761,17 @@ js/diag-buffer.js &rarr; js/frame-guard.js &rarr; js/theme-init.js &rarr; js/ven
     <div class="section" id="sec-changelog" style="display:none">
       <div class="section-title">Changelog</div>
             <p class="section-intro">Significant changes shipped to the live repo.</p>
+
+      <div class="changelog-entry">
+        <div class="changelog-date">November 2026</div>
+        <div class="changelog-title">Development &amp; Performance (PDP) epic closed (N-432 &rarr; N-449)</div>
+        <ul>
+          <li>The PDP epic is closed (28 Nov 2026). Development &amp; Performance runs in My Momentum and the People module for the Delivery team: four meeting types over a 12-month cycle, a goals and actions tracker, Bi-Annual self and blind manager scoring with calibration and progression readiness, an Off / Pilot / On switch, reminders (On mode only), the cycle engine, and framework and template editors on PDP Setup. One spec per task: <code>newton-pipeline/specs/</code>.</li>
+          <li>Go-live gate: the read, edit, sign and tracker checks are proved. The non-admin blind-scoring and calibration checks move to N-556, to be run before the July 2027 Bi-Annual.</li>
+          <li>Epic close-out: N-432 archived with its tasks. The changelog already holds only October and November 2026, so nothing was trimmed.</li>
+          <li><strong>Result:</strong> docs only, no code change.</li>
+        </ul>
+      </div>
 
       <div class="changelog-entry">
         <div class="changelog-date">November 2026</div>

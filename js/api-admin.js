@@ -234,6 +234,65 @@ async function checkDiagnosticsPurgeAllowed() {
       : { ok: false, reason: 'Only an Admin can purge Diagnostics rows.' };
   } catch (e) {
     console.warn('N-564: Diagnostics purge permission check failed', e);
-    return { ok: false, reason: 'Could not confirm your permissions. Nothing was deleted.' };
+     return { ok: false, reason: 'Could not confirm your permissions. Nothing was deleted.' };
+  }
+}
+
+// N-565 (R4-3 / S-11): list growth telemetry. All reads/writes of the ListGrowth list live here.
+// The whole (tiny, one row a month) list; the default projection comes from CONFIG.LIST_FIELDS.ListGrowth.
+async function getListGrowthRows() {
+  return getItems('ListGrowth', '');
+}
+
+// Serialized size of each delta baseline THIS TAB holds. sessionStorage is per tab, so the admin tab may hold
+// none: an absent entry is simply not reported (never 0). No Graph call, and it never bootstraps a baseline.
+function readDeltaBaselineSizes() {
+  const raw = {};
+  try {
+    if (typeof sessionStorage === 'undefined') return {};
+    ((CONFIG.DELTA && CONFIG.DELTA.enrolledLists) || []).forEach(name => {
+      const v = sessionStorage.getItem(_deltaKey(name));
+      if (typeof v === 'string' && v) raw[name] = v;
+    });
+  } catch (e) {
+    return {};
+  }
+  return lgBaselineSizes(raw);
+}
+
+// First write per month only. No row for this month -> create it (counts + baselines). A row exists -> Counts
+// and RecordedAt are NEVER touched; the one later write is adding BaselineBytes when the stored column is
+// empty and this tab now holds a baseline. Returns 'created' | 'baseline-added' | 'exists' | 'skipped'.
+// Throws on a Graph failure (the caller turns it into a status; it must never break Data Health).
+async function recordListGrowthSnapshot(counts, baselineBytes) {
+  if (!counts || !Object.keys(counts).some(k => typeof counts[k] === 'number')) return 'skipped';
+  const now = new Date();
+  const month = lgMonthKey(now);
+  _cacheInvalidate('ListGrowth');
+  const rows = (await getItems('ListGrowth', '')).map(lgParseRow).filter(p => p.month === month);
+  if (!rows.length) {
+    await createItem('ListGrowth', lgBuildSnapshot(counts, baselineBytes, now));
+    return 'created';
+  }
+  rows.sort((a, b) => (a.recordedAt < b.recordedAt ? -1 : a.recordedAt > b.recordedAt ? 1 : 0));
+  const first = rows[0];
+  const live = lgBuildSnapshot({}, baselineBytes, now).BaselineBytes;
+  if (!Object.keys(first.baselineBytes).length && live !== '{}') {
+    await updateItem('ListGrowth', first.id, { BaselineBytes: live });
+    return 'baseline-added';
+  }
+  return 'exists';
+}
+
+// Fresh, fail-closed: only a full Config Panel role (Admin) records. Same shape as checkDiagnosticsPurgeAllowed.
+async function checkListGrowthWriteAllowed() {
+  try {
+    const role = await getEffectiveRole(getCurrentUser().email);
+    return hasFullConfigPanel(role)
+      ? { ok: true, reason: '' }
+      : { ok: false, reason: 'Only an Admin records list growth.' };
+  } catch (e) {
+    console.warn('N-565: list growth permission check failed', e);
+    return { ok: false, reason: 'Could not confirm your permissions.' };
   }
 }

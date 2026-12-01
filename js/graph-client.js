@@ -433,6 +433,10 @@ const FIELD_ALIASES = {
   // RoleHistory entry below). Registering here also enrols the list in
   // N-154's Data Health row-count watch, which is wanted.
   AnomalyAcks: {},
+  // ── List growth telemetry (N-565 / R4-3) ───────────────────
+  // {} is deliberate (display-name columns; see AnomalyAcks above). Registering also enrols the list in
+  // the Data Health row-count watch.
+  ListGrowth: {},
   // ── CoE Hiring Plan ───────────────────────────────────────
   CoEPlanRows:     {},
   CoEPlanForecast: {},

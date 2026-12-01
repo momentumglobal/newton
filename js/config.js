@@ -763,6 +763,10 @@ const CONFIG = {
       'Title', 'CheckType', 'SubjectKey', 'Signature', 'Note',
       'AcknowledgedBy', 'AcknowledgedAt', 'Status',
     ],
+    // ── List growth telemetry (N-565 / R4-3) ────────────────────
+    // 'Title' is the month as 'YYYY-MM' TEXT; 'RecordedAt' a text ISO instant; 'Counts' and
+    // 'BaselineBytes' are multi-line text columns holding compact JSON objects keyed by list name.
+    ListGrowth: ['Title', 'RecordedAt', 'Counts', 'BaselineBytes'],
   },
 
   // ── SharePoint list-view threshold guard (F-10 / N-092) ────────────
@@ -771,6 +775,27 @@ const CONFIG = {
   // (5,000 rows scanned by a filtered/sorted query on an unindexed column)
   // is fixed by SharePoint itself and is not configurable.
   LIST_ROW_COUNT_WARNING_THRESHOLD: 4000,
+
+  // N-565 (R4-3 / S-11). List growth telemetry on Admin > Data Health: one ListGrowth row per month
+  // (first admin open of the month; manual cadence, R4-D6). The growth rate is the average change per
+  // month across the last forecastWindow snapshots, shown from forecastMinSnapshots; "crosses N in ~M
+  // months" is measured against LIST_ROW_COUNT_WARNING_THRESHOLD above (not repeated here) and is shown as
+  // "More than 5 years" past forecastHorizonMonths. triggers = the recorded revisit triggers, evaluated
+  // against live row counts and the last recorded delta-baseline sizes:
+  //   metric 'rows'          at: null  -> LIST_ROW_COUNT_WARNING_THRESHOLD
+  //   metric 'baselineBytes' list '*delta' -> every list in CONFIG.DELTA.enrolledLists, each on its own
+  // Quoted from: N-140 / N-158 (WeeklyActivity past ~1,500 rows, Placements above 4,000) and R4-12 / N-574
+  // (a delta baseline above ~1 MB).
+  LIST_GROWTH: {
+    forecastWindow:        3,
+    forecastMinSnapshots:  2,
+    forecastHorizonMonths: 60,
+    triggers: [
+      { id: 'wa-rows',     list: 'WeeklyActivity', metric: 'rows',          at: 1500,    ref: 'N-140 / N-158' },
+      { id: 'pl-rows',     list: 'Placements',     metric: 'rows',          at: null,    ref: 'N-140' },
+      { id: 'delta-bytes', list: '*delta',         metric: 'baselineBytes', at: 1048576, ref: 'R4-12 / N-574' },
+    ],
+  },
 
   // N-154 (F-10b). Data Health watches EVERY list registered in
   // FIELD_ALIASES. This is the opt-OUT, and it ships empty on purpose.

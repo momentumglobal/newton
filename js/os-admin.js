@@ -483,6 +483,7 @@ function deactivateGhost() {
 async function buildDataHealthTab() {
   const data = await _dhFetchSectionData();
   return _dhRenderRowCountsHtml(data)
+    + _dhRenderListGrowthHtml(data)
     + _dhRenderDataIntegrityHtml(data)
     + _dhRenderHeadcountIntegrityHtml(data)
     + _dhRenderSlaTargetsHtml(data)
@@ -518,6 +519,10 @@ async function _dhFetchSectionData() {
   // rest of this function takes a while.
   const deniedLists = lists.map(l => wasListDenied(l));
   const excludedLists = CONFIG.DATA_HEALTH_EXCLUDED_LISTS || [];
+
+  // N-565 (R4-3 / S-11): record this month's counts (first open of the month only), then read the history.
+  // Reuses the counts above (no extra list reads). Never throws.
+  const growth = await _dhFetchListGrowth(lists, counts, deniedLists);
 
   const { ok: nullProjectOk, count: nullProjectCount } = await getWeeklyActivityNullProjectCount();
   const { ok: nullWeekEndingOk, count: nullWeekEndingCount } = await getWeeklyActivityNullWeekEndingCount();
@@ -624,7 +629,7 @@ async function _dhFetchSectionData() {
   }
 
   return {
-    lists, counts, deniedLists, excludedLists,
+    lists, counts, deniedLists, excludedLists, growth,
     ptColumns, slaTargets, projectTeamIntegrity, pdpIdentity, onboardingPlans,
     nullProjectOk, nullProjectCount, nullWeekEndingOk, nullWeekEndingCount,
     statusByList,
@@ -681,6 +686,156 @@ async function _dhFetchAnomalies() {
 }
 
 
+// ── Data Health Tab — data fetch: list growth (N-565, R4-3 / S-11) ──────
+// Records the month's counts once (an Admin only), then reads the ListGrowth history. A count that failed
+// on a readable list means the month is NOT recorded (a partial snapshot must never be locked in); a
+// restricted list this account cannot read is simply absent. ListGrowth itself is ignored in that check so
+// a missing list reports 'failed' (the real cause) and not 'incomplete'. Never throws: telemetry must not
+// take Data Health down.
+async function _dhFetchListGrowth(lists, counts, deniedLists) {
+  const month = lgMonthKey(new Date());
+  const countMap = {};
+  let incomplete = false;
+  lists.forEach((l, i) => {
+    if (typeof counts[i] === 'number') countMap[l] = counts[i];
+    else if (!(deniedLists && deniedLists[i]) && l !== 'ListGrowth') incomplete = true;
+  });
+  let status;
+  try {
+    if (incomplete) status = 'incomplete';
+    else if (!(await checkListGrowthWriteAllowed()).ok) status = 'read-only';
+    else status = await recordListGrowthSnapshot(countMap, readDeltaBaselineSizes());
+  } catch (e) {
+    console.warn('Data Health: list growth recording failed', e);
+    status = 'failed';
+  }
+  let rows = [];
+  try {
+    rows = await getListGrowthRows();
+  } catch (e) {
+    console.warn('Data Health: list growth read failed', e);
+  }
+  return { rows, status, month, liveBaselines: readDeltaBaselineSizes() };
+}
+
+// ── Data Health Tab — render: List Growth (N-565) ────────────────────
+const _DH_GROWTH_STATUS = {
+  'created':        m => 'Recorded this month\'s counts (' + m + ').',
+  'exists':         m => 'Already recorded for ' + m + '.',
+  'baseline-added': m => 'Baseline size added to ' + m + '.',
+  'skipped':        m => 'Nothing to record for ' + m + '.',
+  'incomplete':     m => 'Not recorded for ' + m + ': some counts failed (see the browser console).',
+  'read-only':      m => 'Not recorded for ' + m + ': only an Admin records list growth.',
+  'failed':         m => 'Could not record ' + m + ' (see the browser console). Does the ListGrowth list exist?',
+};
+
+function _dhGrowthForecastCell(f, threshold) {
+  const n = v => v.toLocaleString('en-GB');
+  if (f.state === 'over')      return '<span class="dh-badge dh-badge-warn">At or over ' + n(threshold) + '</span>';
+  if (f.state === 'nohistory') return '<span class="dh-muted">Not enough history</span>';
+  if (f.state === 'flat')      return '<span class="dh-muted">Not growing</span>';
+  if (f.state === 'far')       return '<span class="dh-muted">More than ' + (CONFIG.LIST_GROWTH.forecastHorizonMonths / 12) + ' years</span>';
+  return '~' + f.months + (f.months === 1 ? ' month' : ' months');
+}
+
+function _dhGrowthPerMonthCell(perMonth) {
+  if (perMonth == null) return '<span class="dh-muted">Not enough history</span>';
+  const r = Math.round(perMonth * 10) / 10;
+  return (r > 0 ? '+' : r < 0 ? '\u2212' : '') + Math.abs(r).toLocaleString('en-GB');
+}
+
+function _dhGrowthValueText(t) {
+  if (t.value === null) return '<span class="dh-muted">Not measured</span>';
+  return t.metric === 'baselineBytes'
+    ? Math.round(t.value / 1024).toLocaleString('en-GB') + ' KB'
+    : t.value.toLocaleString('en-GB');
+}
+
+function _dhGrowthAtText(t) {
+  return t.metric === 'baselineBytes'
+    ? Math.round(t.at / 1024).toLocaleString('en-GB') + ' KB'
+    : t.at.toLocaleString('en-GB');
+}
+
+function _dhRenderListGrowthHtml(data) {
+  const g = data.growth || { rows: [], status: 'failed', month: '', liveBaselines: {} };
+  const cfg = CONFIG.LIST_GROWTH;
+  const threshold = CONFIG.LIST_ROW_COUNT_WARNING_THRESHOLD;
+  const parsed = (g.rows || []).map(lgParseRow).filter(p => p.monthIdx !== null).sort((a, b) => a.monthIdx - b.monthIdx);
+  const latest = parsed.length ? parsed[parsed.length - 1] : null;
+
+  const rowsNow = {};
+  data.lists.forEach((l, i) => { if (typeof data.counts[i] === 'number') rowsNow[l] = data.counts[i]; });
+  const baselines = Object.assign({}, latest ? latest.baselineBytes : {}, g.liveBaselines || {});
+  const enrolled = (CONFIG.DELTA && CONFIG.DELTA.enrolledLists) || [];
+
+  const tableRows = data.lists.map(l => {
+    const series = lgSeries(parsed, l, 'rows');
+    if (!series.length) return '';
+    const current = typeof rowsNow[l] === 'number' ? rowsNow[l] : series[series.length - 1].value;
+    const f = lgForecast(series, current, threshold, cfg);
+    return `
+    <tr>
+      <td>${escHtml(l)}</td>
+      <td>${current.toLocaleString('en-GB')}</td>
+      <td>${_dhGrowthPerMonthCell(f.perMonth)}</td>
+      <td>${_dhGrowthForecastCell(f, threshold)}</td>
+    </tr>`;
+  }).join('');
+
+  const trig = lgEvaluateTriggers({ rows: rowsNow, baselineBytes: baselines }, cfg.triggers, threshold, enrolled);
+  const trigBadge = t => t.value === null ? '<span class="dh-muted">Not measured</span>'
+    : t.reached ? '<span class="dh-badge dh-badge-warn">Reached</span>'
+    : '<span class="dh-badge dh-badge-success">Not reached</span>';
+  const trigLabel = t => escHtml(t.list) + (t.metric === 'baselineBytes' ? ' delta baseline' : ' rows');
+  const trigRows = trig.map(t => `
+    <tr>
+      <td>${trigLabel(t)}</td>
+      <td>${_dhGrowthValueText(t)}</td>
+      <td>${_dhGrowthAtText(t)}</td>
+      <td>${escHtml(t.ref)}</td>
+      <td>${trigBadge(t)}</td>
+    </tr>`).join('');
+
+  const baseRows = trig.filter(t => t.metric === 'baselineBytes' && t.value !== null).map(t => `
+    <tr>
+      <td>${escHtml(t.list)}</td>
+      <td>${_dhGrowthValueText(t)}</td>
+      <td>${trigBadge(t)}</td>
+    </tr>`).join('');
+
+  const msg = (_DH_GROWTH_STATUS[g.status] || _DH_GROWTH_STATUS.failed)(escHtml(g.month));
+  return `    <h3>List Growth</h3>
+    <p class="dh-note">
+      Counts are recorded once a month, the first time an Admin opens this tab; a month nobody opened has no
+      point, and nothing runs on a schedule. Growth is the average change per month across the last
+      ${cfg.forecastWindow} snapshots (shown from ${cfg.forecastMinSnapshots}). Delta baseline sizes are only
+      recorded when the browser tab holds one.
+    </p>
+    <p class="dh-muted">${msg}</p>
+    <div class="table-scroll">
+    <table class="data-table dh-table">
+      <thead><tr><th>List</th><th>Rows now</th><th>Per month</th><th>Crosses ${threshold.toLocaleString('en-GB')}</th></tr></thead>
+      <tbody>${tableRows || emptyStateRow({ colspan: 4, icon: 'database', message: 'No history recorded yet.' })}</tbody>
+    </table>
+    </div>
+${baseRows ? `    <h4>Delta baselines</h4>
+    <div class="table-scroll">
+    <table class="data-table dh-table-tight">
+      <thead><tr><th>List</th><th>Size</th><th>Status</th></tr></thead>
+      <tbody>${baseRows}</tbody>
+    </table>
+    </div>
+` : ''}    <h4>Revisit triggers</h4>
+    <div class="table-scroll">
+    <table class="data-table dh-table-tight">
+      <thead><tr><th>Trigger</th><th>Now</th><th>Threshold</th><th>Recorded in</th><th>Status</th></tr></thead>
+      <tbody>${trigRows}</tbody>
+    </table>
+    </div>
+`;
+}
+
 // ── Data Health Tab — render: List Row Counts ────────────────────────
 function _dhRenderRowCountsHtml(data) {
   const { lists, counts, deniedLists, excludedLists } = data;
@@ -708,7 +863,8 @@ function _dhRenderRowCountsHtml(data) {
         : 'No lists are excluded.'}
       An em-dash means the count failed, not that the list is empty — the
       browser console names which. "No access" means this account cannot read
-      the list (CONFIG.RESTRICTED_LISTS), so no count is available.
+      the list (CONFIG.RESTRICTED_LISTS), so no count is available. Each
+      month's counts are kept in the List Growth panel below.
     </p>
     <div class="table-scroll">
     <table class="data-table dh-table">

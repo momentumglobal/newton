@@ -1447,7 +1447,7 @@ const CONFIG = {
     // sales-router.js restricts DMs to that page; model visibility is
     // scoped to AssignedDMEmail in lci-pages.js. N-331: the sales role gets
     // the whole module, all models.
-    { key: 'sales',     name: 'Sales',            icon: 'trending-up', desc: 'LCI Modeling, Sales Pipeline & Revenue Tracking', homeOrder: 3,  href: 'sales.html',            live: true, roles: ['admin','leadership','sales','delivery_manager'] },
+    { key: 'sales',     name: 'Sales & Consulting', icon: 'trending-up', desc: 'LCI Modeling, Sales Pipeline & Revenue Tracking', homeOrder: 3,  href: 'sales.html',            live: true, roles: ['admin','leadership','sales','delivery_manager'] },
     { key: 'command',   name: 'Command Centre',   icon: 'monitor',      href: 'command-centre.html',   live: true, roles: ['admin','leadership'] },
     // N-551 (AMCP-7): Newton for Claude install page for every role that can use the tools. Dropdown only: no desc / homeOrder, so no home tile; not in mobile-app.js's MOBILE_MODULES (Windows desktop only).
     { key: 'claude',    name: 'Newton for Claude', icon: 'download',     href: 'newton-for-claude.html', live: true, roles: ['admin','leadership','delivery_manager','talent_partner'] },

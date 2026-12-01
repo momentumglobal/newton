@@ -5,7 +5,7 @@ let _salesResolvedRole = null;  // set by sales-app.js on init
 
 function renderSalesNav(role) {
   renderModuleNav({
-    subtitle:         'Sales',
+    subtitle:         'Sales & Consulting',
     currentModuleKey: 'sales',
     toggleFn:         'toggleSalesModuleDropdown',
     pages:            getSalesAccessiblePages(role),

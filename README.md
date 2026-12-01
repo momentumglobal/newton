@@ -13,7 +13,7 @@ Newton is a static web application hosted on GitHub Pages, with Microsoft Azure 
 | Reporting | `reporting.html` | Admin, Delivery Manager, Talent Partner, Leadership; People Ops (Projects only, N-365) |
 | Market Analytics | `market-reporting.html` | Admin, Delivery Manager, Talent Partner |
 | People | `people.html` | Admin, Leadership, People Ops (full); Delivery Manager, Talent Partner, Sales & Marketing and Staff (Org Chart only; PDP Setup is Admin and People Ops) |
-| Sales | `sales.html` | Admin, Leadership; Delivery Manager (LCI Cost Models only) |
+| Sales & Consulting | `sales.html` | Admin, Leadership; Delivery Manager (LCI Cost Models only) |
 | My Momentum | `my-momentum.html` | All roles (home greeting card, sidebar name block, Command Bar). Tabs show only when relevant: My History (join date, projects completed, total hires and your project record), My Details (everyone with a People row; Admin / People Ops also pick other people; restricted `PeopleDetails` list, N-456), My Scorecard (you have activity), My Development, and My Team (Development from the PDP gate; Team Scorecards for line managers and Admin / Leadership / People Ops; scorecards moved from People in N-453). User guide: `my-momentum-user-guide.html` |
 | MG Command Centre | `command-centre.html` | Admin, Leadership |
 | Newton OS Admin | `admin.html` | Admin only |

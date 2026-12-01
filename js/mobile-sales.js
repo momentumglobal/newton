@@ -17,7 +17,7 @@ function msFmtForecastDate(iso) {
 
 // --- Forecast list ---
 async function mobileRenderSalesForecast(main) {
-  mobileSetTitle('Sales', 'Forecast');
+  mobileSetTitle('Sales & Consulting', 'Forecast');
   main.innerHTML = skeletonList(5);   // N-418
 
   try {
@@ -67,7 +67,7 @@ async function mobilePullRefreshSalesForecast() {
 
 // --- Add / Edit forecast form ---
 async function mobileSalesForecastForm(editId) {
-  mobileSetTitle(editId ? 'Edit Forecast' : 'Add Forecast', 'Sales');
+  mobileSetTitle(editId ? 'Edit Forecast' : 'Add Forecast', 'Sales & Consulting');
   const main = document.getElementById('m-main');
   main.innerHTML = skeletonPanel(6);   // N-418
 

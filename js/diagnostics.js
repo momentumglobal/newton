@@ -7,7 +7,9 @@
 //
 // LOAD ORDER: must load immediately after js/api.js in every shell. Depends
 // on CONFIG (config.js), getGhostUser (utils.js), getCurrentUser/isSignedIn
-// (auth.js) and createDiagnostic (api.js). Deliberately DOM-free so the one
+// (auth.js) and createDiagnostic (api.js). N-563: also writes the sampled
+// Graph-metrics row (flushGraphMetrics) from js/graph-metrics.js, which loads
+// before graph-client.js. Deliberately DOM-free so the one
 // file works unmodified across all nine shells, including mobile.html (no
 // theme-init.js) and admin.html/survey.html (no nav-core.js).
 //
@@ -32,6 +34,9 @@
 
 const DIAG_SEEN_KEY  = 'newton_diag_seen';
 const DIAG_COUNT_KEY = 'newton_diag_count';
+// N-563: the sampled Graph-metrics rows spend THIS counter, never newton_diag_count, so
+// they cannot use up CONFIG.DIAGNOSTICS.maxPerSession.
+const DIAG_METRICS_COUNT_KEY = 'newton_diag_metrics_count';
 
 // Shell filename -> module key. The five switcher modules map to their
 // CONFIG.OS_MODULES keys so N-173 can group consistently with the rest of
@@ -95,7 +100,20 @@ function diagStackHead(stack) {
   return lines.length > 1 ? lines[1] : lines[0];
 }
 
-function reportError(errorType, message, stack) {
+// N-563: the trace fields a Graph failure carries on its Error (graph-client.js:_graphError,
+// or a network failure that never got an answer). Only fields actually present are returned,
+// so rows without a trace are written exactly as before and the four Diagnostics columns are
+// only ever sent when there is something to put in them.
+function diagTrace(err) {
+  if (!err || typeof err !== 'object' || !err.clientRequestId) return null;
+  const t = { ClientRequestId: String(err.clientRequestId).slice(0, 36) };
+  if (err.graphRequestId) t.GraphRequestId = String(err.graphRequestId).slice(0, 36);
+  if (Number.isFinite(err.status)) t.HttpStatus = err.status;
+  if (err.graphPath) t.GraphPath = String(err.graphPath).slice(0, 255);
+  return t;
+}
+
+function reportError(errorType, message, stack, trace) {
   if (_reporting) return;                      // (a) re-entrancy guard
   _reporting = true;
   try {
@@ -158,6 +176,7 @@ function reportError(errorType, message, stack) {
       OccurredAt: new Date().toISOString(),
       ErrorType:  errorType,
       Status:     'new',
+      ...(trace || {}),
     // NOT awaited, and the .catch is mandatory — (b) above: an uncaught
     // rejection here would fire unhandledrejection, a handler this very
     // file owns.
@@ -188,18 +207,64 @@ window.addEventListener('error', function (e) {
   if (!stack && e.filename) {
     stack = e.filename + ':' + (e.lineno || 0) + ':' + (e.colno || 0);
   }
-  reportError('error', e.message, stack);
+  reportError('error', e.message, stack, diagTrace(e.error));
 });
 
 window.addEventListener('unhandledrejection', function (e) {
   // e.reason may be an Error, a string, or any value at all.
   const reason = e.reason;
   if (reason instanceof Error) {
-    reportError('unhandledrejection', reason.message, reason.stack);
+    reportError('unhandledrejection', reason.message, reason.stack, diagTrace(reason));
   } else {
     reportError('unhandledrejection', String(reason), '');
   }
 });
+
+// N-563 (R4-1 / S-5): write ONE sampled Graph-metrics row for this page load. Scheduled once
+// at the bottom of this file; every guard is checked at fire time so the kill switches are live.
+// Same safety rules as reportError: Ghost Mode writes nothing, a signed-out session writes
+// nothing, the slot is spent BEFORE the write, and the write's .catch is mandatory (a rejection
+// here would fire unhandledrejection, a handler this file owns). The row is Status 'info', so
+// Error Telemetry (Status 'new') never shows it.
+function flushGraphMetrics() {
+  try {
+    const cfg  = (typeof CONFIG !== 'undefined' && CONFIG.DIAGNOSTICS) || null;
+    const mcfg = cfg && cfg.metrics;
+    if (!cfg || !cfg.enabled || !mcfg || !mcfg.enabled) return;
+    if (typeof gmSnapshot !== 'function') return;
+    if (getGhostUser()) return;
+    if (!isSignedIn()) return;
+    if (!gmSampleSession(mcfg.sampleOneIn, Math.random(),
+      k => sessionStorage.getItem(k), (k, v) => sessionStorage.setItem(k, v))) return;
+    const snap = gmSnapshot(Math.round(mcfg.flushAfterMs / 1000));
+    if (!snap.req) return;
+    const sent = Number(sessionStorage.getItem(DIAG_METRICS_COUNT_KEY) || 0) || 0;
+    if (sent >= mcfg.maxPerSession) return;
+    sessionStorage.setItem(DIAG_METRICS_COUNT_KEY, String(sent + 1));
+    snap.sid   = sessionStorage.getItem(GM_SID_KEY) || '';
+    snap.build = CONFIG.APP_BUILD;
+    createDiagnostic({
+      Title:      'graph-metrics',
+      UserEmail:  (getCurrentUser().email || '').toLowerCase(),
+      Module:     diagModule(),
+      Page:       diagPage(),
+      Message:    gmFitMessage(snap, cfg.maxMessageChars),
+      Stack:      '',
+      UserAgent:  String(navigator.userAgent || '').slice(0, 255),
+      OccurredAt: new Date().toISOString(),
+      ErrorType:  'metrics',
+      Status:     'info',
+    }).catch(e => console.warn('Diagnostics: metrics write failed —', e && e.message));
+  } catch (e) {
+    console.warn('Diagnostics: metrics flush failed —', e && e.message);
+  }
+}
+(function scheduleGraphMetricsFlush() {
+  const mcfg = (typeof CONFIG !== 'undefined' && CONFIG.DIAGNOSTICS && CONFIG.DIAGNOSTICS.metrics) || null;
+  if (mcfg && mcfg.enabled && mcfg.flushAfterMs > 0 && typeof setTimeout === 'function') {
+    setTimeout(flushGraphMetrics, mcfg.flushAfterMs);
+  }
+})();
 
 // Drain the early-load buffer (N-179 / js/diag-buffer.js), if present. This
 // is the ONLY call to reportError() from outside this file's own two

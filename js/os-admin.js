@@ -494,7 +494,8 @@ async function buildDataHealthTab() {
     + _dhRenderWeeklyAnomaliesHtml(data)
     + _dhRenderIndexStatusHtml(data)
     + _dhRenderSchemaCheckHtml(data)
-    + _dhRenderErrorTelemetryHtml(data);
+    + _dhRenderErrorTelemetryHtml(data)
+    + _dhRenderGraphHealthHtml(data);
 }
 
 // Diagnostics ErrorTypes Error Telemetry never shows. 'scope-shadow' = the retired
@@ -607,6 +608,20 @@ async function _dhFetchSectionData() {
     onboardingPlans = { ok: false, checks: [] };
   }
 
+  // N-563 (R4-1 / S-5): sampled Graph metrics rows. Never throws: a failed read is
+  // { ok: false } and renders as Query error, never zeros; a 403 (Tier 2 lock) is { denied }.
+  let graphMetrics;
+  try {
+    const gmRows = await getGraphMetricRows();
+    const gmCfg = CONFIG.DIAGNOSTICS.metrics;
+    graphMetrics = wasListDenied('Diagnostics')
+      ? { ok: true, denied: true, agg: null }
+      : { ok: true, denied: false, agg: gmAggregate(gmRows, Date.now(), gmCfg.panelDays, gmCfg.throttleWatchPct) };
+  } catch (e) {
+    console.warn('Data Health: Graph metrics read failed', e);
+    graphMetrics = { ok: false, denied: false, agg: null };
+  }
+
   return {
     lists, counts, deniedLists, excludedLists,
     ptColumns, slaTargets, projectTeamIntegrity, pdpIdentity, onboardingPlans,
@@ -616,6 +631,7 @@ async function _dhFetchSectionData() {
     diagList,
     anomalies,
     headcountIntegrity,
+    graphMetrics,
   };
 }
 
@@ -1675,6 +1691,55 @@ function _dhRenderSchemaCheckHtml(data) {
 }
 
 // ── Data Health Tab — render: Error Telemetry ────────────────────────
+// ── Data Health Tab — render: Graph health (N-563 / R4-1 / S-5) ──────
+// Built from the sampled metrics rows (diagnostics.js:flushGraphMetrics); every number comes from
+// gmAggregate (graph-metrics.js). Read-only. The watch level is CONFIG.DIAGNOSTICS.metrics.throttleWatchPct.
+function _dhRenderGraphHealthHtml(data) {
+  const gm = data.graphMetrics;
+  const mcfg = CONFIG.DIAGNOSTICS.metrics;
+  const fmt = n => Number(n).toLocaleString('en-GB');
+  const pct = n => (Math.round(n * 10) / 10).toLocaleString('en-GB') + '%';
+  let body;
+  if (!gm || !gm.ok) {
+    body = '<p class="dh-note"><span class="dh-badge dh-badge-warn">Query error</span> The metrics rows could not be read; the browser console has the reason.</p>';
+  } else if (gm.denied) {
+    body = '<p class="dh-note"><span class="dh-muted">No access</span> This account cannot read the Diagnostics list (CONFIG.RESTRICTED_LISTS).</p>';
+  } else {
+    const a = gm.agg;
+    const listRows = a.lists.map(l => `
+    <tr>
+      <td>${escHtml(l.list)}</td>
+      <td>${fmt(l.req)}</td>
+      <td>${fmt(l.p50)}</td>
+      <td>${fmt(l.p95)}</td>
+      <td>${fmt(l.worstP95)}</td>
+    </tr>`).join('');
+    body = `
+    <p class="dh-note">
+      ${fmt(a.pageLoads)} sampled page loads from ${fmt(a.sessions)} sessions &middot;
+      ${fmt(a.req)} requests &middot; ${pct(a.retryPct)} retried &middot;
+      ${fmt(a.timeouts)} timeouts &middot; ${fmt(a.fail)} failed calls &middot;
+      429 seen in ${pct(a.pct429)} of sampled sessions (watch level ${mcfg.throttleWatchPct}%)
+      ${a.over ? '<span class="dh-badge dh-badge-warn">Amber</span>' : ''}
+      ${a.skipped ? ' &middot; ' + fmt(a.skipped) + ' unreadable rows skipped' : ''}
+    </p>
+    <div class="table-scroll">
+    <table class="data-table dh-table">
+      <thead><tr><th>List</th><th>Requests</th><th>Typical p50 (ms)</th><th>Typical p95 (ms)</th><th>Worst p95 (ms)</th></tr></thead>
+      <tbody>${listRows || emptyStateRow({ colspan: 5, icon: 'database', message: 'No metrics rows yet.' })}</tbody>
+    </table>
+    </div>`;
+  }
+  return `    <h3>Graph health (last ${mcfg.panelDays} days)</h3>
+    <p class="dh-note">
+      How Newton's SharePoint calls are performing (N-563). One in ${mcfg.sampleOneIn} sessions
+      reports, so these figures are a sample. Typical is the median across page loads; worst is
+      the highest page-load p95. Batched reads share one round trip, so their latency is the
+      batch's. Timeouts read 0 until the Graph timeout lands (N-569).
+    </p>${body}
+`;
+}
+
 function _dhRenderErrorTelemetryHtml(data) {
   const { diagList } = data;
   const diagTableRows = diagList.map(g => {

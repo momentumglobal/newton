@@ -7,6 +7,8 @@
 // Loads after permissions.js and straight before api.js in every shell.
 // Executes ONE statement at load — _ssPurgeStaleBuilds(), below — which reads
 // CONFIG (config.js) and is a no-op without sessionStorage (tests/run.js).
+// N-563: stamps a client-request-id on every call and feeds js/graph-metrics.js (optional;
+// every hook is guarded, so this file also runs without it).
 // Runtime dependencies: getToken (auth.js), isRestrictedList /
 // isListAccessDenied / isDenialFresh (permissions.js), toast (ui-kit.js,
 // refreshData only, typeof-guarded).
@@ -536,15 +538,60 @@ async function graphRequest(method, path, body = null) {
   });
 }
 
+// ── Request tracing + metrics hooks (N-563 / R4-1 / S-5) ─────────────
+// Every Graph call carries a `client-request-id` GUID, so a failed call can be matched to
+// Microsoft's server logs. CONFIG.DIAGNOSTICS.tracing is the kill switch. The id, Graph's
+// own request-id and the path WITHOUT its query string (filters can hold emails) ride on the
+// thrown Error (_graphError) and js/diagnostics.js writes them to the Diagnostics columns.
+function _newClientRequestId() {
+  if (typeof crypto !== 'undefined' && crypto && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  // The Newton for Claude bundle's vm context may have no `crypto`: RFC 4122 v4 from Math.random.
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+    const r = Math.floor(Math.random() * 16);
+    return (c === 'x' ? r : (r % 4) + 8).toString(16);
+  });
+}
+// A path safe to store: no query string, and nothing after the ':' of a drive path-addressed
+// call (/me/drive/root:/<folder names the user typed>). Capped at the Diagnostics column width.
+function _tracePath(path) {
+  let p = String(path || '').split('?')[0];
+  const colon = p.indexOf(':/');
+  if (colon !== -1) p = p.slice(0, colon + 1);
+  return p.slice(0, 255);
+}
+function _tracingOn() {
+  return !!(CONFIG.DIAGNOSTICS && CONFIG.DIAGNOSTICS.tracing);
+}
+function _nowMs() {
+  return (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+}
+// Calls a js/graph-metrics.js hook when that file is loaded. Metrics must never break
+// transport: absent file, absent hook or a throw inside it are all silent no-ops.
+function _metric(hook, ...args) {
+  try {
+    const fn = (typeof globalThis !== 'undefined') ? globalThis[hook] : undefined;
+    if (typeof fn === 'function') fn(...args);
+  } catch (e) { /* never let telemetry fail a request */ }
+}
+
 // N-285: every Graph failure is built here so the HTTP status survives on the
 // Error (err.status) — before this, status was discarded and nothing could
 // tell a 403 from a 500. The message is exactly what it was before (Graph's
 // own message, else "HTTP <status>"), so no existing caller changes.
-function _graphError(status, body) {
+function _graphError(status, body, trace) {
   const detail = body && body.error;
   const e = new Error((detail && detail.message) || `HTTP ${status}`);
   e.status = status;
   e.graphCode = (detail && detail.code) || '';
+  // N-563: trace = { clientRequestId, path, requestId }. Graph's request-id is read from the
+  // JSON error body first (always readable); the response header is best effort because
+  // the browser only exposes it if Graph's CORS response lists it.
+  if (trace) {
+    const inner = detail && detail.innerError;
+    e.clientRequestId = trace.clientRequestId || '';
+    e.graphRequestId = (inner && inner['request-id']) || trace.requestId || '';
+    e.graphPath = _tracePath(trace.path);
+  }
   return e;
 }
 
@@ -562,13 +609,30 @@ async function _graphRequestSolo(method, path, body = null) {
     },
   };
   if (body) opts.body = JSON.stringify(body);
+  // N-563: one GUID per call, reused across its 429/503 retries.
+  const clientRequestId = _tracingOn() ? _newClientRequestId() : '';
+  if (clientRequestId) opts.headers["client-request-id"] = clientRequestId;
   // N-082: retry 429/503 only — throttle responses were rejected, not
   // applied, so re-POSTing is safe. Everything else throws immediately.
   const { maxAttempts, baseDelayMs } = CONFIG.GRAPH_RETRY;
   let res;
   for (let attempt = 1; ; attempt++) {
-    res = await fetch(`${GRAPH}${path}`, opts);
+    const t0 = _nowMs();
+    try {
+      res = await fetch(`${GRAPH}${path}`, opts);
+    } catch (netErr) {
+      // The request never got an answer (offline, DNS, CORS): Graph has no log of it, but
+      // the id and path still say which call it was.
+      _metric('gmNoteRequest', path, true);
+      if (netErr && typeof netErr === 'object' && clientRequestId) {
+        netErr.clientRequestId = clientRequestId;
+        netErr.graphPath = _tracePath(path);
+      }
+      throw netErr;
+    }
+    _metric('gmNoteAttempt', path, _nowMs() - t0, res.status);
     if ((res.status === 429 || res.status === 503) && attempt < maxAttempts) {
+      _metric('gmNoteRetry');
       const ra = Number(res.headers.get('Retry-After'));
       const waitMs = ra > 0 ? ra * 1000 : baseDelayMs * Math.pow(2, attempt - 1);
       await new Promise(resolve => setTimeout(resolve, waitMs));
@@ -576,9 +640,12 @@ async function _graphRequestSolo(method, path, body = null) {
     }
     break;
   }
+  _metric('gmNoteRequest', path, !res.ok);
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw _graphError(res.status, err);
+    throw _graphError(res.status, err, {
+      clientRequestId, path, requestId: (res.headers && res.headers.get && res.headers.get('request-id')) || '',
+    });
   }
   if (res.status === 204) return null;
   return res.json();
@@ -618,8 +685,13 @@ async function _dispatchBatchGroup(group) {
   }
   try {
     const results = await _dispatchBatchChunk(group);
-    for (const { status, body, item } of results) {
+    for (const { status, body, item, clientRequestId, ms } of results) {
+      // N-563: the envelope's latency is what each caller waited, so it is the sample for
+      // each sub-request's list. A 429/503 sub-request is counted as a request by its solo
+      // fallback below, not here.
+      _metric('gmNoteAttempt', item.path, ms, status);
       if (status >= 200 && status < 300) {
+        _metric('gmNoteRequest', item.path, false);
         item.resolve(body);
       } else if (status === 429 || status === 503) {
         // Don't retry inside the batch — fall back to a solo, retryable
@@ -627,13 +699,17 @@ async function _dispatchBatchGroup(group) {
         // rather than reimplementing per-sub-request backoff bookkeeping.
         _graphRequestSolo('GET', item.path, null).then(item.resolve, item.reject);
       } else {
-        item.reject(_graphError(status, body));
+        _metric('gmNoteRequest', item.path, true);
+        item.reject(_graphError(status, body, { clientRequestId, path: item.path }));
       }
     }
   } catch (e) {
     // The outer envelope itself failed (after retry) — every item in this
     // group fails together, same as if each had made its own failed call.
-    for (const item of group) item.reject(e);
+    for (const item of group) {
+      _metric('gmNoteRequest', item.path, true);
+      item.reject(e);
+    }
   }
 }
 async function _dispatchBatchChunk(group) {
@@ -641,12 +717,18 @@ async function _dispatchBatchChunk(group) {
   // this ticket exists for. Never call getToken() per sub-request.
   const token = await getToken();
   if (!token) throw new Error("Not authenticated");
+  // N-563: the envelope and every sub-request each carry their own GUID.
+  const tracing = _tracingOn();
+  const ids = group.map(() => (tracing ? _newClientRequestId() : ''));
   const requests = group.map((item, i) => ({
     id: String(i),
     method: 'GET',
     url: item.path,
-    headers: { "Prefer": "HonorNonIndexedQueriesWarningMayFailRandomly" },
+    headers: ids[i]
+      ? { "Prefer": "HonorNonIndexedQueriesWarningMayFailRandomly", "client-request-id": ids[i] }
+      : { "Prefer": "HonorNonIndexedQueriesWarningMayFailRandomly" },
   }));
+  const envelopeId = tracing ? _newClientRequestId() : '';
   const opts = {
     method: 'POST',
     headers: {
@@ -655,11 +737,18 @@ async function _dispatchBatchChunk(group) {
     },
     body: JSON.stringify({ requests }),
   };
+  if (envelopeId) opts.headers["client-request-id"] = envelopeId;
   const { maxAttempts, baseDelayMs } = CONFIG.GRAPH_RETRY;
+  _metric('gmNoteBatch');
   let res;
+  let ms = 0;
   for (let attempt = 1; ; attempt++) {
+    const t0 = _nowMs();
     res = await fetch(`${GRAPH}/$batch`, opts);
+    ms = _nowMs() - t0;
     if ((res.status === 429 || res.status === 503) && attempt < maxAttempts) {
+      _metric('gmNoteAttempt', '/$batch', ms, res.status);
+      _metric('gmNoteRetry');
       const ra = Number(res.headers.get('Retry-After'));
       const waitMs = ra > 0 ? ra * 1000 : baseDelayMs * Math.pow(2, attempt - 1);
       await new Promise(resolve => setTimeout(resolve, waitMs));
@@ -668,8 +757,11 @@ async function _dispatchBatchChunk(group) {
     break;
   }
   if (!res.ok) {
+    _metric('gmNoteAttempt', '/$batch', ms, res.status);
     const err = await res.json().catch(() => ({}));
-    throw _graphError(res.status, err);
+    throw _graphError(res.status, err, {
+      clientRequestId: envelopeId, path: '/$batch', requestId: (res.headers && res.headers.get && res.headers.get('request-id')) || '',
+    });
   }
   const data = await res.json();
   const byId = new Map((data.responses || []).map(r => [String(r.id), r]));
@@ -677,7 +769,7 @@ async function _dispatchBatchChunk(group) {
   // preserves requests[] order.
   return group.map((item, i) => {
     const r = byId.get(String(i)) || { status: 502, body: { error: { message: 'No matching batch response' } } };
-    return { id: String(i), status: r.status, body: r.body, item };
+    return { id: String(i), status: r.status, body: r.body, item, clientRequestId: ids[i], ms };
   });
 }
  

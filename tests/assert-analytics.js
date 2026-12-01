@@ -626,7 +626,8 @@ ASSERTIONS.push(
       _assertEqual(Object.keys(FIELD_ALIASES).includes('AnomalyAcks'), true, 'AC8 registered, so watched by N-154');
       _assertEqual((CONFIG.DATA_HEALTH_EXCLUDED_LISTS || []).includes('AnomalyAcks'), false, 'AC8 not opted out of the row-count watch');
       _assertEqual(FIELD_ALIASES.Diagnostics, {}, 'AC8 Diagnostics unchanged');
-      _assertEqual(CONFIG.LIST_FIELDS.Diagnostics.length, 10, 'AC8 Diagnostics projection unchanged');
+      // N-563: the ten error-telemetry columns plus the four Graph trace columns (ClientRequestId, GraphRequestId, HttpStatus, GraphPath).
+      _assertEqual(CONFIG.LIST_FIELDS.Diagnostics.length, 14, 'AC8 Diagnostics projection: ten telemetry + four trace columns (N-563)');
       const n = CONFIG.WEEKLY_ANOMALIES.acknowledge.noteMaxChars;
       _assertEqual(Number.isInteger(n) && n > 0, true, 'AC13 noteMaxChars is a positive integer');
     },

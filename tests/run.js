@@ -86,6 +86,7 @@ const SOURCE_FILES = [
   path.join(JS_DIR, 'onboarding-welcome.js'),  // N-516: pure welcome-email builder (straight after onboarding-team.js)
   path.join(JS_DIR, 'onboarding-reminders.js'), // N-503: pure onboarding reminder rules (straight after onboarding-team.js)
   path.join(JS_DIR, 'starter-folder-logic.js'),
+  path.join(JS_DIR, 'graph-metrics.js'),   // N-563: Graph request counters + metrics maths (pure); straight before graph-client.js
   path.join(JS_DIR, 'graph-client.js'),
   path.join(JS_DIR, 'api.js'),
   path.join(JS_DIR, 'api-access.js'),
@@ -214,6 +215,7 @@ const SOURCE_FILES = [
   path.join(TESTS_DIR, 'assert-md-guide.js'),     // N-401
   path.join(TESTS_DIR, 'assert-notifications.js'),   // N-425
   path.join(TESTS_DIR, 'assert-weekly-activity.js'),   // N-548
+  path.join(TESTS_DIR, 'assert-graph-metrics.js'),     // N-563 (pure parts; the fetch-level checks are tests/graph-trace-check.js)
   path.join(TESTS_DIR, 'assert-role-stage.js'),        // N-549
   path.join(TESTS_DIR, 'assert-report-narrative.js'),  // N-550
   path.join(TESTS_DIR, 'assert-coe-plan-logic.js'),    // N-555
@@ -398,7 +400,8 @@ const mcpWatchdog = setTimeout(() => {
     .concat(await require('./mcp-weekly-check.js').run())   // N-548: log_weekly_activity through the real loader + armed write shim
     .concat(await require('./mcp-stage-check.js').run())   // N-549: update_role_stage + the shared Stage sequence through the same loader and shim
     .concat(await require('./mcp-report-check.js').run())   // N-550: report_facts + draft_report_narrative through the same loader and shim
-    .concat(await require('./mcp-plan-check.js').run());   // N-555: hiring_plan + report_facts' hiringPlan section through the same loader
+    .concat(await require('./mcp-plan-check.js').run())   // N-555: hiring_plan + report_facts' hiringPlan section through the same loader
+    .concat(await require('./graph-trace-check.js').run());   // N-563: client-request-id on the wire, error trace fields, the sampled metrics row
   clearTimeout(mcpWatchdog);
   for (const c of mcpChecks) {
     if (c.ok) {

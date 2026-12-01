@@ -751,6 +751,8 @@ const CONFIG = {
     Diagnostics: [
       'Title', 'UserEmail', 'Module', 'Page', 'Message', 'Stack',
       'UserAgent', 'OccurredAt', 'ErrorType', 'Status',
+      // N-563: Graph request tracing. Written only when a Graph failure carries them.
+      'ClientRequestId', 'GraphRequestId', 'HttpStatus', 'GraphPath',
     ],
     // ── WeeklyActivity anomaly acknowledgements (N-273) ─────────
     // 'AcknowledgedAt' is a TEXT column holding an ISO 8601 instant, not a
@@ -1415,6 +1417,25 @@ const CONFIG = {
     maxPerSession:   20,
     maxMessageChars: 1000,
     maxStackChars:   2000,
+    // N-563 (R4-1 / S-5). tracing: stamp a client-request-id header on every Graph call and
+    // carry it (plus Graph's request-id, status and the path WITHOUT its query string) on a
+    // failed call's Error; diagnostics.js writes them to four Diagnostics columns. Live
+    // kill switch: false sends no header, and every call behaves exactly as before.
+    tracing:         true,
+    // metrics: js/graph-metrics.js counts requests / retries / 429s / timeouts and latency per
+    // list on every page load; 1 in sampleOneIn sessions writes ONE row (ErrorType 'metrics',
+    // Status 'info') flushAfterMs after the page loads. maxPerSession is its OWN cap, never
+    // spent from the one above. throttleWatchPct is the S-10 circuit-breaker trigger: the
+    // Graph health panel flags it when more than this % of sampled sessions saw a 429.
+    metrics: {
+      enabled:           true,
+      sampleOneIn:       10,      // 0 = never write a row
+      flushAfterMs:      60000,
+      maxPerSession:     10,
+      maxSamplesPerList: 200,     // latency samples kept per list per page load
+      panelDays:         7,
+      throttleWatchPct:  1,
+    },
   },
 
   // N-367 / N-368 (PT-7, PT-8): project visibility, the default Project Dashboard

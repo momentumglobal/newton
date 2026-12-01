@@ -166,3 +166,10 @@ async function createSlaDefaultRows(rows) {
   }
   return out;
 }
+
+// N-563 (R4-1 / S-5): the sampled Graph-metrics rows behind Data Health → Graph health. They are
+// Diagnostics rows with Status 'info' (diagnostics.js:flushGraphMetrics), so getDiagnostics()
+// (Status 'new') never returns them. The time window is applied by gmAggregate (OccurredAt is text).
+async function getGraphMetricRows() {
+  return getItems('Diagnostics', "fields/Status eq 'info'");
+}

@@ -24,11 +24,11 @@ async function getColumnIndexStatus(listName, columnNames) {
 // to read it directly.
 //
 // Expected set: CONFIG.LIST_FIELDS[list] where a projection entry exists
-// (16 lists, "projected"); otherwise Object.keys(FIELD_ALIASES[list]) (the
-// other 15). When that array is empty (9 lists registered as {} with no
+// ("projected"; 40 of 56 lists after N-566); otherwise Object.keys(FIELD_ALIASES[list])
+// (the rest, 16 lists on the STAR_READ_ALLOWED list). When that array is empty (lists registered as {} with no
 // projection), no Graph call is made at all — nothing to check.
 //
-// "Unexpected" is only computed for projected lists: the 15 non-projected
+// "Unexpected" is only computed for projected lists: the non-projected
 // lists are read with fields($select=*), so there is no closed expected set
 // to diff an extra column against.
 //
@@ -72,8 +72,9 @@ async function getUserAssignments(projectId) {
 }
 
 // ── Project Team report (N-361 / PT-1) ───────────────────────────────
-// Assignments is read with $select=* (no LIST_FIELDS entry), so a missing new column does not
-// show in Schema Check — this preflight is what the Data Health section trusts. A failed read
+// Assignments is projected (N-566) with the columns the app writes, so a new column must be added to
+// CONFIG.LIST_FIELDS.Assignments before anything can read it. This preflight is what the Data Health
+// section trusts for the Project Team columns, whichever way Schema Check is configured. A failed read
 // is { ok: false }, never "missing".
 async function getAssignmentTeamColumnStatus() {
   try {

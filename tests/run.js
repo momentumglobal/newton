@@ -159,6 +159,7 @@ const SOURCE_FILES = [
   path.join(TESTS_DIR, 'lint-escaping.js'),
   path.join(TESTS_DIR, 'lint-vendor.js'),
   path.join(TESTS_DIR, 'lint-shared-files.js'),   // N-470 (reuses _vendorStripJsComments)
+  path.join(TESTS_DIR, 'lint-list-projections.js'),   // N-566
   path.join(TESTS_DIR, 'lint-graph-crud.js'),     // N-470
   path.join(TESTS_DIR, 'lint-load-lists.js'),     // N-470
   path.join(TESTS_DIR, 'lint-icons.js'),
@@ -220,6 +221,7 @@ const SOURCE_FILES = [
   path.join(TESTS_DIR, 'assert-graph-metrics.js'),     // N-563 (pure parts; the fetch-level checks are tests/graph-trace-check.js)
   path.join(TESTS_DIR, 'assert-diag-retention.js'),   // N-564 (pure parts; the purge / audit / gate checks are tests/diag-retention-check.js)
   path.join(TESTS_DIR, 'assert-list-growth.js'),   // N-565 (pure parts; the record / gate / Data Health checks are tests/list-growth-check.js)
+  path.join(TESTS_DIR, 'assert-list-projections.js'),   // N-566
   path.join(TESTS_DIR, 'assert-role-stage.js'),        // N-549
   path.join(TESTS_DIR, 'assert-report-narrative.js'),  // N-550
   path.join(TESTS_DIR, 'assert-coe-plan-logic.js'),    // N-555

@@ -173,3 +173,67 @@ async function createSlaDefaultRows(rows) {
 async function getGraphMetricRows() {
   return getItems('Diagnostics', "fields/Status eq 'info'");
 }
+
+// N-564 (R4-2 / S-6): Diagnostics retention. Rows for the purge preview: id + OccurredAt only, read
+// UNFILTERED (a $filter on the unindexed OccurredAt text column is exposed to the list-view threshold;
+// the date test is done in JS by drSelectPurgeable). The cache is cleared first so a purge never
+// plans from a stale read. A restricted-list denial returns [] (caller asks wasListDenied).
+async function getDiagnosticsRetentionRows() {
+  _cacheInvalidate('Diagnostics');
+  return getItems('Diagnostics', '', 'Id,OccurredAt');
+}
+
+// Delete `ids` in chunks of CONFIG.DIAGNOSTICS.purgeChunkSize (concurrent inside a chunk, chunks one
+// after another). 404 = already gone = deleted. A chunk where EVERY delete failed (permission,
+// throttling) aborts the run, so a refused purge never reports success. Never throws.
+async function purgeDiagnosticsRows(ids, onProgress) {
+  const out = { deleted: 0, failed: 0, firstError: '', aborted: false };
+  const chunks = drChunk(ids, CONFIG.DIAGNOSTICS.purgeChunkSize);
+  for (const chunk of chunks) {
+    const res = await Promise.allSettled(chunk.map(id => deleteItem('Diagnostics', id)));
+    let bad = 0;
+    res.forEach(r => {
+      if (r.status === 'fulfilled' || (r.reason && r.reason.status === 404)) { out.deleted++; return; }
+      bad++;
+      if (!out.firstError) out.firstError = (r.reason && r.reason.message) || String(r.reason);
+    });
+    out.failed += bad;
+    if (typeof onProgress === 'function') onProgress(out.deleted + out.failed, ids.length);
+    if (bad === chunk.length) { out.aborted = true; break; }
+  }
+  return out;
+}
+
+// One audit row per purge. OccurredAt is now, so it outlives its own purge. Status 'audit' keeps it out
+// of Error Telemetry ('new') and out of Graph health ('info'). Best effort: a failed write only warns.
+async function writeDiagnosticsPurgeAudit(result) {
+  try {
+    await createDiagnostic({
+      Title:      'diagnostics-purge',
+      UserEmail:  (getCurrentUser().email || '').toLowerCase(),
+      Module:     'admin',
+      Page:       'datahealth',
+      Message:    drAuditMessage(result),
+      Stack:      '',
+      UserAgent:  String(navigator.userAgent || '').slice(0, 255),
+      OccurredAt: new Date().toISOString(),
+      ErrorType:  'purge',
+      Status:     'audit',
+    });
+  } catch (e) {
+    console.warn('Diagnostics purge: audit row failed -', e && e.message);
+  }
+}
+
+// Fresh, fail-closed: only a full Config Panel role (Admin) may purge. Same shape as checkAdminDelete.
+async function checkDiagnosticsPurgeAllowed() {
+  try {
+    const role = await getEffectiveRole(getCurrentUser().email);
+    return hasFullConfigPanel(role)
+      ? { ok: true, reason: '' }
+      : { ok: false, reason: 'Only an Admin can purge Diagnostics rows.' };
+  } catch (e) {
+    console.warn('N-564: Diagnostics purge permission check failed', e);
+    return { ok: false, reason: 'Could not confirm your permissions. Nothing was deleted.' };
+  }
+}

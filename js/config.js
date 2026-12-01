@@ -1436,6 +1436,12 @@ const CONFIG = {
       panelDays:         7,
       throttleWatchPct:  1,
     },
+    // N-564 (R4-2 / S-6): Diagnostics retention (R4-D3). Rows older than retentionDays can be purged by
+    // an Admin from Data Health; manual only, nothing is scheduled (R4-D6). One purge run deletes at most
+    // purgeMaxPerRun rows, oldest first; deletes go purgeChunkSize at a time (js/diag-retention.js).
+    retentionDays:   90,
+    purgeMaxPerRun:  1000,
+    purgeChunkSize:  10,
   },
 
   // N-367 / N-368 (PT-7, PT-8): project visibility, the default Project Dashboard

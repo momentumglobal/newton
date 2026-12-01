@@ -495,12 +495,13 @@ async function buildDataHealthTab() {
     + _dhRenderIndexStatusHtml(data)
     + _dhRenderSchemaCheckHtml(data)
     + _dhRenderErrorTelemetryHtml(data)
-    + _dhRenderGraphHealthHtml(data);
+    + _dhRenderGraphHealthHtml(data)
+    + _dhRenderDiagRetentionHtml();
 }
 
 // Diagnostics ErrorTypes Error Telemetry never shows. 'scope-shadow' = the retired
-// N-367 access-shadow rows: not errors, and never deleted (N-472 moved the value here
-// from CONFIG.ACCESS_SCOPE).
+// N-367 access-shadow rows: not errors (N-472 moved the value here from CONFIG.ACCESS_SCOPE).
+// N-564: they are purged by age like every other row (Diagnostics retention).
 const DH_RETIRED_ERROR_TYPES = ['scope-shadow'];
 
 // ── Data Health Tab — data fetch (no DOM) ────────────────────────────
@@ -1764,7 +1765,8 @@ function _dhRenderErrorTelemetryHtml(data) {
     <p class="dh-note">
       Uncaught errors and unhandled promise rejections from any Newton screen
       (N-172), grouped by message. Acknowledging a group clears it from this
-      view — the underlying Diagnostics rows are never deleted.
+      view — the underlying Diagnostics rows are not deleted. Rows older than
+      ${CONFIG.DIAGNOSTICS.retentionDays} days can be purged (Diagnostics retention, below).
     </p>
     <div class="table-scroll">
     <table class="data-table dh-table">
@@ -1774,6 +1776,67 @@ function _dhRenderErrorTelemetryHtml(data) {
     </div>
   `;
 }
+// ── Data Health Tab — Diagnostics retention (N-564 / R4-2 / S-6) ─────
+// A manual, Admin-only purge of rows older than CONFIG.DIAGNOSTICS.retentionDays. No count is read on
+// page load: the preview happens when the button is clicked. The rules are in diag-retention.js, the
+// reads and deletes in api-admin.js.
+function _dhRenderDiagRetentionHtml() {
+  const d = CONFIG.DIAGNOSTICS;
+  return `    <h3>Diagnostics retention</h3>
+    <p class="dh-note">
+      Diagnostics rows older than ${d.retentionDays} days can be purged here, whatever their status.
+      Purging is manual; nothing runs on a schedule. Error history and the Error Telemetry counts reset
+      beyond that window. Each run deletes up to ${d.purgeMaxPerRun.toLocaleString('en-GB')} rows, oldest first.
+    </p>
+    <p><button class="btn-secondary"${act('dhPurgeDiagnostics')}>Purge old rows&hellip;</button></p>
+  `;
+}
+
+// The toast after a purge: what went, what failed, what is left.
+function _dhPurgeToast(result, remaining) {
+  const n = v => v.toLocaleString('en-GB');
+  let msg = 'Deleted ' + n(result.deleted) + ' old rows';
+  if (result.failed) msg += ', ' + n(result.failed) + ' failed';
+  if (result.aborted) return { msg: msg + '. Stopped: ' + result.firstError, type: 'error' };
+  if (remaining > 0) msg += '. ' + n(remaining) + ' older rows remain: run again';
+  return { msg, type: result.failed ? 'error' : 'success' };
+}
+
+async function dhPurgeDiagnostics() {
+  const btn = event?.target;   // N-106 pattern: capture before the first await
+  const n = v => v.toLocaleString('en-GB');
+  const gate = await checkDiagnosticsPurgeAllowed();
+  if (!gate.ok) { toast(gate.reason, { type: 'error' }); return; }
+  let rows;
+  try { rows = await getDiagnosticsRetentionRows(); } catch (e) {
+    toast('Could not read Diagnostics: ' + e.message + '. Nothing was deleted.', { type: 'error' });
+    return;
+  }
+  if (wasListDenied('Diagnostics')) { toast('No access to the Diagnostics list.', { type: 'error' }); return; }
+  const days = CONFIG.DIAGNOSTICS.retentionDays;
+  const sel = drSelectPurgeable(rows, Date.now(), days);
+  if (!sel.eligible) {
+    toast('Nothing older than ' + days + ' days' + (sel.unreadable ? '; ' + n(sel.unreadable) + ' rows have no readable date and were kept' : ''));
+    return;
+  }
+  const plan = drPlanRun(sel.ids, CONFIG.DIAGNOSTICS.purgeMaxPerRun);
+  const cutoff = new Date(sel.cutoffIso).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+  if (!(await confirmModal({
+    title: 'Purge old Diagnostics rows?',
+    message: n(sel.eligible) + ' rows are older than ' + cutoff + '. Delete the oldest ' + n(plan.run.length)
+      + ' now? This cannot be undone and may take a minute.'
+      + (plan.remaining ? ' ' + n(plan.remaining) + ' more would remain.' : ''),
+    confirmLabel: 'Delete', danger: true,
+  }))) return;
+  setButtonLoading(btn);
+  const result = await purgeDiagnosticsRows(plan.run);
+  await writeDiagnosticsPurgeAudit({ days, cutoffIso: sel.cutoffIso, deleted: result.deleted, failed: result.failed, remaining: sel.eligible - result.deleted });
+  clearButtonLoading(btn);
+  const t = _dhPurgeToast(result, sel.eligible - result.deleted);
+  toast(t.msg, { type: t.type });
+  await renderOsAdminPage('datahealth');
+}
+
 async function acknowledgeDiagnosticsGroup(idsCsv) {
   // N-106 pattern: capture the button synchronously — the implicit global
   // `event` is only populated during the synchronous dispatch, so reading it
@@ -1814,6 +1877,7 @@ registerActions({
   restoreFunnelFlag,
   acknowledgeFunnelFlag,
   acknowledgeDiagnosticsGroup,
+  dhPurgeDiagnostics,
   runProjectTeamReport,
   downloadProjectTeamCsv,
   runPdpWorkEmailPreview,

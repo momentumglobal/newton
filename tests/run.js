@@ -102,6 +102,7 @@ const SOURCE_FILES = [
   path.join(JS_DIR, 'bizgoals-data.js'),     // N-532: pure Goals & Actions rules (after bizgoals-config.js)
   path.join(JS_DIR, 'bizgoals-track.js'),    // N-533: pure Goals & Actions tracker rules (after bizgoals-data.js)
   path.join(JS_DIR, 'api-bizgoals.js'),      // N-532: declarations only (Graph calls run only when a function is called)
+  path.join(JS_DIR, 'diag-retention.js'),   // N-564: Diagnostics retention rules (pure; declarations only; straight before api-admin.js)
   path.join(JS_DIR, 'api-admin.js'),   // N-381: declarations only; createSlaDefaultRows is asserted
   path.join(JS_DIR, 'api-pdp-core.js'), // N-479: PDP switch, access report / re-point, update writers (before api-pdp.js)
   path.join(JS_DIR, 'api-pdp.js'),     // N-433: declarations only
@@ -216,6 +217,7 @@ const SOURCE_FILES = [
   path.join(TESTS_DIR, 'assert-notifications.js'),   // N-425
   path.join(TESTS_DIR, 'assert-weekly-activity.js'),   // N-548
   path.join(TESTS_DIR, 'assert-graph-metrics.js'),     // N-563 (pure parts; the fetch-level checks are tests/graph-trace-check.js)
+  path.join(TESTS_DIR, 'assert-diag-retention.js'),   // N-564 (pure parts; the purge / audit / gate checks are tests/diag-retention-check.js)
   path.join(TESTS_DIR, 'assert-role-stage.js'),        // N-549
   path.join(TESTS_DIR, 'assert-report-narrative.js'),  // N-550
   path.join(TESTS_DIR, 'assert-coe-plan-logic.js'),    // N-555
@@ -401,7 +403,8 @@ const mcpWatchdog = setTimeout(() => {
     .concat(await require('./mcp-stage-check.js').run())   // N-549: update_role_stage + the shared Stage sequence through the same loader and shim
     .concat(await require('./mcp-report-check.js').run())   // N-550: report_facts + draft_report_narrative through the same loader and shim
     .concat(await require('./mcp-plan-check.js').run())   // N-555: hiring_plan + report_facts' hiringPlan section through the same loader
-    .concat(await require('./graph-trace-check.js').run());   // N-563: client-request-id on the wire, error trace fields, the sampled metrics row
+    .concat(await require('./graph-trace-check.js').run())   // N-563: client-request-id on the wire, error trace fields, the sampled metrics row
+    .concat(await require('./diag-retention-check.js').run());   // N-564: purge chunks / abort / 404, the audit row, the Admin gate, the unfiltered read
   clearTimeout(mcpWatchdog);
   for (const c of mcpChecks) {
     if (c.ok) {

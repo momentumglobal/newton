@@ -599,12 +599,24 @@ function withViewTransition(renderFn) {
       window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
     return renderFn();
   }
-  return document.startViewTransition(() => {
+  const vt = document.startViewTransition(() => {
     const pending = renderFn();
     if (pending && typeof pending.catch === 'function') {
       pending.catch(e => console.error('withViewTransition: render failed', e));
     }
   });
+  // N-561: Chrome skips a transition (document hidden, DOM-update timeout,
+  // prepaint check failed) by rejecting ready / finished / updateCallbackDone.
+  // Nothing awaits them, so each rejection surfaced as an unhandledrejection in
+  // Diagnostics. The skipped transition still ran the render callback, so this is
+  // noise only. Handlers must attach in the same tick; render errors are logged
+  // by the pending.catch above, not here.
+  ['ready', 'finished', 'updateCallbackDone'].forEach(k => {
+    if (vt && vt[k] && typeof vt[k].catch === 'function') {
+      vt[k].catch(e => console.debug('withViewTransition: transition skipped (' + k + ')', e));
+    }
+  });
+  return vt;
 }
 
 // ── Staggered entrance (N-417 / VF-6) ───────────────────────────────────

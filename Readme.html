@@ -1764,6 +1764,14 @@ js/diag-buffer.js &rarr; js/frame-guard.js &rarr; js/theme-init.js &rarr; js/ven
 
       <div class="changelog-entry">
         <div class="changelog-date">December 2026</div>
+        <div class="changelog-title">Diagnostics no longer logs skipped page transitions (N-561)</div>
+        <ul>
+          <li><code>withViewTransition()</code> now handles the <code>ready</code>, <code>finished</code> and <code>updateCallbackDone</code> rejections Chrome raises when it skips a cross-fade (tab hidden, DOM-update timeout), so they stop appearing in Diagnostics as unhandled rejections. Pages render exactly as before.</li>
+        </ul>
+      </div>
+
+      <div class="changelog-entry">
+        <div class="changelog-date">December 2026</div>
         <div class="changelog-title">Sales module renamed Sales &amp; Consulting (N-559)</div>
         <ul>
           <li>The Sales module&rsquo;s display name is now <strong>Sales &amp; Consulting</strong> on the home tile, module switcher, breadcrumb, Command Bar, page title, mobile launcher and the user guides.</li>

@@ -542,3 +542,57 @@ ASSERTIONS.push(
     },
   }
 );
+
+ASSERTIONS.push(
+  {
+    name: 'N-561 withViewTransition — skipped transition: handlers attached to ready/finished/updateCallbackDone, render still runs, render errors still logged, fallback paths unchanged',
+    fn: function () {
+      const g = globalThis;
+      const had = { w: 'window' in g, d: 'document' in g };
+      const prev = { w: g.window, d: g.document };
+      const realError = console.error;
+      const realDebug = console.debug;
+      const errors = [];
+      let debugs = 0;
+      console.error = function () { errors.push(Array.prototype.slice.call(arguments)); };
+      console.debug = function () { debugs++; };
+      try {
+        const reduced = { v: false };
+        g.window = { matchMedia: function () { return { matches: reduced.v }; } };
+        // Fake promise-likes: record the handler attached by withViewTransition.
+        const handlers = {};
+        const fake = function (k) { return { catch: function (fn) { handlers[k] = fn; return this; } }; };
+        let cbRuns = 0;
+        const vtObj = { ready: fake('ready'), finished: fake('finished'), updateCallbackDone: fake('updateCallbackDone') };
+        g.document = { startViewTransition: function (cb) { cb(); return vtObj; } };
+        const seq0 = _vfNavSeq;
+        const out = withViewTransition(function () { cbRuns++; });
+        _assertEqual(out === vtObj, true, 'returns the original ViewTransition object');
+        _assertEqual(cbRuns, 1, 'render callback ran once');
+        _assertEqual(_vfNavSeq, seq0 + 1, '_vfNavSeq bumped once');
+        ['ready', 'finished', 'updateCallbackDone'].forEach(function (k) {
+          _assertEqual(typeof handlers[k], 'function', k + ' has a rejection handler');
+          handlers[k](new Error('skipped'));   // must not throw
+        });
+        _assertEqual(errors.length, 0, 'skip handlers do not console.error');
+        _assertEqual(debugs, 3, 'skip handlers console.debug once each');
+
+        // Render rejection still reported.
+        withViewTransition(function () { return { catch: function (fn) { fn(new Error('boom')); } }; });
+        _assertEqual(errors.length === 1 && errors[0][0] === 'withViewTransition: render failed', true, 'render failure still logged via console.error');
+
+        // Reduced motion and unsupported API: direct render, result returned.
+        reduced.v = true;
+        _assertEqual(withViewTransition(function () { return 'direct'; }), 'direct', 'reduced-motion returns renderFn result');
+        reduced.v = false;
+        g.document = {};
+        _assertEqual(withViewTransition(function () { return 'plain'; }), 'plain', 'unsupported API returns renderFn result');
+      } finally {
+        console.error = realError;
+        console.debug = realDebug;
+        if (had.w) g.window = prev.w; else delete g.window;
+        if (had.d) g.document = prev.d; else delete g.document;
+      }
+    },
+  }
+);

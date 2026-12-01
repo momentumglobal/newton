@@ -259,6 +259,20 @@
 .cc-refresh             { position: absolute; right: 0; background: none; border: none; cursor: pointer; color: var(--c-wa-55); font-size: var(--fs-14); padding: var(--sp-1); line-height: 1; transition: color var(--dur-base) var(--ease-standard); }
 .cc-refresh:hover       { color: var(--inverse-text-soft); }
 
+/* N-578: laptop-height compaction (window ~760-900px tall, no external monitor) so the page fits without scrolling and the
+   fixed bottom bar (ticker, Quick Links) never overlays the tiles. Placed after .cc-home-banner so it wins; the range stops
+   above 760px so it never competes with the max-height: 760px block. Bottom padding = .home-bottom-bar height (68px) + 8px. */
+@media (min-height: 761px) and (max-height: 900px) {
+  .home-page                 { padding: var(--sp-6) 0 76px; }
+  .home-subtitle             { margin-bottom: var(--sp-7); }
+  .home-hero                 { padding: var(--sp-6) var(--sp-11); margin-bottom: var(--sp-6); }
+  .home-hero .home-greeting  { margin: var(--sp-5) 0; }
+  .cc-home-banner            { padding: var(--sp-6) var(--sp-10); margin-bottom: var(--sp-6); }
+  .module-grid               { margin-top: var(--sp-4); gap: var(--sp-5); }
+  .module-card               { padding: var(--sp-7) var(--sp-8); }
+  .module-icon               { margin-bottom: var(--sp-5); }
+}
+
 /* ── Quick Links Drawer (homepage) ──────────────────────────────────── */
 .ql-trigger {
   display: none;

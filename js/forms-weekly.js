@@ -2,7 +2,7 @@
 // Loads on reporting.html only, straight after forms.js. Load-time code is the registerActions
 // call at the bottom; everything else is declarations.
 // Runtime deps: getEffectiveRole/getScopedProjects/getRolesForProject (api.js), createWeeklyActivity
-// (api.js), optimisticWrite (utils.js), confirmModal/setButtonLoading (ui-kit.js), renderPlacementForm
+// (api.js), findWeeklyDuplicate/updateWeeklyActivity (api-weekly.js, N-568), optimisticWrite (utils.js), confirmModal/setButtonLoading (ui-kit.js), renderPlacementForm
 // (forms-placement.js), showFormError/clearFormError (forms.js). WeekEndingDate is the SUNDAY of the week.
 // ── Weekly Activity Form ────────────────────────────────────────────
 // N-146 — preselectedRoleId/preselectedProjectId let a caller (the
@@ -25,6 +25,7 @@ async function renderWeeklyActivityForm(existingData = null, preselectedRoleId =
     <div class="form-container">
       <h2>${isEdit ? 'Edit Weekly Activity' : 'Log Weekly Activity'}</h2>
       <div id="weekly-form-error" class="form-error"></div>
+      <p id="weekly-form-dup" hidden></p>
       <form id="weekly-form"${actOn('submit', 'submitWeeklyForm', ACT_EVENT, existingData?.id ? Number(existingData.id) : null)}>
         ${_weeklyFormBasicsHtml(c)}
         ${_weeklyFormPeriodHtml(c)}
@@ -249,9 +250,36 @@ function autoFillWeekEndingFromWeekNum(weekNumStr) {
   const resolvedYear = Number(weekEnding.slice(0, 4));
   if (resolvedYear !== year) yearField.value = resolvedYear;
 }
+// N-568: "this role / Talent Partner / week is already logged" — the message, plus a button that opens
+// the existing row's edit form when its id is known (a pre-check hit; a server refusal carries none).
+function _weeklyShowDuplicate(existingId) {
+  showFormError('weekly-form', WEEKLY_DUPLICATE_MESSAGE);
+  const slot = document.getElementById('weekly-form-dup');
+  if (!slot) return;
+  slot.innerHTML = existingId
+    ? `<button type="button" class="btn-secondary"${act('showEditActivityForm', Number(existingId))}>Edit that entry</button>`
+    : '';
+  slot.hidden = !existingId;
+}
+function _weeklyHideDuplicate() {
+  const slot = document.getElementById('weekly-form-dup');
+  if (slot) { slot.innerHTML = ''; slot.hidden = true; }
+}
+// N-568: the stored row already holding this role / TP / week, or null. A failed read never blocks the
+// save — the unique key in SharePoint is the backstop once it is switched on.
+async function _weeklyExistingFor(fields, editId) {
+  try {
+    return await findWeeklyDuplicate(fields, editId);
+  } catch (e) {
+    console.warn('N-568: duplicate-week check failed; saving anyway', e);
+    return null;
+  }
+}
+
 async function submitWeeklyForm(event, editId = null) {
   event.preventDefault();
   clearFormError('weekly-form');
+  _weeklyHideDuplicate();
   const form = document.getElementById('weekly-form');
   const btn  = form.querySelector('[type=submit]');
   setButtonLoading(btn);
@@ -269,13 +297,17 @@ async function submitWeeklyForm(event, editId = null) {
   // N-369: the write gate — fails closed.
   const gate = await checkProjectWrite(fields.ProjectIDLookupId);
   if (!gate.ok) { clearButtonLoading(btn); showFormError('weekly-form', gate.reason); return; }
+  // N-568: one row per role x Talent Partner x week — refused before anything is written or shown.
+  const existing = await _weeklyExistingFor(fields, editId);
+  if (existing) { clearButtonLoading(btn); _weeklyShowDuplicate(existing.id); return; }
   if (editId) {
     // N-218a: optimistic insert is a create-only concept; edits write directly.
     try {
-      await updateItem('WeeklyActivity', editId, fields);
+      await updateWeeklyActivity(editId, fields);
       navigateTo('activity');
     } catch (e) {
       clearButtonLoading(btn);
+      if (e && e.duplicate) { _weeklyShowDuplicate(e.existingId); return; }
       showFormError('weekly-form', `Error saving activity: ${e.message}`);
     }
     return;

@@ -192,13 +192,16 @@ async function createRoleWithHistory(fields) {
 //   2. after the create, the stored ProjectID is checked; a drop is healed
 //      with ONE PATCH and reported to Diagnostics with what was sent, what came
 //      back and what is stored — the evidence N-315 did not have.
-// A create failure propagates unchanged (optimisticWrite reverts + Retry).
+// A create failure propagates unchanged (optimisticWrite reverts + Retry), except
+// N-568: ActivityKey is always set from the body itself (weeklyWithKey, weekly-activity-
+// logic.js), and a SharePoint unique-key refusal becomes weeklyDuplicateError() — the
+// role / Talent Partner / week is already logged (no Retry; callers decide what to do).
 // Verify/heal/report are best-effort and never fail a save that succeeded.
 // `fields` is copied, never mutated: forms-weekly.js builds its pending row from it
 // and reads fields.ProjectIDLookupId again for the hires prompt.
 // Returns exactly what createItem returned (the bulk grid reads created.id).
 async function createWeeklyActivity(fields) {
-  const toSend = { ...fields };
+  const toSend = weeklyWithKey(fields);
   let projectId = positiveLookupId(toSend.ProjectIDLookupId);
   if (!projectId) {
     const roleId = positiveLookupId(toSend.RoleIDLookupId);
@@ -207,7 +210,13 @@ async function createWeeklyActivity(fields) {
     if (!projectId) throw new Error('Could not find the project for this role — activity not saved.');
     toSend.ProjectIDLookupId = projectId;
   }
-  const created = await createItem('WeeklyActivity', toSend);
+  let created;
+  try {
+    created = await createItem('WeeklyActivity', toSend);
+  } catch (e) {
+    if (graphIsUniqueClash(e)) throw weeklyDuplicateError();
+    throw e;
+  }
   try {
     await _verifyWeeklyActivityProjectId(created, projectId, toSend.RoleIDLookupId);
   } catch (e) {

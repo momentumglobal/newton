@@ -33,7 +33,6 @@ var GRAPH_CRUD_BASELINE = {
   'cc-pages.js': 4,
   'checklists.js': 1,
   'forms-placement.js': 9,
-  'forms-weekly.js': 1,
   'forms.js': 5,
   'home-banner.js': 7,
   'market-report.js': 2,

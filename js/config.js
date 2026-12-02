@@ -1015,6 +1015,8 @@ const CONFIG = {
     { list: 'Roles',           column: 'ProjectID' },
     { list: 'Roles',           column: 'Stage' },
     { list: 'WeeklyActivity',  column: 'WeekEndingDate' },
+    // N-568: the idempotency key; SharePoint needs the index before Enforce unique values.
+    { list: 'WeeklyActivity',  column: 'ActivityKey' },
     { list: 'Placements',      column: 'OfferAcceptedDate' },
     // N-094 (F-2b): the Project Dashboard scopes Placements and
     // RejectedOffers by the project's role-id set, because neither list has
@@ -1411,7 +1413,9 @@ const CONFIG = {
   //   scoped via _odataIn since N-315; unfiltered above ROLE_ID_FILTER_MAX),
   //   market-report.js:128 (RoleID-scoped), getWeeklyActivityNullProjectCount
   //   / getWeeklyActivityNullWeekEndingCount (integrity probes — need the
-  //   null filter), getWeeklyActivityForWeek (exact-week lookup), every
+  //   null filter), getWeeklyActivityForWeek (exact-week lookup; N-568 also
+  //   runs it for the duplicate-week pre-check), getWeeklyActivityKeyAuditRows
+  //   (N-568 one-off Data Health key tool — explicit select, never delta), every
   //   getActivityForAnalytics() caller (api.js resolveScorecardNav + analytics.js loadScorecardData, cc-pages.js x2,
   //   dashboard-project.js, mobile-analytics.js, mobile-scorecards.js,
   //   placement-analytics.js — all pass a real weeksBack, never 0).
@@ -1934,7 +1938,8 @@ const CONFIG = {
       WeeklyActivity: {
         create: ['ProjectIDLookupId', 'RoleIDLookupId', 'TalentPartner', 'Yeare', 'WeekNumber', 'WeekEndingDate',
                  'Outreach', 'Responses', 'Screened', 'Submitted', 'Interview1', 'InterviewTwoPlus', 'FinalInterview',
-                 'Offers', 'Hires', 'SubmittedAt', 'Source'],
+                 'Offers', 'Hires', 'SubmittedAt', 'Source',
+                 'ActivityKey'],   // N-568: createWeeklyActivity sets it on every create
         update: ['Outreach', 'Responses', 'Screened', 'Submitted', 'Interview1', 'InterviewTwoPlus', 'FinalInterview',
                  'Offers', 'Hires', 'SubmittedAt', 'Source',
                  'ProjectIDLookupId'],   // N-315 heal PATCH from createWeeklyActivity only

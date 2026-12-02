@@ -6,6 +6,7 @@
 // runs at load. Loads after utils.js and before forms-weekly.js / bulk-activity.js / mobile-pages.js
 // in reporting.html and mobile.html, and in CONFIG.MCP.scripts. Runtime dependencies (call time only):
 // getISOWeek / isoDate / spDateIn / addDaysISO / sundayOnOrAfterISO (utils.js), tpList (api.js).
+// N-568 adds the ActivityKey rules (bottom of the file); admin.html loads it too (Data Health key tool).
 //
 // Conventions kept exactly as the UIs always had them (specs/N-548.md Gotchas):
 //  * WeekEndingDate is the SUNDAY of the week. Yeare is read off the day STRING and WeekNumber from
@@ -108,6 +109,8 @@ function weeklyFields({ projectId, roleId, tpEmail, weekEnding, counts, now }) {
     fields[f.writeKey] = parseInt(counts && counts[f.key], 10) || 0;
   });
   fields.SubmittedAt = now;
+  const key = weeklyActivityKey(roleId, tpEmail, weekEnding);   // N-568: omitted when null, never sent blank
+  if (key) fields.ActivityKey = key;
   return fields;
 }
 
@@ -127,4 +130,73 @@ function weeklyEditFields(counts, now) {
 function weeklyHiresTrigger({ isCreate, before, after }) {
   const a = Number(after) || 0;
   return a > 0 && (!!isCreate || a > (Number(before) || 0));
+}
+
+// ── N-568 (R4-6 / S-1): the ActivityKey idempotency key ───────────────
+// One WeeklyActivity row per role x Talent Partner x week, enforced by SharePoint ("Enforce unique values"
+// on ActivityKey; case-insensitive, and blank values never clash — specs/N-568-spike.md).
+// Key = roleId|tpEmail (trimmed, lower-case)|day, where day is the 'YYYY-MM-DD' of WeekEndingDate AS
+// STORED — the same match rule as weeklyFindExisting. A row missing any part has no key (null).
+const WEEKLY_KEY_SEP = '|';
+const WEEKLY_KEY_FIELDS = ['RoleIDLookupId', 'TalentPartner', 'WeekEndingDate'];
+const WEEKLY_DUPLICATE_MESSAGE = 'This role already has activity logged for this Talent Partner and week. Edit that entry instead.';
+
+// `day` may be a day string or a stored ISO datetime; only its leading YYYY-MM-DD is used.
+function weeklyActivityKey(roleId, tpEmail, day) {
+  const r = parseInt(roleId, 10);
+  const tp = String(tpEmail === undefined || tpEmail === null ? '' : tpEmail).trim().toLowerCase();
+  const d = day ? spDateIn(day) : null;
+  if (!(r > 0) || !tp || !d) return null;
+  return [String(r), tp, d].join(WEEKLY_KEY_SEP);
+}
+
+// The key a stored row (read names) should carry.
+function weeklyActivityKeyForRow(row) {
+  if (!row) return null;
+  return weeklyActivityKey(row.RoleIDLookupId || row.RoleID, row.TalentPartner, row.WeekEndingDate);
+}
+
+// The first row among `rows` whose computed key is `key`, skipping the row `ignoreId` (an edit's own row).
+// Computed, not the stored ActivityKey: rows written before N-568 carry none until the backfill.
+function weeklyFindByKey(rows, key, ignoreId) {
+  if (!key) return null;
+  const k = String(key).toLowerCase();
+  const skip = ignoreId === undefined || ignoreId === null ? null : String(ignoreId);
+  return (rows || []).find(r => r && String(r.id) !== skip && weeklyActivityKeyForRow(r) === k) || null;
+}
+
+// 'none' | 'all' | 'partial': which of the three key fields a write body carries.
+function weeklyKeyFieldsIn(fields) {
+  const n = WEEKLY_KEY_FIELDS.filter(k => !!fields && Object.prototype.hasOwnProperty.call(fields, k)).length;
+  return n === 0 ? 'none' : (n === WEEKLY_KEY_FIELDS.length ? 'all' : 'partial');
+}
+
+// A copy of a create body with ActivityKey recomputed from the body itself (a caller's value is
+// replaced; no key -> the field is left out, never sent blank).
+function weeklyWithKey(fields) {
+  const out = { ...fields };
+  delete out.ActivityKey;
+  const key = weeklyActivityKey(out.RoleIDLookupId, out.TalentPartner, out.WeekEndingDate);
+  if (key) out.ActivityKey = key;
+  return out;
+}
+
+// The nine counts (write names) + SubmittedAt + Source of a body: what a create that hit an existing
+// week writes onto that row instead (the row's role, person and week are already right).
+function weeklyCountsOnly(fields) {
+  const out = {};
+  WEEKLY_COUNT_FIELDS.map(f => f.writeKey).concat(['SubmittedAt', 'Source']).forEach(k => {
+    if (fields && fields[k] !== undefined) out[k] = fields[k];
+  });
+  return out;
+}
+
+// The error every WeeklyActivity writer throws for "this role / Talent Partner / week is already logged".
+// noRetry: optimisticWrite shows the message without a Retry that would only fail the same way.
+function weeklyDuplicateError(existingId) {
+  const e = new Error(WEEKLY_DUPLICATE_MESSAGE);
+  e.duplicate = true;
+  e.noRetry = true;
+  e.existingId = existingId === undefined ? null : existingId;
+  return e;
 }

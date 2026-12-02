@@ -483,7 +483,7 @@ ASSERTIONS.push(
         ['forms.js', 'async function submitProjectForm(', "updateItem('Projects'"],
         ['forms.js', 'async function submitRejectedForm(', "updateItem('RejectedOffers'"],
         ['forms-role.js', 'async function submitRoleForm(', '_roleFormValidateEdit('],
-        ['forms-weekly.js', 'async function submitWeeklyForm(', "updateItem('WeeklyActivity'"],
+        ['forms-weekly.js', 'async function submitWeeklyForm(', 'updateWeeklyActivity('],   // N-568: edits via api-weekly.js
         ['forms-placement.js', 'async function submitPlacementForm(', '_placementWriteEdit('],
         ['bulk-activity.js', 'async function saveBulkActivity(', 'saveWeeklyRow('],
         ['role-page.js', 'async function _rpRun(', 'await fn(v)'],

@@ -25,10 +25,12 @@ ASSERTIONS.push(
         _assertEqual([f.Outreach, f.Responses, f.Screened, f.Submitted, f.Interview1, f.InterviewTwoPlus, f.FinalInterview, f.Offers, f.Hires], [12, 3, 0, 0, 2, 1, 0, 0, 1], c[0] + ' counts coerced as the forms did');
       });
       _assertEqual(Object.keys(weeklyFields({ projectId: '5', roleId: '7', tpEmail: 'a@b.co', weekEnding: '2026-10-25', counts: counts, now: now })),
-        ['ProjectIDLookupId', 'RoleIDLookupId', 'TalentPartner', 'Yeare', 'WeekNumber', 'WeekEndingDate', 'Outreach', 'Responses', 'Screened', 'Submitted', 'Interview1', 'InterviewTwoPlus', 'FinalInterview', 'Offers', 'Hires', 'SubmittedAt'], 'field order');
+        ['ProjectIDLookupId', 'RoleIDLookupId', 'TalentPartner', 'Yeare', 'WeekNumber', 'WeekEndingDate', 'Outreach', 'Responses', 'Screened', 'Submitted', 'Interview1', 'InterviewTwoPlus', 'FinalInterview', 'Offers', 'Hires', 'SubmittedAt', 'ActivityKey'], 'field order (N-568: ActivityKey last)');
+      _assertEqual(weeklyFields({ projectId: '5', roleId: '7', tpEmail: ' A@B.co ', weekEnding: '2026-10-25', counts: counts, now: now }).ActivityKey, '7|a@b.co|2026-10-25', 'N-568 ActivityKey');
       var m = weeklyFields({ roleId: '7', tpEmail: '', weekEnding: '2026-10-25', counts: {}, now: now });
       _assertEqual('ProjectIDLookupId' in m, false, 'mobile quick-log omits ProjectIDLookupId (createWeeklyActivity derives it, N-315)');
       _assertEqual(m.TalentPartner, undefined, 'no TP -> undefined, as before');
+      _assertEqual('ActivityKey' in m, false, 'N-568: no TP -> no ActivityKey (never sent blank)');
     },
   },
   {
@@ -109,7 +111,7 @@ ASSERTIONS.push(
       if (typeof ALL_SOURCES === 'undefined') _skip('needs ALL_SOURCES (tests/run.js)');
       _assertEqual(/WeeklyActivity:\s*\[[^\]]*\bSource\b/.test(ALL_SOURCES['api.js'] + ALL_SOURCES['graph-client.js']), false, 'Source is not in the WeeklyActivity projection');
       var s = ALL_SOURCES['api-weekly.js'];
-      _assertEqual(s.includes("updateItem('WeeklyActivity', existingId, fields)") && s.includes('createWeeklyActivity(fields)'), true, 'update / create paths');
+      _assertEqual(s.includes('updateWeeklyActivity(existingId, fields)') && s.includes('createWeeklyActivity(fields)'), true, 'update / create paths (N-568: updates via updateWeeklyActivity)');
       _assertEqual(/createItem\(/.test(s), false, 'no raw createItem');
     },
   },

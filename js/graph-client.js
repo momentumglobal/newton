@@ -598,6 +598,14 @@ function _graphError(status, body, trace) {
   }
   return e;
 }
+// N-568 (R4-6 / S-1): a write refused by a SharePoint "Enforce unique values" column. Measured in the
+// N-568 spike (specs/N-568-spike.md): a create clash and an update clash both come back as HTTP 400,
+// code invalidRequest, "One or more fields with unique constraints already has the provided value."
+// 400 invalidRequest on its own is generic (an unknown field name gives it too), so all three must match.
+function graphIsUniqueClash(err) {
+  return !!err && err.status === 400 && err.graphCode === 'invalidRequest'
+    && /unique constraints/i.test(String(err.message || ''));
+}
 
 // The single-request path: every POST/PATCH/DELETE, and the solo-fallback
 // GET, goes through exactly this.

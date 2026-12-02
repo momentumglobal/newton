@@ -342,6 +342,17 @@ async function mobileLoadRolesForActivity(projectId) {
          .map(r => `<option value="${r.id}">${escHtml(r.RoleTitle)}</option>`).join('');
 }
 
+// N-568: true when the role / TP / week is already logged. A failed read never blocks the save —
+// the unique key in SharePoint is the backstop once it is switched on.
+async function mobileWeekAlreadyLogged(fields) {
+  try {
+    return !!(await findWeeklyDuplicate(fields));
+  } catch (e) {
+    console.warn('N-568: duplicate-week check failed; saving anyway', e);
+    return false;
+  }
+}
+
 async function mobileSubmitActivity(rolePreselected) {
   const btn    = document.getElementById('ma-submit-btn');
   const errEl  = document.getElementById('ma-error');
@@ -390,6 +401,14 @@ async function mobileSubmitActivity(rolePreselected) {
     },
     now:        new Date().toISOString(),
   });
+
+  // N-568: one row per role x Talent Partner x week. Checked before optimisticWrite, whose apply()
+  // closes the sheet and toasts success, so a refusal leaves the sheet open with the message.
+  if (await mobileWeekAlreadyLogged(fields)) {
+    errEl.textContent = WEEKLY_DUPLICATE_MESSAGE;
+    errEl.style.display = 'block';
+    return;
+  }
 
   // N-218d: close-immediately variant -- no list is on screen behind this
   // sheet to hold a pending row, so apply() only closes the sheet and

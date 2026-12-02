@@ -1006,10 +1006,15 @@ async function optimisticWrite({ apply, revert, commit, errorMessage = "That did
     return await commit();
   } catch (err) {
     await revert();
-    toastFn(errorMessage, {
-      type: 'error',
-      action: { label: 'Retry', onClick: () => optimisticWrite({ apply, revert, commit, errorMessage, toastFn }) }
-    });
+    if (err && err.noRetry) {
+      // N-568: a refusal a retry would only repeat (e.g. that week is already logged): its own message, no Retry.
+      toastFn(err.message, { type: 'error' });
+    } else {
+      toastFn(errorMessage, {
+        type: 'error',
+        action: { label: 'Retry', onClick: () => optimisticWrite({ apply, revert, commit, errorMessage, toastFn }) }
+      });
+    }
     throw err;
   }
 }

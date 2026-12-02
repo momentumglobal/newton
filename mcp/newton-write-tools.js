@@ -23,6 +23,8 @@
 // Entry keys Claude may send: the role, who and when, and the nine counts.
 var MCP_WEEKLY_ENTRY_KEYS = ['role', 'project', 'week', 'talentPartner'].concat(WEEKLY_COUNT_FIELDS.map(function (f) { return f.key; }));
 var MCP_WEEKLY_SOURCE = 'claude';   // WeeklyActivity.Source on every row Claude writes (AMCP-A7)
+// N-568: a create refused because the week was logged after the preview (saveWeeklyRow onClash 'refuse').
+var MCP_WEEKLY_CLASH = 'Someone logged this week after the preview. Run it again to see the current numbers.';
 
 function mcpWeeklyProps() {
   var props = {
@@ -314,7 +316,7 @@ async function mcpLogWeeklyCommit(plan, ctx) {
       : weeklyEditFields(e.set, now);
     fields.Source = MCP_WEEKLY_SOURCE;
     try {
-      var res = await saveWeeklyRow({ existingId: e.mode === 'edit' ? e.existingId : null, fields: fields });
+      var res = await saveWeeklyRow({ existingId: e.mode === 'edit' ? e.existingId : null, fields: fields, onClash: 'refuse' });
       saved.push({ role: e.roleLabel, project: e.projectName, talentPartner: e.tpName, week: e.sunday, action: e.mode === 'create' ? 'created' : 'edited', hires: e.finalHires });
       if (weeklyHiresTrigger({ isCreate: res.created, before: e.before ? e.before.Hires : 0, after: e.finalHires })) {
         try {
@@ -329,7 +331,7 @@ async function mcpLogWeeklyCommit(plan, ctx) {
       }
     } catch (err2) {
       failed = true;
-      notSaved.push({ role: e.roleLabel, week: e.sunday, reason: 'Not saved: ' + (err2 && err2.message ? err2.message : String(err2)) });
+      notSaved.push({ role: e.roleLabel, week: e.sunday, reason: err2 && err2.duplicate ? MCP_WEEKLY_CLASH : 'Not saved: ' + (err2 && err2.message ? err2.message : String(err2)) });
     }
   }
   return {

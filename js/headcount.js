@@ -178,6 +178,29 @@ function headcountLabel(n) {
   return fillTemplate(CONFIG.HEADCOUNT.labelTemplate, { n });
 }
 
+// N-579 (R4-6b / S-1): RoleHeadcount.HeadcountKey = roleId|sequence, unique in SharePoint (Enforce unique
+// values), so two writers can never both create the same number on one role. Both parts must be positive
+// integers ('3', never '3.0'); anything else -> null (no key: a blank key never clashes). Same separator
+// value as WEEKLY_KEY_SEP, own constant so headcount.js needs no other domain file.
+const HEADCOUNT_KEY_SEP = '|';
+function headcountKey(roleId, sequence) {
+  const r = positiveLookupId(roleId), s = positiveLookupId(sequence);
+  return r && s ? String(r) + HEADCOUNT_KEY_SEP + String(s) : null;
+}
+function headcountKeyForRow(row) {
+  return row ? headcountKey(row.RoleID, row.Sequence) : null;
+}
+
+// N-579: every attempt at a new headcount number clashed (someone else kept taking it). noRetry:
+// optimisticWrite shows the message without a Retry button.
+const HEADCOUNT_NUMBER_CLASH_MESSAGE = "Couldn't number the new headcount because someone else added headcount to this pipeline at the same time. Please try again.";
+function headcountNumberClashError() {
+  const e = new Error(HEADCOUNT_NUMBER_CLASH_MESSAGE);
+  e.headcountNumberClash = true;
+  e.noRetry = true;
+  return e;
+}
+
 // D-5 order for a role's OPEN headcount: OpenDate earliest first, no OpenDate
 // last ("not opened"), ties by Sequence. Filled and cancelled rows are
 // excluded. Returns a new array. The placement picker uses this order
@@ -223,7 +246,7 @@ function headcountRoleLabel(role) {
 // offending row's label (the renderer truncates). Every count must read 0,
 // except closedWithOpen for Closed pipelines that never had a placement
 // recorded.
-// Checks 4–6 only look at roles that HAVE headcount, so a role with none is
+// Checks 5–7 only look at roles that HAVE headcount, so a role with none is
 // reported once (roleNoHeadcount), not three times.
 function checkHeadcountIntegrity({ roles = [], headcount = [], placements = [] } = {}) {
   roles = (roles || []).filter(Boolean);
@@ -248,6 +271,16 @@ function checkHeadcountIntegrity({ roles = [], headcount = [], placements = [] }
     .sort((a, b) => Number(a[0]) - Number(b[0]))
     .map(([hid, pls]) => 'Headcount ' + hid + ': placements ' +
       pls.map(p => p.id).sort((x, y) => Number(x) - Number(y)).join(', '));
+  // N-579: two headcount on one role sharing a Sequence (their HeadcountKey would clash). Unkeyable rows
+  // (no role or sequence) are ignored. One sample per clash, by role id then sequence.
+  const seqClash = [..._groupByKey(headcount.filter(h => headcountKeyForRow(h)), headcountKeyForRow).values()]
+    .filter(g => g.length > 1)
+    .map(g => ({ role: positiveLookupId(g[0].RoleID), seq: positiveLookupId(g[0].Sequence), ids: g.map(h => h.id).sort((x, y) => Number(x) - Number(y)) }))
+    .sort((a, b) => a.role - b.role || a.seq - b.seq)
+    .map(c => {
+      const r = roleById.get(String(c.role));
+      return (r ? _headcountRoleLabel(r) : 'Role ' + c.role) + ' · Headcount ' + c.seq + ': ids ' + c.ids.join(', ');
+    });
   const checks = [
     ['placementNoHeadcount', 'Placements with no HeadcountID',
       placements.filter(p => _isBlankId(p.HeadcountID)).map(plLabel)],
@@ -258,6 +291,7 @@ function checkHeadcountIntegrity({ roles = [], headcount = [], placements = [] }
         return !h || String(h.RoleID) !== String(p.RoleIDLookupId);
       }).map(plLabel)],
     ['headcountMultiplePlacements', 'Headcounts with more than one placement', multiPlacement],
+    ['headcountSequenceClash', 'Pipelines with two headcount sharing a number', seqClash],
     ['roleNoHeadcount', 'Roles with no headcount',
       roles.filter(r => !rowsOf(r).length).map(_headcountRoleLabel)],
     ['closedWithOpen', 'Closed pipelines with open headcount',

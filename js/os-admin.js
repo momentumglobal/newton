@@ -498,6 +498,7 @@ async function buildDataHealthTab() {
     + _dhRenderErrorTelemetryHtml(data)
     + _dhRenderGraphHealthHtml(data)
     + _dhRenderSurveyKeysHtml()
+    + _dhRenderHeadcountKeysHtml()
     + _dhRenderDiagRetentionHtml();
 }
 
@@ -2013,6 +2014,135 @@ async function acknowledgeDiagnosticsGroup(idsCsv) {
   }
 }
 
+// ── Data Health Tab — RoleHeadcount keys (N-579 / R4-6b / S-1) — ONE-OFF ──
+// Finds pipelines with two headcount sharing a number, renumbers all but the lowest-id row of each clash
+// (the pipeline's next free number; nothing is deleted - placements and plan links are by id) and writes
+// HeadcountKey onto existing rows, before Enforce unique values is switched on for HeadcountKey in
+// SharePoint. Nothing is read until Check is pressed (a full RoleHeadcount read). Rules:
+// headcount-key-audit.js; reads and writes: api-headcount.js. The permanent clash count is the Headcount
+// integrity table's "Pipelines with two headcount sharing a number". The actions act on _hkState, never on
+// the DOM (N-273). RETIRE with headcount-key-audit.js (backlog "[retire, from N-579]").
+let _hkState = { audit: null, plan: [], error: '' };
+
+function _dhRenderHeadcountKeysHtml() {
+  return `    <h3>RoleHeadcount keys (N-579)</h3>
+    <p class="dh-note">
+      One-off. Finds pipelines with two headcount sharing a number, gives all but the lowest-id row of each
+      clash the pipeline's next free number and writes the HeadcountKey onto existing rows. Run it before
+      Enforce unique values is switched on for HeadcountKey in SharePoint. Nothing is deleted; placements
+      and plan links point at the row id, so only the number shown changes.
+    </p>
+    <p><button class="btn-secondary"${act('dhHkCheck')}>Check keys and clashes</button></p>
+    ${_dhHeadcountKeysResultHtml()}
+  `;
+}
+
+function _dhHeadcountKeysResultHtml() {
+  if (_hkState.error) {
+    return `<p><span class="dh-badge dh-badge-danger">Query error</span> <span class="dh-muted">${escHtml(_hkState.error)}</span></p>`;
+  }
+  const a = _hkState.audit;
+  if (!a) return '';
+  const n = v => v.toLocaleString('en-GB');
+  const s = (v, w) => n(v) + ' ' + w + (v === 1 ? '' : 's');
+  const moves = _hkState.plan.length;
+  const fixes = a.fixes.length;
+  const renumber = moves
+    ? `<button class="btn-secondary"${act('dhHkRenumber')}>Renumber ${s(moves, 'headcount')}&hellip;</button>`
+    : '<span class="dh-badge dh-badge-success">No clashes</span>';
+  const write = !fixes ? '<span class="dh-badge dh-badge-success">Every keyable row is keyed</span>'
+    : a.groups.length ? `<button class="btn-secondary" disabled>Write ${s(fixes, 'key')}&hellip;</button> <span class="dh-muted">Renumber clashes first.</span>`
+    : `<button class="btn-secondary"${act('dhHkWrite')}>Write ${s(fixes, 'key')}&hellip;</button>`;
+  const unkeyable = a.unkeyable.length ? ' (ids ' + escHtml(a.unkeyable.join(', ')) + ')' : '';
+  return `<p>${s(a.total, 'row')}: ${n(a.keyed)} keyed, ${n(a.missing.length)} missing a key, ${n(a.wrong.length)} with a wrong key,
+      ${n(a.unkeyable.length)} with no role or sequence, so no key${unkeyable}. ${s(a.groups.length, 'clash')}.</p>
+    <p>${renumber} ${write}</p>
+    ${_dhHeadcountKeysGroupsHtml(a, _hkState.plan)}`;
+}
+
+function _dhHeadcountKeysGroupsHtml(a, plan) {
+  if (!a.groups.length) return '';
+  const cap = CONFIG.WEEKLY_ANOMALIES.displayRows;
+  const body = a.groups.slice(0, cap).map(g => {
+    const moved = plan.filter(m => g.ids.indexOf(m.id) > -1).map(m => m.id + ' → ' + m.to);
+    return `<tr><td>${escHtml(g.roleId)}</td><td>${escHtml(g.sequence)}</td><td>${escHtml(g.ids.join(', '))}</td>`
+      + `<td>${escHtml(g.ids[0])}</td><td>${escHtml(moved.join(', '))}</td></tr>`;
+  }).join('');
+  const more = a.groups.length > cap ? `<p class="dh-muted">+${(a.groups.length - cap).toLocaleString('en-GB')} more clashes (all are renumbered).</p>` : '';
+  return `<div class="table-scroll">
+    <table class="data-table dh-table-tight">
+      <thead><tr><th>Role id</th><th>Number</th><th>Row ids</th><th>Keeps number</th><th>Renumbered (id → new number)</th></tr></thead>
+      <tbody>${body}</tbody>
+    </table>
+    </div>${more}`;
+}
+
+// Reads every row and audits it; a failed or denied read shows as a Query error, never as zero clashes.
+async function _dhHeadcountKeysRecheck() {
+  try {
+    const rows = await getHeadcountKeyAuditRows();
+    if (wasListDenied('RoleHeadcount')) throw new Error('no access to the RoleHeadcount list');
+    const audit = hkAudit(rows);
+    _hkState = { audit, plan: hkRenumberPlan(rows, audit), error: '' };
+  } catch (e) {
+    console.error('Data Health: RoleHeadcount key check failed', e);
+    _hkState = { audit: null, plan: [], error: 'Could not read RoleHeadcount (' + e.message + '). Does the HeadcountKey column exist?' };
+  }
+  await renderOsAdminPage('datahealth');
+}
+
+async function dhHkCheck() {
+  const btn = event?.target;   // N-106 pattern: capture before the first await
+  setButtonLoading(btn);
+  await _dhHeadcountKeysRecheck();
+}
+
+async function dhHkRenumber() {
+  const btn = event?.target;   // N-106
+  const plan = _hkState.plan;
+  if (!_hkState.audit || !plan.length) { toast('Run the check first.', { type: 'error' }); return; }
+  const gate = await checkHeadcountKeyToolAllowed();
+  if (!gate.ok) { toast(gate.reason, { type: 'error' }); return; }
+  const cap = CONFIG.WEEKLY_ANOMALIES.displayRows;
+  const lines = plan.slice(0, cap).map(m => 'Headcount id ' + m.id + ' on role ' + m.roleId + ': ' + m.from + ' → ' + m.to);
+  if (plan.length > cap) lines.push('+' + (plan.length - cap) + ' more');
+  if (!(await confirmModal({
+    title: 'Renumber clashing headcount?',
+    message: 'The lowest-id row in each clash keeps its number; the others get the pipeline\'s next free number. '
+      + 'Placements and plan links are by id and are not affected. ' + lines.join('; ') + '.',
+    confirmLabel: 'Renumber',
+  }))) return;
+  setButtonLoading(btn);
+  const r = await renumberHeadcountRows(plan);
+  await writeHeadcountKeyAudit('renumber', { planned: r.planned, moved: r.moved, failed: r.failed, leftover: r.leftover, moves: plan.map(m => [m.id, m.from, m.to]) });
+  let msg = 'Renumbered ' + r.moved + ' headcount';
+  if (r.failed) msg += '. ' + r.failed + ' failed (' + r.firstError + '): ids ' + r.leftover.join(', ');
+  toast(msg, { type: r.failed ? 'error' : 'success' });
+  await _dhHeadcountKeysRecheck();
+}
+
+async function dhHkWrite() {
+  const btn = event?.target;   // N-106
+  const plan = hkBackfillPlan(_hkState.audit);
+  if (plan.blocked) { toast('Renumber clashes first.', { type: 'error' }); return; }
+  if (!plan.items.length) { toast('Run the check first, or nothing needs a key.', { type: 'error' }); return; }
+  const gate = await checkHeadcountKeyToolAllowed();
+  if (!gate.ok) { toast(gate.reason, { type: 'error' }); return; }
+  if (!(await confirmModal({
+    title: 'Write HeadcountKey values?',
+    message: 'Write the HeadcountKey onto ' + plan.items.length + ' RoleHeadcount rows? Nothing else on the rows changes.',
+    confirmLabel: 'Write keys',
+  }))) return;
+  setButtonLoading(btn);
+  const r = await writeHeadcountKeys(plan.items);
+  await writeHeadcountKeyAudit('backfill', { planned: plan.items.length, written: r.written, failed: r.failed, aborted: r.aborted });
+  let msg = 'Wrote ' + r.written + ' keys';
+  if (r.failed) msg += ', ' + r.failed + ' failed: ' + r.firstError;
+  if (r.aborted) msg += '. Stopped early';
+  toast(msg, { type: r.failed ? 'error' : 'success' });
+  await _dhHeadcountKeysRecheck();
+}
+
 // ── Data Health Tab — SurveyCompletions keys (N-580 / R4-6c / S-1) — ONE-OFF ──
 // Finds SurveyCompletions rows recorded twice for one survey run and respondent, deletes all but the
 // lowest-id row of each group and writes CompletionKey onto existing rows, before Enforce unique values
@@ -2171,6 +2301,9 @@ registerActions({
   dhSurveyKeysCheck,   // N-580 one-off (retire with survey-key-audit.js)
   dhSurveyKeysMerge,
   dhSurveyKeysWrite,
+  dhHkCheck,   // N-579 one-off (retire with headcount-key-audit.js)
+  dhHkRenumber,
+  dhHkWrite,
   runProjectTeamReport,
   downloadProjectTeamCsv,
   runPdpWorkEmailPreview,

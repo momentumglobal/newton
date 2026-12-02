@@ -3,7 +3,7 @@
 // Declarations only — nothing runs at load. Loads straight after
 // diagnostics.js in every shell (diagnostics.js must stay directly after
 // api.js). Runtime dependencies: getItems / getItem / createItem / updateItem /
-// _cacheInvalidate (graph-client.js), updateRoleWithHistory / getPlacements /
+// _cacheInvalidate / graphIsUniqueClash (graph-client.js), updateRoleWithHistory / getPlacements /
 // getRolesForProject (api.js), checkRoleWrite (api-access.js, N-549: called at run
 // time only), the pure headcount rules (headcount.js) and
 // isoDate / spDateIn / runWithConcurrency (utils.js).
@@ -27,21 +27,51 @@ async function getAllHeadcount() {
   return getItems('RoleHeadcount');
 }
 
+// N-579: a role's headcount read fresh. Numbering from a 30s-old cached read is how one tab could pick a
+// number another writer had already taken.
+async function _freshHeadcountForRole(roleId) {
+  _cacheInvalidate('RoleHeadcount');
+  return getHeadcountForRole(roleId);
+}
+
+// N-579 (R4-6b / S-1): the ONE RoleHeadcount create. HeadcountKey (roleId|sequence) is unique in SharePoint,
+// so when another writer took this number first the create is refused (HTTP 400 invalidRequest,
+// "...unique constraints...": graphIsUniqueClash). Then: re-read fresh, take the next free number (at least
+// one above the refused one) and create again - never an update, the other row is someone else's hire slot.
+// Title and the key follow the number on every attempt. After CONFIG.HEADCOUNT.keyClashAttempts creates
+// -> headcountNumberClashError. Any other error propagates unchanged. Not retried by the transport (no
+// CONFIG.GRAPH_RETRY.keyedCreates entry, Chris 2 Dec 2026). Resolves { created, sequence }.
+async function _createKeyedHeadcountRow(roleId, sequence, fields) {
+  let seq = sequence;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const created = await createItem('RoleHeadcount', {
+        Status:       CONFIG.HEADCOUNT.STATUS_OPEN,
+        ...fields,
+        Title:        headcountLabel(seq),
+        RoleID:       roleId,
+        Sequence:     seq,
+        HeadcountKey: headcountKey(roleId, seq),
+      });
+      return { created, sequence: seq };
+    } catch (e) {
+      if (!graphIsUniqueClash(e)) throw e;
+      if (attempt >= CONFIG.HEADCOUNT.keyClashAttempts) throw headcountNumberClashError();
+      seq = Math.max(nextHeadcountSequence(await _freshHeadcountForRole(roleId)), Number(seq) + 1);
+    }
+  }
+}
+
 // fields must carry RoleID and ProjectID. Sequence (and the Title label
-// derived from it) is assigned when absent; Status defaults to Open.
+// derived from it) is assigned when absent - from a fresh read, N-579; a
+// given Sequence is only the first attempt. Status defaults to Open.
 async function createHeadcount(fields) {
   const roleId = parseInt(fields.RoleID);
   let sequence = fields.Sequence;
   if (sequence === undefined || sequence === null) {
-    sequence = nextHeadcountSequence(await getHeadcountForRole(roleId));
+    sequence = nextHeadcountSequence(await _freshHeadcountForRole(roleId));
   }
-  const created = await createItem('RoleHeadcount', {
-    Title:  headcountLabel(sequence),
-    Status: CONFIG.HEADCOUNT.STATUS_OPEN,
-    ...fields,
-    RoleID:   roleId,
-    Sequence: sequence,
-  });
+  const { created } = await _createKeyedHeadcountRow(roleId, sequence, fields);
   await syncRoleOpenDate(roleId);
   return created;
 }
@@ -108,9 +138,11 @@ async function getPlacementHeadcountIds() {
 }
 
 // N-307: `count` new headcount on one role (Add Role, + Add headcount).
-// Sequential, numbered from nextHeadcountSequence() read once, then ONE
-// syncRoleOpenDate(). `values` = { OpenDate, TargetHireDate, Backfill, Notes };
-// undefined keys are not written. A failure part-way still syncs, then
+// Sequential, numbered from nextHeadcountSequence() read once (fresh, N-579),
+// then ONE syncRoleOpenDate(). `values` = { OpenDate, TargetHireDate, Backfill,
+// Notes }; undefined keys are not written. N-579: a row whose number was taken
+// is renumbered by _createKeyedHeadcountRow, and the rows after it continue
+// one above the number it actually got. A failure part-way still syncs, then
 // rethrows with err.created = how many rows landed.
 async function createHeadcountRows(roleId, projectId, count, values = {}) {
   const id  = parseInt(roleId);
@@ -118,19 +150,17 @@ async function createHeadcountRows(roleId, projectId, count, values = {}) {
   const fields = {};
   Object.keys(values || {}).forEach(k => { if (values[k] !== undefined) fields[k] = values[k]; });
   const n = clampHeadcountCount(count);
-  const first = nextHeadcountSequence(await getHeadcountForRole(id));
+  let next = nextHeadcountSequence(await _freshHeadcountForRole(id));
   const created = [];
   try {
     for (let i = 0; i < n; i++) {
-      const seq = first + i;
-      created.push(await createItem('RoleHeadcount', {
+      const row = await _createKeyedHeadcountRow(id, next, {
         ...fields,
-        Title:     headcountLabel(seq),
         Status:    CONFIG.HEADCOUNT.STATUS_OPEN,
-        RoleID:    id,
         ProjectID: pid,
-        Sequence:  seq,
-      }));
+      });
+      created.push(row.created);
+      next = row.sequence + 1;
     }
   } catch (e) {
     await syncRoleOpenDate(id);
@@ -275,4 +305,69 @@ async function updatePlacement(id, fields) {
     _cacheInvalidate('Placements');
     throw placementClashError();
   }
+}
+
+// ── N-579 ONE-OFF: RoleHeadcount key audit / renumber / backfill (Admin > Data Health) ──────────
+// RETIRE with js/headcount-key-audit.js once the renumber and backfill have run and Enforce unique values
+// is on (backlog "[retire, from N-579]"). The rules are in headcount-key-audit.js; the card is in
+// os-admin.js. drChunk (diag-retention.js), getEffectiveRole / hasFullConfigPanel are admin.html globals,
+// used at call time only. None of these touch OpenDate, so none of them syncs Roles.OpenDate.
+
+// Every row, fresh (a renumber or backfill must never plan from a 30s-old read). LIST_FIELDS.RoleHeadcount
+// projects HeadcountKey.
+async function getHeadcountKeyAuditRows() {
+  _cacheInvalidate('RoleHeadcount');
+  return getAllHeadcount();
+}
+
+// Fresh, fail-closed: only a full Config Panel role (Admin) may renumber or key rows (same shape as
+// checkSurveyKeyToolAllowed). Ghost Mode resolves to the ghosted role.
+async function checkHeadcountKeyToolAllowed() {
+  try {
+    const role = await getEffectiveRole(getCurrentUser().email);
+    return hasFullConfigPanel(role)
+      ? { ok: true, reason: '' }
+      : { ok: false, reason: 'Only an Admin can renumber or key RoleHeadcount rows.' };
+  } catch (e) {
+    console.warn('N-579: RoleHeadcount key tool permission check failed', e);
+    return { ok: false, reason: 'Could not confirm your permissions. Nothing was changed.' };
+  }
+}
+
+// plan: [{ id, to, key }] (hkRenumberPlan), CONFIG.DIAGNOSTICS.purgeChunkSize at a time. Sequence, Title
+// and HeadcountKey move together, so a renumbered row is keyed at once. Never deletes; one failure does
+// not stop the rest. -> { planned, moved, failed, leftover: [ids not moved], firstError }
+async function renumberHeadcountRows(plan) {
+  const list = plan || [];
+  const out = { planned: list.length, moved: 0, failed: 0, leftover: [], firstError: '' };
+  for (const chunk of drChunk(list, CONFIG.DIAGNOSTICS.purgeChunkSize)) {
+    const res = await Promise.allSettled(chunk.map(m => updateItem('RoleHeadcount', m.id,
+      { Sequence: m.to, Title: headcountLabel(m.to), HeadcountKey: m.key })));
+    res.forEach((r, i) => {
+      if (r.status === 'fulfilled') { out.moved++; return; }
+      out.failed++;
+      out.leftover.push(chunk[i].id);
+      if (!out.firstError) out.firstError = (r.reason && r.reason.message) || String(r.reason);
+    });
+  }
+  return out;
+}
+
+// items: [{ id, key }] (hkBackfillPlan), CONFIG.DIAGNOSTICS.purgeChunkSize at a time; a chunk that fails
+// entirely stops the run. The write is HeadcountKey only; a clash counts as failed and is never retried.
+// -> { written, failed, firstError, aborted }
+async function writeHeadcountKeys(items) {
+  const out = { written: 0, failed: 0, firstError: '', aborted: false };
+  for (const chunk of drChunk(items || [], CONFIG.DIAGNOSTICS.purgeChunkSize)) {
+    const res = await Promise.allSettled(chunk.map(it => updateItem('RoleHeadcount', it.id, { HeadcountKey: it.key })));
+    let bad = 0;
+    res.forEach(r => {
+      if (r.status === 'fulfilled') { out.written++; return; }
+      bad++;
+      if (!out.firstError) out.firstError = (r.reason && r.reason.message) || String(r.reason);
+    });
+    out.failed += bad;
+    if (bad === chunk.length) { out.aborted = true; break; }
+  }
+  return out;
 }

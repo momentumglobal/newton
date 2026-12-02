@@ -255,6 +255,9 @@ const CONFIG = {
     STATUS_OPEN:      'Open',
     STATUS_CANCELLED: 'Cancelled',
     labelTemplate:    'Headcount {n}',
+    // N-579: a new headcount whose number is taken (HeadcountKey unique clash) is re-read and renumbered;
+    // this many create attempts in total, then the user sees headcountNumberClashError.
+    keyClashAttempts: 3,
     // N-307: upper bound on how many headcount one Add Role / + Add
     // headcount submit creates.
     maxPerAdd:        20,
@@ -591,6 +594,7 @@ const CONFIG = {
     RoleHeadcount: [
       'Title', 'RoleID', 'ProjectID', 'Sequence', 'OpenDate',
       'TargetHireDate', 'Backfill', 'Notes', 'Status', 'CancelledDate',
+      'HeadcountKey',   // N-579: roleId|sequence, Enforce unique values (headcountKey, headcount.js)
     ],
     // N-381 (DA-1): SLA targets - one row per project type (default) or per
     // project (override). ProjectID is a plain Number column (no Lookups).
@@ -1021,6 +1025,8 @@ const CONFIG = {
     { list: 'SurveyCompletions', column: 'CompletionKey' },
     // N-581: CCStatus.Title is the tile key (Enforce unique values needs the index first).
     { list: 'CCStatus',        column: 'Title' },
+    // N-579: the RoleHeadcount idempotency key; SharePoint needs the index before Enforce unique values.
+    { list: 'RoleHeadcount',   column: 'HeadcountKey' },
     { list: 'Placements',      column: 'OfferAcceptedDate' },
     // N-094 (F-2b): the Project Dashboard scopes Placements and
     // RejectedOffers by the project's role-id set, because neither list has

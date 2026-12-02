@@ -124,8 +124,8 @@ ASSERTIONS.push(
       _assertEqual([CONFIG.HEADCOUNT.STATUS_OPEN, CONFIG.HEADCOUNT.STATUS_CANCELLED], ['Open', 'Cancelled'], 'headcount statuses');
       _assertEqual(CONFIG.LIST_FIELDS.Placements.includes('HeadcountID'), true, 'Placements projects HeadcountID');
       _assertEqual(CONFIG.LIST_FIELDS.RoleHeadcount,
-        ['Title', 'RoleID', 'ProjectID', 'Sequence', 'OpenDate', 'TargetHireDate', 'Backfill', 'Notes', 'Status', 'CancelledDate'],
-        'RoleHeadcount projection');
+        ['Title', 'RoleID', 'ProjectID', 'Sequence', 'OpenDate', 'TargetHireDate', 'Backfill', 'Notes', 'Status', 'CancelledDate', 'HeadcountKey'],
+        'RoleHeadcount projection (N-579: + HeadcountKey)');
       _assertEqual(FIELD_ALIASES.RoleHeadcount, {}, 'RoleHeadcount registers as {} (no alias)');
       const idx = CONFIG.INDEX_TARGETS.map(t => t.list + '.' + t.column);
       ['RoleHeadcount.RoleID', 'RoleHeadcount.ProjectID', 'Placements.HeadcountID']
@@ -213,7 +213,7 @@ ASSERTIONS.push(
   {
     name: 'N-306 checkHeadcountIntegrity — each probe fires on its own fixture; a clean set reads all zero',
     fn: function () {
-      const KEYS = ['placementNoHeadcount', 'placementHeadcountMismatch', 'headcountMultiplePlacements', 'roleNoHeadcount', 'closedWithOpen',
+      const KEYS = ['placementNoHeadcount', 'placementHeadcountMismatch', 'headcountMultiplePlacements', 'headcountSequenceClash', 'roleNoHeadcount', 'closedWithOpen',
         'openPipelineNoOpen', 'openDateDrift', 'headcountProjectMismatch', 'legacyStage'];
       const counts = d => checkHeadcountIntegrity(d).map(c => c.count);
       const only = key => KEYS.map(k => (k === key ? 1 : 0));

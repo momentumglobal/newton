@@ -249,6 +249,28 @@ async function writeSurveyKeyAudit(kind, summary) {
   }
 }
 
+// N-579 ONE-OFF (retire with js/headcount-key-audit.js): one Diagnostics row per RoleHeadcount renumber /
+// backfill run (kind 'renumber' | 'backfill'), from the Data Health card (os-admin.js). Counts and ids only.
+// Status 'audit' keeps it out of Error Telemetry and Graph health; best effort: a failed write only warns.
+async function writeHeadcountKeyAudit(kind, summary) {
+  try {
+    await createDiagnostic({
+      Title:      'headcount-key-' + kind,
+      UserEmail:  (getCurrentUser().email || '').toLowerCase(),
+      Module:     'admin',
+      Page:       'datahealth',
+      Message:    JSON.stringify({ v: 1, task: 'N-579', ...summary }).slice(0, CONFIG.DIAGNOSTICS.maxMessageChars),
+      Stack:      '',
+      UserAgent:  String(navigator.userAgent || '').slice(0, 255),
+      OccurredAt: new Date().toISOString(),
+      ErrorType:  kind,
+      Status:     'audit',
+    });
+  } catch (e) {
+    console.warn('N-579: RoleHeadcount key audit row failed -', e && e.message);
+  }
+}
+
 // Fresh, fail-closed: only a full Config Panel role (Admin) may purge. Same shape as checkAdminDelete.
 async function checkDiagnosticsPurgeAllowed() {
   try {

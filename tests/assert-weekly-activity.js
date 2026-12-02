@@ -162,4 +162,19 @@ ASSERTIONS.push(
       _assertEqual(/#placements\?action=addPlacement&roleId=/.test(src), true, 'deep link shape');
     },
   },
+  {
+    name: 'N-570 AC12 weeklyCountsMatch: nine counts, body write names vs stored read names; blank = 0; any one difference fails; other fields ignored',
+    fn: function () {
+      var body = { Outreach: 3, Responses: '2', Screened: 0, Submitted: 1, Interview1: 1, InterviewTwoPlus: 2, FinalInterview: 0, Offers: 0, Hires: 1, SubmittedAt: 'x', Source: 'mcp', RoleIDLookupId: 7 };
+      var row = { id: '1', Outreach: '3', Responses: 2, Interview1: 1, Submitted: '1', Interview2Plus: 2, Hires: '1', RoleIDLookupId: 99, SubmittedAt: 'y' };
+      _assertEqual(weeklyCountsMatch(body, row), true, 'equal (Screened, FinalInterview, Offers blank on the row = 0)');
+      _assertEqual(weeklyCountsMatch(Object.assign({}, body, { InterviewTwoPlus: 1 }), row), false, 'IV2+ read/write name pair compared');
+      ['Outreach', 'Responses', 'Screened', 'Submitted', 'Interview1', 'FinalInterview', 'Offers', 'Hires'].forEach(function (k) {
+        _assertEqual(weeklyCountsMatch(Object.assign({}, body, { [k]: 9 }), row), false, k + ' differs');
+      });
+      _assertEqual(weeklyCountsMatch({}, {}), true, 'all blank');
+      _assertEqual(weeklyCountsMatch(body, null), false, 'no row');
+      _assertEqual(weeklyCountsMatch(null, row), false, 'no body');
+    },
+  },
 );

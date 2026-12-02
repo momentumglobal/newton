@@ -1322,7 +1322,11 @@ const CONFIG = {
   // GETs also retry network errors, 502 and 504, and give up on a hung request after timeoutMs
   // (N-569, R4-D4). A timed-out GET gets timeoutMaxAttempts total. Writes: no timeout, and no
   // retry beyond 429/503 (a timed-out write may have applied). timeoutMs 0 = no timeout (kill switch).
-  GRAPH_RETRY: { maxAttempts: 4, baseDelayMs: 1000, timeoutMs: 30000, timeoutMaxAttempts: 2 },
+  // keyedCreates (N-570, R4-8): { list: key column }. A create on a listed list whose body carries a
+  // non-blank key gets the GET timeout + retry rules, because a retry that finds the first attempt already
+  // applied is refused by the unique key. Add a list only once Enforce unique values is on for its key
+  // column, and give it a resolver for that refusal (see createWeeklyActivity). Remove an entry = off.
+  GRAPH_RETRY: { maxAttempts: 4, baseDelayMs: 1000, timeoutMs: 30000, timeoutMaxAttempts: 2, keyedCreates: { WeeklyActivity: 'ActivityKey' } },
 
   // People photos (N-337): photos load through Graph download URLs, not a
   // cookie-authenticated <img src>. Those URLs last about an hour, so the

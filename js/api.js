@@ -214,8 +214,19 @@ async function createWeeklyActivity(fields) {
   try {
     created = await createItem('WeeklyActivity', toSend);
   } catch (e) {
-    if (graphIsUniqueClash(e)) throw weeklyDuplicateError();
-    throw e;
+    if (!graphIsUniqueClash(e)) throw e;
+    // N-570: a clash after a retry whose first attempt may have applied. If the stored row for this key
+    // holds exactly the counts sent, it is our own create: return it. Any doubt -> the usual refusal.
+    let own = null;
+    if (e.graphAfterRetry) {
+      try {
+        _cacheInvalidate('WeeklyActivity');   // createItem only invalidates on success
+        const found = weeklyFindByKey(await getWeeklyActivityForWeek(toSend.WeekEndingDate), toSend.ActivityKey);
+        if (found && weeklyCountsMatch(toSend, found)) own = found;
+      } catch (_) { own = null; }
+    }
+    if (!own) throw weeklyDuplicateError();
+    created = { id: own.id };
   }
   try {
     await _verifyWeeklyActivityProjectId(created, projectId, toSend.RoleIDLookupId);

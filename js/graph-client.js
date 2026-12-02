@@ -532,9 +532,9 @@ function getMonitoredLists() {
 // Every other call — POST/PATCH/DELETE — goes
 // straight through to _graphRequestSolo, unchanged from before N-188.
 // N-291: one token for every call (the Sites.Manage.All path is gone).
-async function graphRequest(method, path, body = null) {
+async function graphRequest(method, path, body = null, opts = null) {
   if (method !== 'GET' || !_batchEnabled()) {
-    return _graphRequestSolo(method, path, body);
+    return _graphRequestSolo(method, path, body, opts);
   }
   return new Promise((resolve, reject) => {
     _batchQueue.push({ path, resolve, reject });
@@ -608,8 +608,9 @@ function graphIsUniqueClash(err) {
 }
 
 // ── Timeout + transient retry for reads (N-569 / R4-7 / S-3) ─────────
-// GETs only: a write that gets no answer may already have applied, so it is neither timed out
-// nor retried (N-570 adds retry for keyed creates). Knobs: CONFIG.GRAPH_RETRY.
+// GETs, and (N-570) creates that carry an idempotency key: a keyed create that gets no answer may
+// already have applied, but the retry is then refused by the unique key, so it is safe. Every other
+// write is neither timed out nor retried. Knobs: CONFIG.GRAPH_RETRY.
 // Back-off before attempt N+1: Retry-After seconds if the server sent one, else baseDelayMs doubling.
 function _graphBackoffMs(attempt, retryAfterHeader) {
   const ra = Number(retryAfterHeader);
@@ -650,7 +651,9 @@ function _flagEnvelopeTransient(e) {
 
 // The single-request path: every POST/PATCH/DELETE, and the solo-fallback
 // GET, goes through exactly this.
-async function _graphRequestSolo(method, path, body = null) {
+// reqOpts.keyedCreate (N-570, set only by createItem for a POST whose body carries the list's key) gives
+// the call the GET timeout + retry rules.
+async function _graphRequestSolo(method, path, body = null, reqOpts = null) {
   const token = await getToken();
   if (!token) throw new Error("Not authenticated");
   const opts = {
@@ -667,19 +670,26 @@ async function _graphRequestSolo(method, path, body = null) {
   if (clientRequestId) opts.headers["client-request-id"] = clientRequestId;
   // N-082: every method retries 429/503 — throttle responses were rejected, not applied, so
   // re-sending is safe. N-569: a GET also retries a network error, 502 and 504 and gives up on a
-  // hung request after timeoutMs (a timed-out GET gets timeoutMaxAttempts). A write that gets no
-  // answer is thrown at once: it may have applied. Everything else throws immediately.
+  // hung request after timeoutMs (a timed-out GET gets timeoutMaxAttempts). N-570: a keyed create
+  // follows the same rules. Any other write that gets no answer is thrown at once: it may have
+  // applied. Everything else throws immediately.
   const cfg = CONFIG.GRAPH_RETRY;
   const isGet = method === 'GET';
+  const keyedCreate = method === 'POST' && !!(reqOpts && reqOpts.keyedCreate);
+  const retriable = isGet || keyedCreate;
+  // N-570: an earlier attempt of this call ended with no answer or a 502/504, so it may have applied
+  // (not 429/503: those were rejected). A unique-key refusal after that may be our own create.
+  let ambiguous = false;
   let res;
   for (let attempt = 1; ; attempt++) {
     const t0 = _nowMs();
     try {
-      res = await _graphFetchTimed(`${GRAPH}${path}`, opts, isGet ? cfg.timeoutMs : 0);
+      res = await _graphFetchTimed(`${GRAPH}${path}`, opts, retriable ? cfg.timeoutMs : 0);
     } catch (netErr) {
       const timedOut = !!(netErr && netErr.graphTimeout);
       if (timedOut) _metric('gmNoteTimeout', path);
-      if (isGet && attempt < (timedOut ? cfg.timeoutMaxAttempts : cfg.maxAttempts)) {
+      ambiguous = true;
+      if (retriable && attempt < (timedOut ? cfg.timeoutMaxAttempts : cfg.maxAttempts)) {
         _metric('gmNoteRetry');
         await new Promise(resolve => setTimeout(resolve, _graphBackoffMs(attempt, null)));
         continue;
@@ -694,7 +704,8 @@ async function _graphRequestSolo(method, path, body = null) {
       throw netErr;
     }
     _metric('gmNoteAttempt', path, _nowMs() - t0, res.status);
-    const retryable = res.status === 429 || res.status === 503 || (isGet && _isTransientGetStatus(res.status));
+    if (_isTransientGetStatus(res.status)) ambiguous = true;
+    const retryable = res.status === 429 || res.status === 503 || (retriable && _isTransientGetStatus(res.status));
     if (retryable && attempt < cfg.maxAttempts) {
       _metric('gmNoteRetry');
       await new Promise(resolve => setTimeout(resolve, _graphBackoffMs(attempt, res.headers.get('Retry-After'))));
@@ -705,9 +716,11 @@ async function _graphRequestSolo(method, path, body = null) {
   _metric('gmNoteRequest', path, !res.ok);
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw _graphError(res.status, err, {
+    const gerr = _graphError(res.status, err, {
       clientRequestId, path, requestId: (res.headers && res.headers.get && res.headers.get('request-id')) || '',
     });
+    if (keyedCreate && ambiguous && graphIsUniqueClash(gerr)) gerr.graphAfterRetry = true;
+    throw gerr;
   }
   if (res.status === 204) return null;
   return res.json();
@@ -946,8 +959,12 @@ async function getItem(listName, itemId) {
 }
 
 // ── Write ─────────────────────────────────────────────────────────────
+// N-570: a list in CONFIG.GRAPH_RETRY.keyedCreates, with a non-blank key in this body, is retried like a GET
+// (see _graphRequestSolo); a clash after such a retry carries err.graphAfterRetry for the caller to resolve.
 async function createItem(listName, fields) {
-  const result = await graphRequest("POST", listPath(listName), { fields });
+  const keyColumn = (CONFIG.GRAPH_RETRY.keyedCreates || {})[listName];
+  const keyed = !!keyColumn && !!fields && String(fields[keyColumn] === undefined || fields[keyColumn] === null ? '' : fields[keyColumn]).trim() !== '';
+  const result = await graphRequest("POST", listPath(listName), { fields }, keyed ? { keyedCreate: true } : null);
   _cacheInvalidate(listName);
   return result;
 }

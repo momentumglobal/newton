@@ -191,6 +191,14 @@ function weeklyCountsOnly(fields) {
   return out;
 }
 
+// N-570: true when a stored row (read names) already holds the counts of a create body (write names), so
+// a create refused by the unique key after a retry is our own earlier attempt, not someone else's entry.
+// Missing / blank counts are 0. SubmittedAt, Source, role and project are not compared.
+function weeklyCountsMatch(sent, row) {
+  if (!sent || !row) return false;
+  return WEEKLY_COUNT_FIELDS.every(f => (Number(sent[f.writeKey]) || 0) === (Number(row[f.key]) || 0));
+}
+
 // The error every WeeklyActivity writer throws for "this role / Talent Partner / week is already logged".
 // noRetry: optimisticWrite shows the message without a Retry that would only fail the same way.
 function weeklyDuplicateError(existingId) {

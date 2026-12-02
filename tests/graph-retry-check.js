@@ -8,10 +8,15 @@
 // Back-off waits are 1 ms (makeCtx). A short timeout (TIMEOUT_MS) really fires; the default 30 s one is
 // recorded by the fake setTimeout and never runs.
 //
+// N-570 (R4-8 / S-3) adds checks for keyed creates (CONFIG.GRAPH_RETRY.keyedCreates) and for
+// createWeeklyActivity resolving a unique-key refusal that follows an ambiguous retry.
+//
 // run() resolves [{ name, ok, message }].
 'use strict';
 
 const vm = require('vm');
+const fs = require('fs');
+const path = require('path');
 const { makeCtx } = require('./graph-trace-check.js');
 
 const TIMEOUT_MS = 23;   // short enough to fire for real; distinct so timer-hygiene can pick its timers out
@@ -54,12 +59,13 @@ const urls = sb => sb.__calls.map(c => c.url.replace(/^.*\/v1\.0/, ''));
 
 async function run() {
   const results = [];
+  let tag = 'N-569';
   async function check(name, fn) {
     // A regression that stops timing out would hang a check for good: fail it after 5 s instead.
     let guard;
     const stuck = new Promise((_, reject) => { guard = setTimeout(() => reject(new Error('check did not finish within 5 s (a hung request was never abandoned?)')), 5000); });
-    try { await Promise.race([fn(), stuck]); results.push({ name: 'N-569 ' + name, ok: true }); } catch (e) {
-      results.push({ name: 'N-569 ' + name, ok: false, message: e && e.message ? e.message : String(e) });
+    try { await Promise.race([fn(), stuck]); results.push({ name: tag + ' ' + name, ok: true }); } catch (e) {
+      results.push({ name: tag + ' ' + name, ok: false, message: e && e.message ? e.message : String(e) });
     } finally { clearTimeout(guard); }
   }
 
@@ -230,6 +236,165 @@ async function run() {
     const roles = snap(st).lists.Roles;   // [n, p50, p95]: n counts logical requests; one latency sample (the 200)
     eq(roles[0], 1, 'one logical request on Roles');
     eq(run_(st, "_gm.byList.Roles.samples.length"), 1, 'only the answered attempt left a latency sample');
+  });
+
+  // ── N-570: keyed creates ────────────────────────────────────────────────
+  tag = 'N-570';
+  const WA = '/sites/site/lists/WeeklyActivity/items';
+  const KEYED = { Outreach: 3, Hires: 1, ActivityKey: '7|a@b.co|2026-11-22' };
+  const CLASH = { status: 400, body: { error: { code: 'invalidRequest', message: 'One or more fields with unique constraints already has the provided value.' } } };
+  const create = (sb, fields) => sb.createItem('WeeklyActivity', fields || KEYED);
+
+  await check('AC1 a keyed create passes a signal; unkeyed creates, other lists, PATCH and DELETE pass none', async () => {
+    const sb = ctx([OK({ id: '1' })]);
+    await create(sb);
+    ok(sb.__calls[0].opts.signal && typeof sb.__calls[0].opts.signal.aborted === 'boolean', 'keyed create has a signal');
+    for (const f of [{ Outreach: 1 }, { Outreach: 1, ActivityKey: '' }, { Outreach: 1, ActivityKey: '  ' }, { Outreach: 1, ActivityKey: null }]) await create(sb, f);
+    await sb.createItem('Roles', { Title: 'x', ActivityKey: 'k' });
+    await sb.updateItem('WeeklyActivity', 5, { ActivityKey: 'k' });
+    await sb.deleteItem('WeeklyActivity', 5);
+    eq(sb.__calls.slice(1).map(c => !!c.opts.signal), [false, false, false, false, false, false, false], 'no signal on anything else');
+  });
+
+  await check('AC2 a keyed create that times out once is retried and resolves; timeouts 1, retries 1', async () => {
+    const sb = ctx(['hang', OK({ id: '9' })]);
+    eq(await create(sb), { id: '9' }, 'body');
+    eq(sb.__calls.length, 2, 'two POSTs');
+    eq(sb.__calls.map(c => c.opts.method), ['POST', 'POST'], 'both POST');
+    const s = snap(sb);
+    eq([s.timeouts, s.retries], [1, 1], 'timeouts / retries');
+  });
+
+  await check('AC3 a keyed create that times out twice rejects after exactly 2 attempts with the friendly error', async () => {
+    const sb = ctx(['hang']);
+    const e = await rejected(create(sb));
+    eq(sb.__calls.length, 2, 'timeoutMaxAttempts');
+    ok(e.graphTimeout === true && e.name !== 'AbortError', 'friendly timeout error');
+  });
+
+  await check('AC4 a keyed create retries a network error, 502 and 504; four TypeErrors / five 502s reject', async () => {
+    for (const first of ['net', { status: 502, body: {} }, { status: 504, body: {} }]) {
+      const sb = ctx([first, OK({ id: '2' })]);
+      eq(await create(sb), { id: '2' }, 'resolves after ' + (first.status || first));
+      eq(sb.__calls.length, 2, 'two calls');
+    }
+    const sbN = ctx(['net']);
+    eq((await rejected(create(sbN))).name, 'TypeError', 'the TypeError');
+    eq(sbN.__calls.length, 4, 'maxAttempts');
+    const sb5 = ctx([{ status: 502, body: {} }]);
+    const e = await rejected(create(sb5));
+    eq([e.status, sb5.__calls.length], [502, 4], '502 x4');
+  });
+
+  await check('AC5 a keyed create is not retried on 400, 401, 403, 404 or 500', async () => {
+    for (const st of [400, 401, 403, 404, 500]) {
+      const sb = ctx([{ status: st, body: { error: { code: 'x', message: 'm' } } }]);
+      const e = await rejected(create(sb));
+      eq([e.status, sb.__calls.length], [st, 1], 'status ' + st);
+    }
+  });
+
+  await check('AC6 unkeyed creates, other lists, PATCH and DELETE keep the write rules: no retry on network / 502, 429 still retries', async () => {
+    const calls = [
+      sb => sb.createItem('WeeklyActivity', { Outreach: 1 }),
+      sb => sb.createItem('Roles', { Title: 'x', ActivityKey: 'k' }),
+      sb => sb.updateItem('WeeklyActivity', 5, { ActivityKey: 'k' }),
+      sb => sb.deleteItem('WeeklyActivity', 5),
+    ];
+    for (const call of calls) {
+      const sbN = ctx(['net']);
+      eq([(await rejected(call(sbN))).name, sbN.__calls.length], ['TypeError', 1], 'network error');
+      const sb5 = ctx([{ status: 502, body: {} }]);
+      eq([(await rejected(call(sb5))).status, sb5.__calls.length], [502, 1], '502');
+      const sb4 = ctx([{ status: 429, body: {} }, OK({ id: '1' })]);
+      await call(sb4);
+      eq(sb4.__calls.length, 2, '429 then 200');
+    }
+    const sbH = ctx(['hang']);
+    let settled = false;
+    sbH.createItem('WeeklyActivity', { Outreach: 1 }).then(() => { settled = true; }, () => { settled = true; });
+    await sleep(TIMEOUT_MS * 3);
+    eq([settled, sbH.__calls.length], [false, 1], 'an unkeyed create is never timed out');
+  });
+
+  await check('AC7 a unique clash after an ambiguous attempt (timeout / network / 502 / 504) is tagged graphAfterRetry', async () => {
+    for (const first of ['hang', 'net', { status: 502, body: {} }, { status: 504, body: {} }]) {
+      const sb = ctx([first, CLASH]);
+      const e = await rejected(create(sb));
+      eq([sb.__calls.length, e.graphAfterRetry, run_(sb, 'graphIsUniqueClash').call(null, e)], [2, true, true], 'after ' + (first.status || first));
+    }
+  });
+
+  await check('AC8 a clash on the first attempt is not tagged', async () => {
+    const sb = ctx([CLASH]);
+    const e = await rejected(create(sb));
+    eq([sb.__calls.length, e.graphAfterRetry], [1, undefined], 'one call, no tag');
+  });
+
+  await check('AC9 a clash after only 429 / 503 retries is not tagged', async () => {
+    for (const st of [429, 503]) {
+      const sb = ctx([{ status: st, body: {} }, CLASH]);
+      const e = await rejected(create(sb));
+      eq([sb.__calls.length, e.graphAfterRetry], [2, undefined], 'after ' + st);
+    }
+  });
+
+  await check('AC10 kill switches: timeoutMs 0 sends no signal but still retries; removing the keyedCreates entry restores write rules', async () => {
+    const sb = ctx([{ status: 502, body: {} }, OK({ id: '3' })], {}, 0);
+    eq(await create(sb), { id: '3' }, 'retries with timeoutMs 0');
+    eq(sb.__calls.map(c => !!c.opts.signal), [false, false], 'no signals');
+    const off = ctx(['net']);
+    run_(off, "delete CONFIG.GRAPH_RETRY.keyedCreates.WeeklyActivity;");
+    const e = await rejected(create(off));
+    eq([e.name, off.__calls.length, !!off.__calls[0].opts.signal], ['TypeError', 1, false], 'entry removed: plain write');
+  });
+
+  // ── N-570: createWeeklyActivity resolves a post-retry clash ─────────────
+  function apiCtx(entries) {
+    const sb = ctx(entries);
+    const JS = path.join(__dirname, '..', 'js');
+    sb.isRestrictedList = () => false;   // permissions.js is not loaded here: WeeklyActivity is not a restricted list
+    for (const f of ['utils.js', 'headcount.js', 'weekly-activity-logic.js', 'api.js']) vm.runInContext(fs.readFileSync(path.join(JS, f), 'utf8'), sb, { filename: f });
+    return sb;
+  }
+  const BODY = { ProjectIDLookupId: 4, RoleIDLookupId: 7, TalentPartner: 'a@b.co', WeekEndingDate: '2026-11-22', Outreach: 3, Hires: 1, InterviewTwoPlus: 2 };
+  const stored = over => ({ id: '55', fields: Object.assign({ RoleIDLookupId: '7', TalentPartner: 'a@b.co', WeekEndingDate: '2026-11-22T12:00:00Z', ProjectIDLookupId: '4', Outreach: '3', Hires: '1', InterviewTwoPlus: '2' }, over || {}) });   // raw Graph name; normaliseFields reads it as Interview2Plus
+  const WEEK_READ = rows => ({ status: 200, body: { value: rows } });
+  // Calls after the create: the week read, then the N-315 project check re-read.
+  const isWeekRead = c => c.opts.method === 'GET' && /WeeklyActivity\/items/.test(c.url) && /WeekEndingDate/.test(decodeURIComponent(c.url));
+
+  await check('AC13 createWeeklyActivity: a clash after a retry whose stored row holds the same counts resolves with that row; the cache is cleared first', async () => {
+    const sb = apiCtx(['hang', CLASH, WEEK_READ([stored()]), { status: 200, body: { id: '55', fields: { ProjectIDLookupId: '4' } } }]);
+    const r = await sb.createWeeklyActivity(Object.assign({}, BODY));
+    eq(r.id, '55', 'the stored row');
+    const methods = sb.__calls.map(c => c.opts.method);
+    eq(methods.slice(0, 2), ['POST', 'POST'], 'two create attempts');
+    ok(isWeekRead(sb.__calls[2]), 'week read after the clash: ' + sb.__calls[2].url);
+    ok(sb.__calls.length >= 4 && sb.__calls[3].opts.method === 'GET', 'the N-315 project check still runs');
+  });
+
+  await check('AC14 createWeeklyActivity: same counts mismatch (any one count) is a genuine duplicate', async () => {
+    for (const over of [{ Outreach: '4' }, { Hires: '0' }, { InterviewTwoPlus: '1' }]) {
+      const sb = apiCtx(['net', CLASH, WEEK_READ([stored(over)])]);
+      const e = await rejected(sb.createWeeklyActivity(Object.assign({}, BODY)));
+      eq([e.duplicate, e.noRetry], [true, true], 'duplicate for ' + JSON.stringify(over));
+    }
+  });
+
+  await check('AC15 createWeeklyActivity: no stored row, or a failing re-read, is a duplicate, never success', async () => {
+    const none = apiCtx(['net', CLASH, WEEK_READ([])]);
+    eq((await rejected(none.createWeeklyActivity(Object.assign({}, BODY)))).duplicate, true, 'no row');
+    const bad = apiCtx(['net', CLASH, { status: 500, body: { error: { code: 'x', message: 'boom' } } }]);
+    eq((await rejected(bad.createWeeklyActivity(Object.assign({}, BODY)))).duplicate, true, 're-read fails');
+  });
+
+  await check('AC16 createWeeklyActivity: an untagged clash is a duplicate with no extra read; a tagged non-clash error propagates', async () => {
+    const sb = apiCtx([CLASH]);
+    const e = await rejected(sb.createWeeklyActivity(Object.assign({}, BODY)));
+    eq([e.duplicate, sb.__calls.length], [true, 1], 'one POST, no read');
+    const sb2 = apiCtx([{ status: 403, body: { error: { code: 'accessDenied', message: 'no' } } }]);
+    const e2 = await rejected(sb2.createWeeklyActivity(Object.assign({}, BODY)));
+    eq([e2.status, e2.duplicate], [403, undefined], 'other errors unchanged');
   });
 
   return results;

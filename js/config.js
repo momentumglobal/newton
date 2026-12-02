@@ -1317,9 +1317,12 @@ const CONFIG = {
   // sized strips stacked vertically, each repeating the row labels.
   COE_OPENS_STRIP_MONTHS: 18,
 
-  // Graph 429/503 retry (N-082): total attempts incl. the first; backoff
-  // doubles from baseDelayMs unless SharePoint sends a Retry-After header.
-  GRAPH_RETRY: { maxAttempts: 4, baseDelayMs: 1000 },
+  // Graph request retry. maxAttempts = total attempts incl. the first; backoff doubles from
+  // baseDelayMs unless the server sends Retry-After. 429/503 retry for every method (N-082).
+  // GETs also retry network errors, 502 and 504, and give up on a hung request after timeoutMs
+  // (N-569, R4-D4). A timed-out GET gets timeoutMaxAttempts total. Writes: no timeout, and no
+  // retry beyond 429/503 (a timed-out write may have applied). timeoutMs 0 = no timeout (kill switch).
+  GRAPH_RETRY: { maxAttempts: 4, baseDelayMs: 1000, timeoutMs: 30000, timeoutMaxAttempts: 2 },
 
   // People photos (N-337): photos load through Graph download URLs, not a
   // cookie-authenticated <img src>. Those URLs last about an hour, so the

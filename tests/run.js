@@ -410,6 +410,7 @@ const mcpWatchdog = setTimeout(() => {
     .concat(await require('./mcp-report-check.js').run())   // N-550: report_facts + draft_report_narrative through the same loader and shim
     .concat(await require('./mcp-plan-check.js').run())   // N-555: hiring_plan + report_facts' hiringPlan section through the same loader
     .concat(await require('./graph-trace-check.js').run())   // N-563: client-request-id on the wire, error trace fields, the sampled metrics row
+    .concat(await require('./graph-retry-check.js').run())   // N-569: GET timeout, transient retry, $batch fallback to solo GETs
     .concat(await require('./diag-retention-check.js').run())   // N-564: purge chunks / abort / 404, the audit row, the Admin gate, the unfiltered read
     .concat(await require('./list-growth-check.js').run())   // N-565: monthly snapshot create / baseline-add / exists, the Admin gate, the Data Health recording
     .concat(await require('./wa-keys-check.js').run());   // N-568: WeeklyActivity key writers, clash handling, refusals, optimisticWrite noRetry, the Data Health key card

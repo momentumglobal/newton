@@ -607,6 +607,47 @@ function graphIsUniqueClash(err) {
     && /unique constraints/i.test(String(err.message || ''));
 }
 
+// ── Timeout + transient retry for reads (N-569 / R4-7 / S-3) ─────────
+// GETs only: a write that gets no answer may already have applied, so it is neither timed out
+// nor retried (N-570 adds retry for keyed creates). Knobs: CONFIG.GRAPH_RETRY.
+// Back-off before attempt N+1: Retry-After seconds if the server sent one, else baseDelayMs doubling.
+function _graphBackoffMs(attempt, retryAfterHeader) {
+  const ra = Number(retryAfterHeader);
+  return ra > 0 ? ra * 1000 : CONFIG.GRAPH_RETRY.baseDelayMs * Math.pow(2, attempt - 1);
+}
+function _isTransientGetStatus(status) {
+  return status === 502 || status === 504;
+}
+function _graphTimeoutError(ms) {
+  const e = new Error('SharePoint did not respond within ' + Math.round(ms / 1000) + 's');
+  e.graphTimeout = true;
+  return e;
+}
+// fetch with a time-to-response-headers timeout (what gmNoteAttempt measures; a stalled body read
+// is not covered). timeoutMs <= 0, or no AbortController in the context, sends the request exactly
+// as before. An abort this function caused is rethrown as _graphTimeoutError, so a raw AbortError
+// never reaches a caller; any other rejection passes through untouched. The timer is always cleared.
+async function _graphFetchTimed(url, opts, timeoutMs) {
+  if (!(timeoutMs > 0) || typeof AbortController !== 'function') return fetch(url, opts);
+  const ctl = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => { timedOut = true; ctl.abort(); }, timeoutMs);
+  try {
+    return await fetch(url, Object.assign({}, opts, { signal: ctl.signal }));
+  } catch (e) {
+    if (timedOut) throw _graphTimeoutError(timeoutMs);
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+// Marks a $batch envelope failure that says nothing about the items inside it (no answer, or
+// 502/504): _dispatchBatchGroup re-sends each item as its own GET.
+function _flagEnvelopeTransient(e) {
+  if (e && typeof e === 'object') e.graphEnvelopeTransient = true;
+  return e;
+}
+
 // The single-request path: every POST/PATCH/DELETE, and the solo-fallback
 // GET, goes through exactly this.
 async function _graphRequestSolo(method, path, body = null) {
@@ -624,17 +665,27 @@ async function _graphRequestSolo(method, path, body = null) {
   // N-563: one GUID per call, reused across its 429/503 retries.
   const clientRequestId = _tracingOn() ? _newClientRequestId() : '';
   if (clientRequestId) opts.headers["client-request-id"] = clientRequestId;
-  // N-082: retry 429/503 only — throttle responses were rejected, not
-  // applied, so re-POSTing is safe. Everything else throws immediately.
-  const { maxAttempts, baseDelayMs } = CONFIG.GRAPH_RETRY;
+  // N-082: every method retries 429/503 — throttle responses were rejected, not applied, so
+  // re-sending is safe. N-569: a GET also retries a network error, 502 and 504 and gives up on a
+  // hung request after timeoutMs (a timed-out GET gets timeoutMaxAttempts). A write that gets no
+  // answer is thrown at once: it may have applied. Everything else throws immediately.
+  const cfg = CONFIG.GRAPH_RETRY;
+  const isGet = method === 'GET';
   let res;
   for (let attempt = 1; ; attempt++) {
     const t0 = _nowMs();
     try {
-      res = await fetch(`${GRAPH}${path}`, opts);
+      res = await _graphFetchTimed(`${GRAPH}${path}`, opts, isGet ? cfg.timeoutMs : 0);
     } catch (netErr) {
-      // The request never got an answer (offline, DNS, CORS): Graph has no log of it, but
-      // the id and path still say which call it was.
+      const timedOut = !!(netErr && netErr.graphTimeout);
+      if (timedOut) _metric('gmNoteTimeout', path);
+      if (isGet && attempt < (timedOut ? cfg.timeoutMaxAttempts : cfg.maxAttempts)) {
+        _metric('gmNoteRetry');
+        await new Promise(resolve => setTimeout(resolve, _graphBackoffMs(attempt, null)));
+        continue;
+      }
+      // The request never got an answer (offline, DNS, CORS, timeout): Graph has no log of it,
+      // but the id and path still say which call it was.
       _metric('gmNoteRequest', path, true);
       if (netErr && typeof netErr === 'object' && clientRequestId) {
         netErr.clientRequestId = clientRequestId;
@@ -643,11 +694,10 @@ async function _graphRequestSolo(method, path, body = null) {
       throw netErr;
     }
     _metric('gmNoteAttempt', path, _nowMs() - t0, res.status);
-    if ((res.status === 429 || res.status === 503) && attempt < maxAttempts) {
+    const retryable = res.status === 429 || res.status === 503 || (isGet && _isTransientGetStatus(res.status));
+    if (retryable && attempt < cfg.maxAttempts) {
       _metric('gmNoteRetry');
-      const ra = Number(res.headers.get('Retry-After'));
-      const waitMs = ra > 0 ? ra * 1000 : baseDelayMs * Math.pow(2, attempt - 1);
-      await new Promise(resolve => setTimeout(resolve, waitMs));
+      await new Promise(resolve => setTimeout(resolve, _graphBackoffMs(attempt, res.headers.get('Retry-After'))));
       continue;
     }
     break;
@@ -705,10 +755,11 @@ async function _dispatchBatchGroup(group) {
       if (status >= 200 && status < 300) {
         _metric('gmNoteRequest', item.path, false);
         item.resolve(body);
-      } else if (status === 429 || status === 503) {
+      } else if (status === 429 || status === 503 || _isTransientGetStatus(status)) {
         // Don't retry inside the batch — fall back to a solo, retryable
-        // call for just this item, reusing the unmodified GRAPH_RETRY loop
-        // rather than reimplementing per-sub-request backoff bookkeeping.
+        // call for just this item, reusing the GRAPH_RETRY loop (N-569: which
+        // also retries 502/504) rather than reimplementing per-sub-request
+        // backoff bookkeeping.
         _graphRequestSolo('GET', item.path, null).then(item.resolve, item.reject);
       } else {
         _metric('gmNoteRequest', item.path, true);
@@ -716,6 +767,12 @@ async function _dispatchBatchGroup(group) {
       }
     }
   } catch (e) {
+    // N-569: an envelope that timed out, got no answer or came back 502/504 says nothing about
+    // the items in it: re-send each as its own GET (own timeout + retry; it counts itself).
+    if (e && e.graphEnvelopeTransient) {
+      for (const item of group) _graphRequestSolo('GET', item.path, null).then(item.resolve, item.reject);
+      return;
+    }
     // The outer envelope itself failed (after retry) — every item in this
     // group fails together, same as if each had made its own failed call.
     for (const item of group) {
@@ -750,20 +807,25 @@ async function _dispatchBatchChunk(group) {
     body: JSON.stringify({ requests }),
   };
   if (envelopeId) opts.headers["client-request-id"] = envelopeId;
-  const { maxAttempts, baseDelayMs } = CONFIG.GRAPH_RETRY;
+  const { maxAttempts, timeoutMs } = CONFIG.GRAPH_RETRY;
   _metric('gmNoteBatch');
   let res;
   let ms = 0;
   for (let attempt = 1; ; attempt++) {
     const t0 = _nowMs();
-    res = await fetch(`${GRAPH}/$batch`, opts);
+    try {
+      res = await _graphFetchTimed(`${GRAPH}/$batch`, opts, timeoutMs);
+    } catch (netErr) {
+      // N-569: no answer from the envelope (timeout, offline). Not retried here: the caller
+      // re-sends each item as its own GET.
+      if (netErr && netErr.graphTimeout) _metric('gmNoteTimeout', '/$batch');
+      throw _flagEnvelopeTransient(netErr);
+    }
     ms = _nowMs() - t0;
     if ((res.status === 429 || res.status === 503) && attempt < maxAttempts) {
       _metric('gmNoteAttempt', '/$batch', ms, res.status);
       _metric('gmNoteRetry');
-      const ra = Number(res.headers.get('Retry-After'));
-      const waitMs = ra > 0 ? ra * 1000 : baseDelayMs * Math.pow(2, attempt - 1);
-      await new Promise(resolve => setTimeout(resolve, waitMs));
+      await new Promise(resolve => setTimeout(resolve, _graphBackoffMs(attempt, res.headers.get('Retry-After'))));
       continue;
     }
     break;
@@ -771,9 +833,10 @@ async function _dispatchBatchChunk(group) {
   if (!res.ok) {
     _metric('gmNoteAttempt', '/$batch', ms, res.status);
     const err = await res.json().catch(() => ({}));
-    throw _graphError(res.status, err, {
+    const e = _graphError(res.status, err, {
       clientRequestId: envelopeId, path: '/$batch', requestId: (res.headers && res.headers.get && res.headers.get('request-id')) || '',
     });
+    throw _isTransientGetStatus(res.status) ? _flagEnvelopeTransient(e) : e;
   }
   const data = await res.json();
   const byId = new Map((data.responses || []).map(r => [String(r.id), r]));

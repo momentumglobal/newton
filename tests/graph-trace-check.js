@@ -44,6 +44,9 @@ function makeCtx(handler, opts = {}) {
     performance: { now: () => Date.now() },
     // Short waits (retry back-off, the batch window) run for real; the 60 s metrics flush is recorded, not run.
     setTimeout: (fn, ms) => { if (ms > 100) { timers.push({ fn, ms }); return 0; } return setTimeout(fn, ms); },
+    // N-569: a real timeout needs an AbortController and a clearTimeout (opts.abortController false = a context without one).
+    clearTimeout: h => { if (h) clearTimeout(h); },
+    AbortController: opts.abortController === false ? undefined : AbortController,
     getToken: async () => 'tok',
     fetch: async (url, o) => {
       calls.push({ url, opts: o, body: o && o.body ? JSON.parse(o.body) : null });
@@ -258,4 +261,4 @@ async function run() {
   return results;
 }
 
-module.exports = { run };
+module.exports = { run, makeCtx };

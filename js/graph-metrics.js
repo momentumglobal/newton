@@ -64,7 +64,8 @@ function gmNoteRequest(path, failed) {
 }
 function gmNoteRetry() { _gm.retries++; }
 function gmNoteBatch() { _gm.batches++; }
-// Nothing calls this until N-569 (R4-7) adds the Graph timeout; the counter reads 0 until then.
+// One attempt abandoned because Graph did not answer within CONFIG.GRAPH_RETRY.timeoutMs (N-569 /
+// R4-7), solo GET or $batch envelope. It adds no latency sample: the percentiles stay "responses received".
 function gmNoteTimeout(path) {
   _gm.timeouts++;
   _gmList(gmListOfPath(path));

@@ -497,7 +497,6 @@ async function buildDataHealthTab() {
     + _dhRenderSchemaCheckHtml(data)
     + _dhRenderErrorTelemetryHtml(data)
     + _dhRenderGraphHealthHtml(data)
-    + _dhRenderWaKeysHtml()
     + _dhRenderDiagRetentionHtml();
 }
 
@@ -2013,141 +2012,6 @@ async function acknowledgeDiagnosticsGroup(idsCsv) {
   }
 }
 
-// ── Data Health Tab — WeeklyActivity keys (N-568 / R4-6 / S-1) — ONE-OFF ──
-// Finds WeeklyActivity rows logged twice for one role, Talent Partner and week, merges each group into its
-// lowest-id row (counts added together, the others deleted) and writes ActivityKey onto existing rows,
-// before Enforce unique values is switched on for ActivityKey in SharePoint. Nothing is read until Check
-// is pressed (a full WeeklyActivity read). Rules: wa-key-audit.js; reads and writes: api-weekly.js. The
-// actions act on _wakState, never on the DOM (N-273). RETIRE with wa-key-audit.js (backlog
-// "[retire, from N-568]").
-let _wakState = { audit: null, error: '' };
-
-function _dhRenderWaKeysHtml() {
-  return `    <h3>WeeklyActivity keys (N-568)</h3>
-    <p class="dh-note">
-      One-off. Finds rows logged twice for the same role, Talent Partner and week, merges each group into its
-      lowest-id row (counts added together, the other rows deleted) and writes the ActivityKey onto existing
-      rows. Run it before Enforce unique values is switched on for ActivityKey in SharePoint.
-    </p>
-    <p><button class="btn-secondary"${act('dhWaKeysCheck')}>Check keys and duplicates</button></p>
-    ${_dhWaKeysResultHtml()}
-  `;
-}
-
-function _dhWaKeysResultHtml() {
-  if (_wakState.error) {
-    return `<p><span class="dh-badge dh-badge-danger">Query error</span> <span class="dh-muted">${escHtml(_wakState.error)}</span></p>`;
-  }
-  const a = _wakState.audit;
-  if (!a) return '';
-  const n = v => v.toLocaleString('en-GB');
-  const s = (v, w) => n(v) + ' ' + w + (v === 1 ? '' : 's');
-  const groups = a.groups.length;
-  const fixes = a.fixes.length;
-  const merge = groups
-    ? `<button class="btn-secondary"${act('dhWaKeysMerge')}>Merge ${s(groups, 'duplicate group')}&hellip;</button>`
-    : '<span class="dh-badge dh-badge-success">No duplicates</span>';
-  const write = !fixes ? '<span class="dh-badge dh-badge-success">Every keyable row is keyed</span>'
-    : groups ? `<button class="btn-secondary" disabled>Write ${s(fixes, 'key')}&hellip;</button> <span class="dh-muted">Merge the duplicates first.</span>`
-    : `<button class="btn-secondary"${act('dhWaKeysWrite')}>Write ${s(fixes, 'key')}&hellip;</button>`;
-  const unkeyable = a.unkeyable.length ? ' (ids ' + escHtml(a.unkeyable.join(', ')) + ')' : '';
-  return `<p>${s(a.total, 'row')}: ${n(a.keyed)} keyed, ${n(a.missing.length)} missing a key, ${n(a.wrong.length)} with a wrong key,
-      ${n(a.unkeyable.length)} with no role, Talent Partner or week, so no key${unkeyable}. ${s(a.offSunday, 'row')} stored on a day other than Sunday.</p>
-    <p>${merge} ${write}</p>
-    ${_dhWaKeysGroupsHtml(a)}`;
-}
-
-function _dhWaKeysGroupsHtml(a) {
-  if (!a.groups.length) return '';
-  const cap = CONFIG.WEEKLY_ANOMALIES.displayRows;
-  const head = '<th>Key</th><th>Row id</th>' + WEEKLY_COUNT_FIELDS.map(f => `<th>${escHtml(f.label)}</th>`).join('') + '<th></th>';
-  const body = a.groups.slice(0, cap).map(g => {
-    const plan = wakMergePlan(g);
-    const flag = plan.projectMismatch ? '<span class="dh-badge dh-badge-warn">Project differs</span>' : '';
-    return g.rows.map((r, i) => `<tr><td>${i ? '' : escHtml(g.key)}</td>`
-      + `<td>${escHtml(r.id)}${String(r.id) === String(plan.keepId) ? ' (kept)' : ''}</td>`
-      + WEEKLY_COUNT_FIELDS.map(f => `<td>${escHtml(wakCount(r, f))}</td>`).join('')
-      + `<td>${i ? '' : flag}</td></tr>`).join('');
-  }).join('');
-  const more = a.groups.length > cap ? `<p class="dh-muted">+${(a.groups.length - cap).toLocaleString('en-GB')} more groups (all are merged).</p>` : '';
-  return `<div class="table-scroll">
-    <table class="data-table dh-table-tight">
-      <thead><tr>${head}</tr></thead>
-      <tbody>${body}</tbody>
-    </table>
-    </div>${more}`;
-}
-
-// Reads every row and audits it; a failed read shows as a Query error, never as zero duplicates.
-async function _dhWaKeysRecheck() {
-  try {
-    _wakState = { audit: wakAudit(await getWeeklyActivityKeyAuditRows()), error: '' };
-  } catch (e) {
-    console.error('Data Health: WeeklyActivity key check failed', e);
-    _wakState = { audit: null, error: 'Could not read WeeklyActivity (' + e.message + '). Does the ActivityKey column exist?' };
-  }
-  await renderOsAdminPage('datahealth');
-}
-
-async function dhWaKeysCheck() {
-  const btn = event?.target;   // N-106 pattern: capture before the first await
-  setButtonLoading(btn);
-  await _dhWaKeysRecheck();
-}
-
-// The toast after a merge: what was merged, and any rows left behind (their counts are already in the
-// kept row, so they must be deleted by hand, never merged again).
-function _dhWaMergeToast(r) {
-  let msg = 'Merged ' + r.merged + ' of ' + r.groups + ' groups, deleted ' + r.deleted + ' rows';
-  if (r.keepFailed) msg += '. ' + r.keepFailed + ' groups were not changed: ' + r.firstError;
-  if (r.leftover.length) msg += '. Rows ' + r.leftover.join(', ') + ' could not be deleted. Their counts are already in the kept row: delete them in the Config Panel, do not merge them again';
-  return { msg, type: r.keepFailed || r.leftover.length ? 'error' : 'success' };
-}
-
-async function dhWaKeysMerge() {
-  const btn = event?.target;   // N-106
-  const a = _wakState.audit;
-  if (!a || !a.groups.length) { toast('Run the check first.', { type: 'error' }); return; }
-  const gate = await checkWeeklyKeyToolAllowed();
-  if (!gate.ok) { toast(gate.reason, { type: 'error' }); return; }
-  const plans = a.groups.map(wakMergePlan);
-  const drop = plans.reduce((t, p) => t + p.deleteIds.length, 0);
-  if (!(await confirmModal({
-    title: 'Merge WeeklyActivity duplicates?',
-    message: 'Add the counts of each of the ' + plans.length + ' groups into its lowest-id row and delete the other '
-      + drop + ' rows? This cannot be undone.',
-    confirmLabel: 'Merge', danger: true,
-  }))) return;
-  setButtonLoading(btn);
-  const r = await mergeWeeklyDuplicateGroups(plans);
-  await writeWeeklyKeyAudit('merge', { groups: r.groups, merged: r.merged, keepFailed: r.keepFailed, deleted: r.deleted, failed: r.failed, leftover: r.leftover, keptIds: plans.map(p => p.keepId) });
-  const t = _dhWaMergeToast(r);
-  toast(t.msg, { type: t.type });
-  await _dhWaKeysRecheck();
-}
-
-async function dhWaKeysWrite() {
-  const btn = event?.target;   // N-106
-  const plan = wakBackfillPlan(_wakState.audit);
-  if (plan.blocked) { toast('Merge the duplicates first.', { type: 'error' }); return; }
-  if (!plan.items.length) { toast('Run the check first, or nothing needs a key.', { type: 'error' }); return; }
-  const gate = await checkWeeklyKeyToolAllowed();
-  if (!gate.ok) { toast(gate.reason, { type: 'error' }); return; }
-  if (!(await confirmModal({
-    title: 'Write ActivityKey values?',
-    message: 'Write the ActivityKey onto ' + plan.items.length + ' WeeklyActivity rows? Nothing else on the rows changes.',
-    confirmLabel: 'Write keys',
-  }))) return;
-  setButtonLoading(btn);
-  const r = await writeWeeklyActivityKeys(plan.items);
-  await writeWeeklyKeyAudit('backfill', { planned: plan.items.length, written: r.written, failed: r.failed, aborted: r.aborted });
-  let msg = 'Wrote ' + r.written + ' keys';
-  if (r.failed) msg += ', ' + r.failed + ' failed: ' + r.firstError;
-  if (r.aborted) msg += '. Stopped early';
-  toast(msg, { type: r.failed ? 'error' : 'success' });
-  await _dhWaKeysRecheck();
-}
-
 // N-302a / N-302e: delegated actions this file owns (js/actions.js).
 // Never register a name twice.
 registerActions({
@@ -2170,9 +2034,6 @@ registerActions({
   acknowledgeFunnelFlag,
   acknowledgeDiagnosticsGroup,
   dhPurgeDiagnostics,
-  dhWaKeysCheck,   // N-568 one-off (retire with wa-key-audit.js)
-  dhWaKeysMerge,
-  dhWaKeysWrite,
   runProjectTeamReport,
   downloadProjectTeamCsv,
   runPdpWorkEmailPreview,

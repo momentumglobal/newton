@@ -226,28 +226,6 @@ async function writeDiagnosticsPurgeAudit(result) {
   }
 }
 
-// N-568 ONE-OFF (retire with js/wa-key-audit.js): one Diagnostics audit row per WeeklyActivity key
-// merge / backfill run (kind 'merge' | 'backfill'), from the Data Health card (os-admin.js). Status 'audit' keeps it
-// out of Error Telemetry and Graph health; best effort: a failed write only warns.
-async function writeWeeklyKeyAudit(kind, summary) {
-  try {
-    await createDiagnostic({
-      Title:      'wa-key-' + kind,
-      UserEmail:  (getCurrentUser().email || '').toLowerCase(),
-      Module:     'admin',
-      Page:       'datahealth',
-      Message:    JSON.stringify({ v: 1, task: 'N-568', ...summary }).slice(0, CONFIG.DIAGNOSTICS.maxMessageChars),
-      Stack:      '',
-      UserAgent:  String(navigator.userAgent || '').slice(0, 255),
-      OccurredAt: new Date().toISOString(),
-      ErrorType:  kind,
-      Status:     'audit',
-    });
-  } catch (e) {
-    console.warn('N-568: WeeklyActivity key audit row failed -', e && e.message);
-  }
-}
-
 // Fresh, fail-closed: only a full Config Panel role (Admin) may purge. Same shape as checkAdminDelete.
 async function checkDiagnosticsPurgeAllowed() {
   try {

@@ -36,11 +36,10 @@ function countWeeklyActivityCreates(src) {
 // N-568 (R4-6 / S-1): updates too. Every WeeklyActivity update goes through api-weekly.js
 // updateWeeklyActivity(), which recomputes ActivityKey whenever a body moves the row. A raw
 // updateItem('WeeklyActivity', ...) is allowed only as counted in WA_UPDATE_ALLOWED: api.js 1 (the
-// N-315 heal PATCH, ProjectID only) and api-weekly.js 2 (updateWeeklyActivity itself + the one-off
-// backfill's setWeeklyActivityKey; drop to 1 when that is retired). Any other file: each line is a
+// N-315 heal PATCH, ProjectID only) and api-weekly.js 1 (updateWeeklyActivity itself). Any other file: each line is a
 // violation. An allowed file with a different count is one violation (line 0).
 var _WA_UPDATE_RE = /\bupdateItem\s*\(\s*(['"`])WeeklyActivity\1/;
-var WA_UPDATE_ALLOWED = { 'api.js': 1, 'api-weekly.js': 2 };
+var WA_UPDATE_ALLOWED = { 'api.js': 1, 'api-weekly.js': 1 };
 
 function lintWeeklyActivityUpdates(sources, allowed) {
   var allow = allowed || WA_UPDATE_ALLOWED;
@@ -60,9 +59,9 @@ function lintWeeklyActivityUpdates(sources, allowed) {
 }
 
 // N-568: the token ActivityKey appears only in the files that own the key (the rules, the two
-// writers, the one-off key tool and its Data Health card, CONFIG). Everywhere else a write builds its
+// writers, CONFIG). Everywhere else a write builds its
 // body through weeklyFields / weeklyWithKey and never names the column.
-var WA_KEY_FILES = ['weekly-activity-logic.js', 'api.js', 'api-weekly.js', 'wa-key-audit.js', 'os-admin.js', 'config.js'];
+var WA_KEY_FILES = ['weekly-activity-logic.js', 'api.js', 'api-weekly.js', 'config.js'];
 
 function lintActivityKeyToken(sources, files) {
   var own = files || WA_KEY_FILES;

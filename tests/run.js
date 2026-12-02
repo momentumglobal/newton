@@ -104,7 +104,6 @@ const SOURCE_FILES = [
   path.join(JS_DIR, 'api-bizgoals.js'),      // N-532: declarations only (Graph calls run only when a function is called)
   path.join(JS_DIR, 'diag-retention.js'),   // N-564: Diagnostics retention rules (pure; declarations only; straight before api-admin.js)
   path.join(JS_DIR, 'list-growth.js'),   // N-565: list growth telemetry rules (pure; declarations only; before api-admin.js)
-  path.join(JS_DIR, 'wa-key-audit.js'),  // N-568: one-off WeeklyActivity key audit rules (pure; declarations only)
   path.join(JS_DIR, 'api-admin.js'),   // N-381: declarations only; createSlaDefaultRows is asserted
   path.join(JS_DIR, 'api-pdp-core.js'), // N-479: PDP switch, access report / re-point, update writers (before api-pdp.js)
   path.join(JS_DIR, 'api-pdp.js'),     // N-433: declarations only
@@ -222,7 +221,7 @@ const SOURCE_FILES = [
   path.join(TESTS_DIR, 'assert-graph-metrics.js'),     // N-563 (pure parts; the fetch-level checks are tests/graph-trace-check.js)
   path.join(TESTS_DIR, 'assert-diag-retention.js'),   // N-564 (pure parts; the purge / audit / gate checks are tests/diag-retention-check.js)
   path.join(TESTS_DIR, 'assert-list-growth.js'),   // N-565 (pure parts; the record / gate / Data Health checks are tests/list-growth-check.js)
-  path.join(TESTS_DIR, 'assert-wa-keys.js'),   // N-568 (pure parts + lints; the writers, refusals and Data Health card are tests/wa-keys-check.js)
+  path.join(TESTS_DIR, 'assert-wa-keys.js'),   // N-568 (pure parts + lints; the writers and refusals are tests/wa-keys-check.js)
   path.join(TESTS_DIR, 'assert-list-projections.js'),   // N-566
   path.join(TESTS_DIR, 'assert-role-stage.js'),        // N-549
   path.join(TESTS_DIR, 'assert-report-narrative.js'),  // N-550
@@ -413,7 +412,7 @@ const mcpWatchdog = setTimeout(() => {
     .concat(await require('./graph-retry-check.js').run())   // N-569: GET timeout, transient retry, $batch fallback to solo GETs
     .concat(await require('./diag-retention-check.js').run())   // N-564: purge chunks / abort / 404, the audit row, the Admin gate, the unfiltered read
     .concat(await require('./list-growth-check.js').run())   // N-565: monthly snapshot create / baseline-add / exists, the Admin gate, the Data Health recording
-    .concat(await require('./wa-keys-check.js').run());   // N-568: WeeklyActivity key writers, clash handling, refusals, optimisticWrite noRetry, the Data Health key card
+    .concat(await require('./wa-keys-check.js').run());   // N-568: WeeklyActivity key writers, clash handling, refusals, optimisticWrite noRetry
   clearTimeout(mcpWatchdog);
   for (const c of mcpChecks) {
     if (c.ok) {

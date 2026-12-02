@@ -6,7 +6,7 @@
 // runs at load. Loads after utils.js and before forms-weekly.js / bulk-activity.js / mobile-pages.js
 // in reporting.html and mobile.html, and in CONFIG.MCP.scripts. Runtime dependencies (call time only):
 // getISOWeek / isoDate / spDateIn / addDaysISO / sundayOnOrAfterISO (utils.js), tpList (api.js).
-// N-568 adds the ActivityKey rules (bottom of the file); admin.html loads it too (Data Health key tool).
+// N-568 adds the ActivityKey rules (bottom of the file).
 //
 // Conventions kept exactly as the UIs always had them (specs/N-548.md Gotchas):
 //  * WeekEndingDate is the SUNDAY of the week. Yeare is read off the day STRING and WeekNumber from

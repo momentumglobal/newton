@@ -1,7 +1,7 @@
 // tests/assert-wa-keys.js — N-568 (R4-6 / S-1): the WeeklyActivity idempotency key. The pure parts:
-// graphIsUniqueClash (graph-client.js), the key rules (weekly-activity-logic.js), the one-off audit
-// rules (wa-key-audit.js), CONFIG and the write lints. The writers, the form / mobile refusals, the
-// optimisticWrite change and the Data Health card need async and stubs: tests/wa-keys-check.js.
+// graphIsUniqueClash (graph-client.js), the key rules (weekly-activity-logic.js), CONFIG and the
+// write lints. The writers, the form / mobile refusals and the optimisticWrite change need async and
+// stubs: tests/wa-keys-check.js.
 // Loads AFTER tests/assertions.js and pushes into ASSERTIONS.
 
 function _n568Row(id, roleId, tp, day, extra) {
@@ -78,53 +78,7 @@ ASSERTIONS.push(
     },
   },
   {
-    name: 'N-568 AC12 wakAudit: totals, keyed / missing / wrong / unkeyable, off-Sunday, groups by key (email case ignored), ids ascending, fixes',
-    fn: function () {
-      const rows = [
-        _n568Row(10, 7, 'a@b.co', '2026-11-22', { ActivityKey: '7|a@b.co|2026-11-22' }),
-        _n568Row(9, 7, 'A@B.co', '2026-11-22'),
-        _n568Row(3, 8, 'a@b.co', '2026-11-22', { ActivityKey: 'old' }),
-        _n568Row(4, 8, '', '2026-11-22'),
-        _n568Row(5, 9, 'a@b.co', '2026-11-21'),
-        null,
-      ];
-      const a = wakAudit(rows);
-      _assertEqual([a.total, a.keyed, a.missing, a.wrong, a.unkeyable, a.offSunday], [5, 1, ['9', '5'], ['3'], ['4'], 1], 'counts');
-      _assertEqual(a.groups.map(g => [g.key, g.ids]), [['7|a@b.co|2026-11-22', ['9', '10']]], 'one group, ids ascending numerically');
-      _assertEqual(a.groupRows, 2, 'rows in groups');
-      _assertEqual(a.fixes, [{ id: '9', key: '7|a@b.co|2026-11-22' }, { id: '3', key: '8|a@b.co|2026-11-22' }, { id: '5', key: '9|a@b.co|2026-11-21' }], 'fixes = missing + wrong with their keys');
-      _assertEqual(wakAudit([]).total, 0, 'empty');
-    },
-  },
-  {
-    name: 'N-568 AC13 wakMergePlan: keep the lowest numeric id, sum all nine counts under write names (blank -> 0), latest SubmittedAt, project mismatch',
-    fn: function () {
-      const g = { key: 'k', rows: [
-        _n568Row(10, 7, 'a@b.co', '2026-11-22', { ProjectIDLookupId: 5, Outreach: 3, Interview2Plus: 1, Hires: '', SubmittedAt: '2026-11-23T09:00:00Z' }),
-        _n568Row(9, 7, 'a@b.co', '2026-11-22', { ProjectIDLookupId: 5, Outreach: 2, Interview2Plus: 2, Hires: 1, SubmittedAt: '2026-11-24T09:00:00Z' }),
-        _n568Row(11, 7, 'a@b.co', '2026-11-22', { ProjectIDLookupId: 6, Outreach: 'x' }),
-      ] };
-      const p = wakMergePlan(g);
-      _assertEqual([p.keepId, p.deleteIds], ['9', ['10', '11']], 'keep 9, not 10 (numeric order)');
-      _assertEqual([p.sums.Outreach, p.sums.InterviewTwoPlus, p.sums.Hires, p.sums.Offers], [5, 3, 1, 0], 'sums by write name');
-      _assertEqual(Object.keys(p.sums).sort(), WEEKLY_COUNT_FIELDS.map(f => f.writeKey).sort(), 'all nine');
-      _assertEqual(p.submittedAt, '2026-11-24T09:00:00Z', 'latest SubmittedAt');
-      _assertEqual(p.projectMismatch, true, 'project differs');
-      _assertEqual(wakMergePlan({ key: 'k', rows: g.rows.slice(0, 2) }).projectMismatch, false, 'same project');
-    },
-  },
-  {
-    name: 'N-568 AC14 wakBackfillPlan: blocked while duplicate groups exist; otherwise exactly the fixes; unkeyable rows never included',
-    fn: function () {
-      const dup = wakAudit([_n568Row(1, 7, 'a@b.co', '2026-11-22'), _n568Row(2, 7, 'a@b.co', '2026-11-22')]);
-      _assertEqual(wakBackfillPlan(dup), { blocked: true, items: [] }, 'blocked');
-      const a = wakAudit([_n568Row(1, 7, 'a@b.co', '2026-11-22'), _n568Row(2, 8, '', '2026-11-22')]);
-      _assertEqual(wakBackfillPlan(a), { blocked: false, items: [{ id: '1', key: '7|a@b.co|2026-11-22' }] }, 'the one keyable row');
-      _assertEqual(wakBackfillPlan(null), { blocked: false, items: [] }, 'no audit yet');
-    },
-  },
-  {
-    name: 'N-568 AC17 lint-weeklyactivity-writes: raw WeeklyActivity updates only in api.js (1) and api-weekly.js (2); ActivityKey named only in its own files',
+    name: 'N-568 AC17 lint-weeklyactivity-writes: raw WeeklyActivity updates only in api.js (1) and api-weekly.js (1); ActivityKey named only in its own files',
     fn: function () {
       if (typeof ALL_SOURCES === 'undefined') _skip('Source scan needs filesystem access — runs under node tests/run.js.');
       _assertEqual(lintWeeklyActivityUpdates(ALL_SOURCES).map(v => `${v.file}:${v.line}  ${v.text}`), [], 'raw WeeklyActivity updates (use updateWeeklyActivity)');
@@ -138,8 +92,9 @@ ASSERTIONS.push(
     fn: function () {
       const up = src => lintWeeklyActivityUpdates(src).map(v => `${v.file}:${v.line}`);
       _assertEqual(up({ 'pages.js': "x();\nupdateItem('WeeklyActivity', 1, f);\nupdateItem(\"WeeklyActivity\", 2, g);\nupdateItem('Roles', 1, f);\n" }), ['pages.js:2', 'pages.js:3'], 'raw updates flagged');
-      _assertEqual(up({ 'api.js': "updateItem('WeeklyActivity', 1, f);\n", 'api-weekly.js': "updateItem(`WeeklyActivity`, 1, f);\nupdateItem('WeeklyActivity', 2, f);\n" }), [], 'allowed counts');
-      _assertEqual(up({ 'api.js': "updateItem('WeeklyActivity', 1, f);\nupdateItem('WeeklyActivity', 2, f);\n", 'api-weekly.js': "updateItem('WeeklyActivity', 2, f);\nupdateItem('WeeklyActivity', 2, f);\n" }), ['api.js:0'], 'api.js has one too many');
+      _assertEqual(up({ 'api.js': "updateItem('WeeklyActivity', 1, f);\n", 'api-weekly.js': "updateItem(`WeeklyActivity`, 1, f);\n" }), [], 'allowed counts');
+      _assertEqual(up({ 'api.js': "updateItem('WeeklyActivity', 1, f);\nupdateItem('WeeklyActivity', 2, f);\n", 'api-weekly.js': "updateItem('WeeklyActivity', 2, f);\n" }), ['api.js:0'], 'api.js has one too many');
+      _assertEqual(up({ 'api.js': "updateItem('WeeklyActivity', 1, f);\n", 'api-weekly.js': "updateItem('WeeklyActivity', 2, f);\nupdateItem('WeeklyActivity', 3, f);\n" }), ['api-weekly.js:0'], 'api-weekly.js has one too many');
       _assertEqual(up({ 'pages.js': 'updateWeeklyActivity(1, f);\n' }), [], 'the wrapper is fine');
       _assertEqual(lintActivityKeyToken({ 'pages.js': 'a\nf.ActivityKey = k;\n', 'api.js': 'ActivityKey' }).map(v => `${v.file}:${v.line}`), ['pages.js:2'], 'token lint');
     },

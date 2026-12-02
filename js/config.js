@@ -1421,8 +1421,7 @@ const CONFIG = {
   //   market-report.js:128 (RoleID-scoped), getWeeklyActivityNullProjectCount
   //   / getWeeklyActivityNullWeekEndingCount (integrity probes — need the
   //   null filter), getWeeklyActivityForWeek (exact-week lookup; N-568 also
-  //   runs it for the duplicate-week pre-check), getWeeklyActivityKeyAuditRows
-  //   (N-568 one-off Data Health key tool — explicit select, never delta), every
+  //   runs it for the duplicate-week pre-check), every
   //   getActivityForAnalytics() caller (api.js resolveScorecardNav + analytics.js loadScorecardData, cc-pages.js x2,
   //   dashboard-project.js, mobile-analytics.js, mobile-scorecards.js,
   //   placement-analytics.js — all pass a real weeksBack, never 0).

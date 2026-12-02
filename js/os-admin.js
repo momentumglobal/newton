@@ -497,6 +497,7 @@ async function buildDataHealthTab() {
     + _dhRenderSchemaCheckHtml(data)
     + _dhRenderErrorTelemetryHtml(data)
     + _dhRenderGraphHealthHtml(data)
+    + _dhRenderSurveyKeysHtml()
     + _dhRenderDiagRetentionHtml();
 }
 
@@ -2012,6 +2013,139 @@ async function acknowledgeDiagnosticsGroup(idsCsv) {
   }
 }
 
+// ── Data Health Tab — SurveyCompletions keys (N-580 / R4-6c / S-1) — ONE-OFF ──
+// Finds SurveyCompletions rows recorded twice for one survey run and respondent, deletes all but the
+// lowest-id row of each group and writes CompletionKey onto existing rows, before Enforce unique values
+// is switched on for CompletionKey in SharePoint. Nothing is read until Check is pressed (a full
+// SurveyCompletions read). Rules: survey-key-audit.js; reads and writes: api-engagement.js. Survey
+// confidentiality: the card and the audit row show run ids, row ids and counts, never an email or a key.
+// The actions act on _skState, never on the DOM (N-273). RETIRE with survey-key-audit.js (backlog
+// "[retire, from N-580]").
+let _skState = { audit: null, error: '' };
+
+function _dhRenderSurveyKeysHtml() {
+  return `    <h3>SurveyCompletions keys (N-580)</h3>
+    <p class="dh-note">
+      One-off. Finds survey completions recorded twice for the same run and respondent, deletes all but the
+      lowest-id row of each group and writes the CompletionKey onto existing rows. Run it before Enforce
+      unique values is switched on for CompletionKey in SharePoint. Past runs' completion counts and
+      response rates fall by the number of rows deleted.
+    </p>
+    <p><button class="btn-secondary"${act('dhSurveyKeysCheck')}>Check keys and duplicates</button></p>
+    ${_dhSurveyKeysResultHtml()}
+  `;
+}
+
+function _dhSurveyKeysResultHtml() {
+  if (_skState.error) {
+    return `<p><span class="dh-badge dh-badge-danger">Query error</span> <span class="dh-muted">${escHtml(_skState.error)}</span></p>`;
+  }
+  const a = _skState.audit;
+  if (!a) return '';
+  const n = v => v.toLocaleString('en-GB');
+  const s = (v, w) => n(v) + ' ' + w + (v === 1 ? '' : 's');
+  const groups = a.groups.length;
+  const fixes = a.fixes.length;
+  const merge = groups
+    ? `<button class="btn-secondary"${act('dhSurveyKeysMerge')}>Merge ${s(groups, 'duplicate group')}&hellip;</button>`
+    : '<span class="dh-badge dh-badge-success">No duplicates</span>';
+  const write = !fixes ? '<span class="dh-badge dh-badge-success">Every keyable row is keyed</span>'
+    : groups ? `<button class="btn-secondary" disabled>Write ${s(fixes, 'key')}&hellip;</button> <span class="dh-muted">Merge the duplicates first.</span>`
+    : `<button class="btn-secondary"${act('dhSurveyKeysWrite')}>Write ${s(fixes, 'key')}&hellip;</button>`;
+  const unkeyable = a.unkeyable.length ? ' (ids ' + escHtml(a.unkeyable.join(', ')) + ')' : '';
+  return `<p>${s(a.total, 'row')}: ${n(a.keyed)} keyed, ${n(a.missing.length)} missing a key, ${n(a.wrong.length)} with a wrong key,
+      ${n(a.unkeyable.length)} with no run or respondent, so no key${unkeyable}.</p>
+    <p>${merge} ${write}</p>
+    ${_dhSurveyKeysGroupsHtml(a)}`;
+}
+
+function _dhSurveyKeysGroupsHtml(a) {
+  if (!a.groups.length) return '';
+  const cap = CONFIG.WEEKLY_ANOMALIES.displayRows;
+  const body = a.groups.slice(0, cap).map(g => {
+    const plan = skMergePlan(g);
+    return `<tr><td>${escHtml(g.runId)}</td><td>${escHtml(g.ids.join(', '))}</td>`
+      + `<td>${escHtml(plan.keepId)}</td><td>${g.ids.length}</td></tr>`;
+  }).join('');
+  const more = a.groups.length > cap ? `<p class="dh-muted">+${(a.groups.length - cap).toLocaleString('en-GB')} more groups (all are merged).</p>` : '';
+  return `<div class="table-scroll">
+    <table class="data-table dh-table-tight">
+      <thead><tr><th>Run id</th><th>Row ids</th><th>Kept</th><th>Rows</th></tr></thead>
+      <tbody>${body}</tbody>
+    </table>
+    </div>${more}`;
+}
+
+// Reads every row and audits it; a failed or denied read shows as a Query error, never as zero duplicates.
+async function _dhSurveyKeysRecheck() {
+  try {
+    const rows = await getSurveyCompletionAuditRows();
+    if (wasListDenied('SurveyCompletions')) throw new Error('no access to the SurveyCompletions list');
+    _skState = { audit: skAudit(rows), error: '' };
+  } catch (e) {
+    console.error('Data Health: SurveyCompletions key check failed', e);
+    _skState = { audit: null, error: 'Could not read SurveyCompletions (' + e.message + '). Does the CompletionKey column exist?' };
+  }
+  await renderOsAdminPage('datahealth');
+}
+
+async function dhSurveyKeysCheck() {
+  const btn = event?.target;   // N-106 pattern: capture before the first await
+  setButtonLoading(btn);
+  await _dhSurveyKeysRecheck();
+}
+
+// The toast after a merge: what was deleted, and any rows left behind (delete them in the Config Panel).
+function _dhSurveyMergeToast(r) {
+  let msg = 'Merged ' + r.groups + ' groups, deleted ' + r.deleted + ' rows';
+  if (r.failed) msg += '. ' + r.failed + ' could not be deleted (' + r.firstError + '). Rows ' + r.leftover.join(', ') + ': delete them in the Config Panel';
+  return { msg, type: r.failed ? 'error' : 'success' };
+}
+
+async function dhSurveyKeysMerge() {
+  const btn = event?.target;   // N-106
+  const a = _skState.audit;
+  if (!a || !a.groups.length) { toast('Run the check first.', { type: 'error' }); return; }
+  const gate = await checkSurveyKeyToolAllowed();
+  if (!gate.ok) { toast(gate.reason, { type: 'error' }); return; }
+  const plans = a.groups.map(skMergePlan);
+  const drop = plans.reduce((t, p) => t + p.deleteIds.length, 0);
+  if (!(await confirmModal({
+    title: 'Merge SurveyCompletions duplicates?',
+    message: 'Keep the lowest-id row in each of the ' + plans.length + ' groups and delete the other '
+      + drop + ' rows? This cannot be undone.',
+    confirmLabel: 'Merge', danger: true,
+  }))) return;
+  setButtonLoading(btn);
+  const r = await mergeSurveyDuplicateGroups(plans);
+  await writeSurveyKeyAudit('merge', { groups: r.groups, deleted: r.deleted, failed: r.failed, leftover: r.leftover, keptIds: plans.map(p => p.keepId) });
+  const t = _dhSurveyMergeToast(r);
+  toast(t.msg, { type: t.type });
+  await _dhSurveyKeysRecheck();
+}
+
+async function dhSurveyKeysWrite() {
+  const btn = event?.target;   // N-106
+  const plan = skBackfillPlan(_skState.audit);
+  if (plan.blocked) { toast('Merge the duplicates first.', { type: 'error' }); return; }
+  if (!plan.items.length) { toast('Run the check first, or nothing needs a key.', { type: 'error' }); return; }
+  const gate = await checkSurveyKeyToolAllowed();
+  if (!gate.ok) { toast(gate.reason, { type: 'error' }); return; }
+  if (!(await confirmModal({
+    title: 'Write CompletionKey values?',
+    message: 'Write the CompletionKey onto ' + plan.items.length + ' SurveyCompletions rows? Nothing else on the rows changes.',
+    confirmLabel: 'Write keys',
+  }))) return;
+  setButtonLoading(btn);
+  const r = await writeSurveyCompletionKeys(plan.items);
+  await writeSurveyKeyAudit('backfill', { planned: plan.items.length, written: r.written, failed: r.failed, aborted: r.aborted });
+  let msg = 'Wrote ' + r.written + ' keys';
+  if (r.failed) msg += ', ' + r.failed + ' failed: ' + r.firstError;
+  if (r.aborted) msg += '. Stopped early';
+  toast(msg, { type: r.failed ? 'error' : 'success' });
+  await _dhSurveyKeysRecheck();
+}
+
 // N-302a / N-302e: delegated actions this file owns (js/actions.js).
 // Never register a name twice.
 registerActions({
@@ -2034,6 +2168,9 @@ registerActions({
   acknowledgeFunnelFlag,
   acknowledgeDiagnosticsGroup,
   dhPurgeDiagnostics,
+  dhSurveyKeysCheck,   // N-580 one-off (retire with survey-key-audit.js)
+  dhSurveyKeysMerge,
+  dhSurveyKeysWrite,
   runProjectTeamReport,
   downloadProjectTeamCsv,
   runPdpWorkEmailPreview,

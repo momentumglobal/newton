@@ -1017,6 +1017,8 @@ const CONFIG = {
     { list: 'WeeklyActivity',  column: 'WeekEndingDate' },
     // N-568: the idempotency key; SharePoint needs the index before Enforce unique values.
     { list: 'WeeklyActivity',  column: 'ActivityKey' },
+    // N-580: the SurveyCompletions idempotency key; SharePoint needs the index before Enforce unique values.
+    { list: 'SurveyCompletions', column: 'CompletionKey' },
     // N-581: CCStatus.Title is the tile key (Enforce unique values needs the index first).
     { list: 'CCStatus',        column: 'Title' },
     { list: 'Placements',      column: 'OfferAcceptedDate' },

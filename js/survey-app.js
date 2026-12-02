@@ -8,6 +8,10 @@ const SurveyApp = (() => {
   let _answers    = {};  // { [questionId]: answerValue }
   let _uuid       = null;
   let _user       = null;
+  // N-580: submit progress, page memory only (never storage, never logged). A retry after a partial
+  // failure skips the completion and writes only the answers that did not save.
+  let _completionSaved   = false;
+  const _savedQuestionIds = new Set();
 
   // ── Init ────────────────────────────────────────────────────────────
 
@@ -254,23 +258,41 @@ const SurveyApp = (() => {
 
   // ── Submission ──────────────────────────────────────────────────────
 
+  // N-580: the completion is written FIRST (it carries the unique completion key), the answers after it,
+  // so a refused duplicate never leaves duplicate answers behind. A refusal (already completed: a double
+  // click or a second tab) shows the normal thank-you screen and writes nothing else.
   async function _submit() {
     const btn = document.getElementById('btn-next');
     if (btn) { btn.disabled = true; btn.textContent = 'Submitting...'; }
 
     try {
-      // Write one response per question — UUID only, no email
-      await Promise.all(_questions.map(q =>
+      if (!_completionSaved) {
+        try {
+          // Completion record — email only, no answers
+          await createSurveyCompletion(_run.id, _user.email);
+          _completionSaved = true;
+        } catch (err) {
+          if (err && err.alreadyCompleted) {
+            _clearDraft();
+            _renderConfirmation();
+            return;
+          }
+          throw err;
+        }
+      }
+
+      // One response per question — UUID only, no email. Only the answers not yet saved.
+      const pending = surveyPendingQuestions(_questions, _savedQuestionIds);
+      const results = await Promise.allSettled(pending.map(q =>
         createSurveyResponse({
           RunID:         _run.id,
           QuestionID:    q.id,
           RespondentUUID: _uuid,
           AnswerValue:   _answers[q.id] ?? '',
-        })
+        }).then(() => { _savedQuestionIds.add(q.id); })
       ));
-
-      // Write completion record — email only, no answers
-      await createSurveyCompletion(_run.id, _user.email);
+      const failed = results.find(r => r.status === 'rejected');
+      if (failed) throw failed.reason;
 
       _clearDraft();
       _renderConfirmation();

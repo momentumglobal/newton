@@ -4,12 +4,17 @@
 // Runtime deps: getEffectiveRole/getScopedProjects (api.js, permissions.js), checkRoleStageChange,
 // createHeadcountRows, syncHeadcountProject, cancelOpenHeadcount (api-headcount.js), createRoleWithHistory,
 // updateRoleWithHistory (api.js), optimisticWrite (utils.js), confirmModal/toast/setButtonLoading (ui-kit.js),
-// showFormError/clearFormError (forms.js).
+// showFormError/clearFormError (forms.js), rowETag (graph-client.js), conflictToast (ui-kit.js) and
+// showEditRoleForm (pages.js) for N-571.
 // ── Role Form ────────────────────────────────────────────────────────
 // N-150: isDuplicate decouples "is this an edit" from "was prefill data
 // supplied" — Duplicate opens this same form pre-filled from the source
 // role's data but must still render as Add Role (new item), not Edit Role.
+// N-571: the edited role's eTag as the form opened it (If-Match on save); null for Add / Duplicate. Held
+// here, never in markup (it contains quotes).
+let _roleFormETag = null;
 async function renderRoleForm(existingData = null, preselectedProjectId = null, isDuplicate = false) {
+  _roleFormETag = (existingData && existingData.id && !isDuplicate) ? rowETag(existingData) : null;
   const c = await _roleFormContext(existingData, preselectedProjectId, isDuplicate);
   const { isEdit } = c;
   return `
@@ -385,9 +390,11 @@ async function _roleFormValidateEdit(editId, fields, btn) {
 // Edit, step 2: write, then headcount follow-ups (which only toast on failure).
 async function _roleFormWriteEdit(editId, fields, check, btn) {
     try {
-      await updateRoleWithHistory(editId, fields);
+      await updateRoleWithHistory(editId, fields, { ifMatch: _roleFormETag });
     } catch (e) {
       clearButtonLoading(btn);
+      // N-571: changed by someone else since the form opened — Reload re-opens it with the current values.
+      if (e && e.conflict) { conflictToast(e, () => showEditRoleForm(editId)); return; }
       showFormError('role-form', `Error saving role: ${e.message}`);
       return;
     }

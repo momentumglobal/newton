@@ -111,7 +111,7 @@ ASSERTIONS.push(
       if (typeof ALL_SOURCES === 'undefined') _skip('needs ALL_SOURCES (tests/run.js)');
       _assertEqual(/WeeklyActivity:\s*\[[^\]]*\bSource\b/.test(ALL_SOURCES['api.js'] + ALL_SOURCES['graph-client.js']), false, 'Source is not in the WeeklyActivity projection');
       var s = ALL_SOURCES['api-weekly.js'];
-      _assertEqual(s.includes('updateWeeklyActivity(existingId, fields)') && s.includes('createWeeklyActivity(fields)'), true, 'update / create paths (N-568: updates via updateWeeklyActivity)');
+      _assertEqual(s.includes('updateWeeklyActivity(existingId, fields, { ifMatch })') && s.includes('createWeeklyActivity(fields)'), true, 'update / create paths (N-568: updates via updateWeeklyActivity)');
       _assertEqual(/createItem\(/.test(s), false, 'no raw createItem');
     },
   },

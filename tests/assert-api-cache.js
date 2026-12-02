@@ -330,7 +330,7 @@ ASSERTIONS.push(
       _assertEqual(body.indexOf('if (response === sentId) return;') < body.indexOf("getItem('WeeklyActivity'"), true, 'response checked before the re-read');
       _assertEqual(body.indexOf('if (stored === sentId) return;') < body.indexOf("updateItem('WeeklyActivity'"), true, 'stored value confirmed blank before any PATCH');
       const create = api.slice(api.indexOf('async function createWeeklyActivity('), api.indexOf('async function _verifyWeeklyActivityProjectId('));
-      _assertEqual(/try \{\s*await _verifyWeeklyActivityProjectId/.test(create), true, 'verify failure cannot fail the save');
+      _assertEqual(/try \{\s*(\/\/[^\n]*\n\s*)*const healed = await _verifyWeeklyActivityProjectId/.test(create), true, 'verify failure cannot fail the save (N-571: its result carries the heal eTag)');
       _assertEqual(/catch[^}]*\}\s*return created;/.test(create), true, 'returns the createItem result');
       const msg = weeklyActivityProjectDropMessage({ itemId: '801', roleId: 45, sent: 7, response: null, stored: null, heal: 'OK' });
       ['item 801', 'role 45', 'sent 7', 'create OK', 'response blank', 'stored blank', 'heal OK'].forEach(t =>
@@ -349,7 +349,7 @@ ASSERTIONS.push(
       _assertEqual(countWeeklyActivityCreates(ALL_SOURCES['api.js']), 1, 'api.js: the one create inside createWeeklyActivity');
       ['forms-weekly.js', 'mobile-pages.js', 'api-weekly.js'].forEach(f =>
         _assertEqual(ALL_SOURCES[f].includes('createWeeklyActivity(fields)'), true, f + ' writes through the wrapper'));
-      _assertEqual(ALL_SOURCES['bulk-activity.js'].includes('saveWeeklyRow({ existingId: row.existingId, fields })'), true, 'bulk-activity.js writes through saveWeeklyRow (N-548), which ends in the wrapper');
+      _assertEqual(ALL_SOURCES['bulk-activity.js'].includes('saveWeeklyRow({ existingId: row.existingId, fields, ifMatch: row.etag })'), true, 'bulk-activity.js writes through saveWeeklyRow (N-548), which ends in the wrapper');
     },
   },
   {

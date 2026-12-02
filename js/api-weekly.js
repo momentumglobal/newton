@@ -18,7 +18,10 @@
 // the row (role, Talent Partner or week) must carry all three, and gets its ActivityKey recomputed, so
 // the stored key never disagrees with the row; a move to a row with no key clears the key ('' — blank
 // values never clash). A unique-key refusal -> weeklyDuplicateError().
-async function updateWeeklyActivity(id, fields) {
+// N-571 (R4-9 / S-2): opts.ifMatch (the row's eTag as the caller opened it) is sent as If-Match; a
+// ConflictError (err.conflict, a 412) passes through untouched. Returns the PATCH response (rowETag(it) =
+// the row's new eTag).
+async function updateWeeklyActivity(id, fields, opts = {}) {
   const shape = weeklyKeyFieldsIn(fields);
   if (shape === 'partial') throw new Error('WeeklyActivity: role, Talent Partner and week change together');
   let body;
@@ -30,7 +33,7 @@ async function updateWeeklyActivity(id, fields) {
     delete body.ActivityKey;
   }
   try {
-    return await updateItem('WeeklyActivity', id, body);
+    return await updateItem('WeeklyActivity', id, body, { ifMatch: opts.ifMatch });
   } catch (e) {
     if (graphIsUniqueClash(e)) throw weeklyDuplicateError();
     throw e;
@@ -46,24 +49,25 @@ async function findWeeklyDuplicate(fields, ignoreId) {
 }
 
 // `fields` is the body from weeklyFields (create) or weeklyEditFields (edit); `existingId` the stored
-// row's id when one exists. -> { id, created }.
+// row's id when one exists. -> { id, created, eTag } (N-571: eTag = the row's new eTag after this write;
+// ifMatch = the stored row's eTag as the caller opened it, sent on an update).
 // N-568: a create refused because the week is already logged -> onClash 'update' (default; the bulk
 // grid, whose row is the whole week) re-reads that row and writes the counts onto it; 'refuse' (the
 // Claude tool: it never writes over numbers the user did not see in the preview) rethrows.
-async function saveWeeklyRow({ existingId, fields, onClash = 'update' }) {
+async function saveWeeklyRow({ existingId, fields, onClash = 'update', ifMatch = null }) {
   if (existingId) {
-    await updateWeeklyActivity(existingId, fields);
-    return { id: existingId, created: false };
+    const updated = await updateWeeklyActivity(existingId, fields, { ifMatch });
+    return { id: existingId, created: false, eTag: rowETag(updated) };
   }
   try {
     const created = await createWeeklyActivity(fields);
-    return { id: created && created.id ? created.id : null, created: true };
+    return { id: created && created.id ? created.id : null, created: true, eTag: rowETag(created) };
   } catch (e) {
     if (!e || !e.duplicate || onClash !== 'update') throw e;
     _cacheInvalidate('WeeklyActivity');   // the clashing row may be newer than any cached read
     const found = await findWeeklyDuplicate(fields);
     if (!found) throw e;
-    await updateWeeklyActivity(found.id, weeklyCountsOnly(fields));
-    return { id: found.id, created: false };
+    const updated = await updateWeeklyActivity(found.id, weeklyCountsOnly(fields), { ifMatch: rowETag(found) });   // N-571: the row just read
+    return { id: found.id, created: false, eTag: rowETag(updated) };
   }
 }

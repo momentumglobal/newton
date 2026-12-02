@@ -1338,6 +1338,18 @@ const CONFIG = {
   // column, and give it a resolver for that refusal (see createWeeklyActivity). Remove an entry = off.
   GRAPH_RETRY: { maxAttempts: 4, baseDelayMs: 1000, timeoutMs: 30000, timeoutMaxAttempts: 2, keyedCreates: { WeeklyActivity: 'ActivityKey' } },
 
+  // Optimistic concurrency (N-571, R4-9 / S-2, R4-D2). updateItem sends If-Match only when the caller
+  // passes opts.ifMatch AND the list is in `lists` AND enabled is true; a 412 becomes a ConflictError
+  // (err.conflict). The baseline is the row's eTag as the user opened it (form, list, grid, prompt, MCP
+  // preview). enabled:false = every write blind, exactly as before (kill switch). message / reloadLabel are
+  // the one conflict copy (conflictToast in ui-kit.js, the mobile toast, the bulk grid row note).
+  CONCURRENCY: {
+    enabled:     true,
+    lists:       ['Roles', 'WeeklyActivity'],
+    message:     'Changed by someone else — reload and make your change again.',
+    reloadLabel: 'Reload',
+  },
+
   // People photos (N-337): photos load through Graph download URLs, not a
   // cookie-authenticated <img src>. Those URLs last about an hour, so the
   // in-memory map is re-read after PHOTO_URL_TTL_MS (keep it below an hour).

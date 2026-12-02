@@ -127,6 +127,7 @@ async function renderBulkActivityPage(weekEnding = null) {
         projectName: projectNames[projectId] || '—',
         tpEmail,
         existingId:  existing ? existing.id : null,
+        etag:        existing ? rowETag(existing) : null,   // N-571: If-Match for this row's update
         counts,
         dirty:  false,
         status: 'idle',
@@ -309,7 +310,7 @@ async function saveBulkActivity() {
   setButtonLoading(btn);
   _setBulkControlsDisabled(true);
 
-  let ok = 0, failed = 0, withHires = 0;
+  let ok = 0, failed = 0, conflicts = 0, withHires = 0;
   try {
     // N-369: one write-gate read for the batch. Fails closed — nothing saved.
     let writableIds;
@@ -330,10 +331,12 @@ async function saveBulkActivity() {
       try {
         if (!canWriteProject(_resolvedRole, row.projectId, writableIds)) throw new Error(projectReadOnlyMessage());   // N-369
         const fields = _bulkFieldsFor(row);
-        const saved = await saveWeeklyRow({ existingId: row.existingId, fields });   // N-548 (api-weekly.js)
+        const saved = await saveWeeklyRow({ existingId: row.existingId, fields, ifMatch: row.etag });   // N-548 (api-weekly.js); N-571 If-Match
         // Keep the new id so an immediate re-save updates this row rather
         // than creating a second record for the same role and week.
         if (saved.id) row.existingId = saved.id;
+        row.etag     = saved.eTag || null;   // N-571: even a same-value save bumps the version
+        row.conflict = false;
         row.status = 'saved';
         row.dirty  = false;
         ok++;
@@ -343,7 +346,10 @@ async function saveBulkActivity() {
         // re-saved without touching the rows that already succeeded.
         row.status = 'failed';
         row.error  = e.message;
-        failed++;
+        // N-571: changed by someone else since the grid loaded. Marked like a failed row (message from
+        // CONFIG.CONCURRENCY); one conflict toast after the run offers Reload for these rows only.
+        row.conflict = !!(e && e.conflict);
+        if (row.conflict) conflicts++; else failed++;
       }
       _repaintBulkRow(i);
     }
@@ -360,7 +366,7 @@ async function saveBulkActivity() {
     toast(`${ok} saved, ${failed} failed — see the rows marked in red.`, { type: 'error', duration: 0 });
   } else if (failed) {
     toast(failed === 1 ? 'Not saved — the row failed.' : 'Nothing saved — all rows failed.', { type: 'error', duration: 0 });
-  } else {
+  } else if (ok) {   // N-571: a run of only conflicts has nothing to report as logged
     toast(`Logged activity for ${ok} role${ok === 1 ? '' : 's'}.`, { type: 'success' });
   }
   // The single-role form offers to record a placement when Hires > 0. One
@@ -369,6 +375,32 @@ async function saveBulkActivity() {
   if (ok && withHires) {
     toast('One or more hires logged — remember to record the placements.', { type: 'info', duration: 8000 });
   }
+  if (conflicts) conflictToast({ conflict: true }, _bulkReloadConflicts);   // N-571
+}
+
+// N-571: Reload for the rows refused as changed by someone else — re-reads only those rows (fresh
+// counts and eTag, typed values dropped); every other row, saved or still dirty, is left as it is.
+// One read of the week: updateItem dropped the stale WeeklyActivity cache on the conflict.
+async function _bulkReloadConflicts() {
+  const rows = _bulkRows.filter(r => r.conflict && r.existingId);
+  let week;
+  try {
+    week = await getWeeklyActivityForWeek(_bulkWeekEnding);
+  } catch (e) {
+    toast(`Could not reload: ${e.message}`, { type: 'error' });
+    return;
+  }
+  rows.forEach(row => {
+    const i = _bulkRows.indexOf(row);
+    const fresh = week.find(w => String(w.id) === String(row.existingId));
+    if (fresh) {
+      BULK_COUNT_FIELDS.forEach(f => { row.counts[f.readKey] = Number(fresh[f.readKey]) || 0; });
+      row.etag = rowETag(fresh);
+      Object.assign(row, { conflict: false, dirty: false, status: 'idle', error: null });
+    }
+    const tr = document.getElementById(`bulk-row-${i}`);
+    if (tr) tr.outerHTML = _bulkRowHtml(row, i);   // the inputs must show the reloaded counts
+  });
 }
 
 // N-302b: delegated actions for the bulk activity grid (js/actions.js).

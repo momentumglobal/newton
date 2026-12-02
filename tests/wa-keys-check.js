@@ -128,7 +128,7 @@ async function run() {
     const sb = makeCtx({ rows: [stored] });
     const fields = sb.weeklyFields({ projectId: 5, roleId: 7, tpEmail: 'a@b.co', weekEnding: '2026-11-22', counts: { Outreach: 9 }, now: 'T' });
     const r = await sb.saveWeeklyRow({ existingId: null, fields });
-    eq(r, { id: '1', created: false }, 'result');
+    eq(r, { id: '1', created: false, eTag: null }, 'result (N-571: eTag of the update response; the stub returns none)');
     ok(sb.__log.invalidated.includes('WeeklyActivity'), 'cache dropped before the re-read');
     eq(Object.keys(sb.__log.updated[0][2]).sort(), sb.__get('WEEKLY_COUNT_FIELDS').map(f => f.writeKey).concat(['SubmittedAt']).sort(), 'counts + SubmittedAt only');
     eq([sb.__log.updated[0][1], sb.__log.updated[0][2].Outreach], ['1', 9], 'onto the stored row');
@@ -139,7 +139,7 @@ async function run() {
     const e3 = await rejects(sb3.saveWeeklyRow({ existingId: null, fields }));
     ok(e3.duplicate && sb3.__log.updated.length === 0, 'clash with no readable match: rethrown');
     const sb4 = makeCtx();
-    eq(await sb4.saveWeeklyRow({ existingId: null, fields }), { id: '100', created: true }, 'a free week is created');
+    eq(await sb4.saveWeeklyRow({ existingId: null, fields }), { id: '100', created: true, eTag: null }, 'a free week is created');
     await sb4.saveWeeklyRow({ existingId: '100', fields: sb4.weeklyEditFields({ Outreach: 2 }, 'T') });
     eq(sb4.__log.updated[0][2].ActivityKey, undefined, 'an edit through saveWeeklyRow writes no key');
   });

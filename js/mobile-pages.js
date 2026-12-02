@@ -101,10 +101,14 @@ async function mobileRenderRoleDetail(main) {
 
 // ── Stage Update ──────────────────────────────────────────────────────
 
+// N-571: the role's eTag as this screen read it (If-Match on Save Stage).
+let _mobileStageETag = null;
 async function mobileRenderStageUpdate(main) {
   main.innerHTML = skeletonPanel(6);   // N-418
+  _mobileStageETag = null;
   try {
     const role = await getItem('Roles', _mobileRoleId);
+    _mobileStageETag = rowETag(role);
     mobileSetTitle('Update Stage', role.RoleTitle);
     const gate = await checkRoleWrite(_mobileRoleId);   // N-369
     if (!gate.ok) {
@@ -198,7 +202,7 @@ async function mobileSaveStage() {
     return;
   }
   try {
-    await updateRoleWithHistory(_mobileRoleId, { Stage: stage });
+    await updateRoleWithHistory(_mobileRoleId, { Stage: stage }, { ifMatch: _mobileStageETag });
     if (check.cascadeCancel) {
       try {
         await cancelOpenHeadcount(_mobileRoleId, localDayISO());   // D-1, after the stage write
@@ -213,6 +217,11 @@ async function mobileSaveStage() {
   } catch (e) {
     btn.disabled    = false;
     btn.textContent = 'Save Stage';
+    if (e && e.conflict) {
+      // N-571: changed by someone else since this screen opened — Reload re-reads it in place.
+      mobileToast(CONFIG.CONCURRENCY.message, { type: 'error', action: { label: CONFIG.CONCURRENCY.reloadLabel, onClick: () => mobileNav('stage-update', false) } });
+      return;
+    }
     mobileToast('Error: ' + e.message);
   }
 }

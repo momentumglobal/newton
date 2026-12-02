@@ -200,6 +200,7 @@ window.addEventListener('error', function (e) {
   // .woff2 files) and would burn the session cap on noise. This guard is
   // what excludes them — do not "fix" it without raising the cap.
   if (!(e instanceof ErrorEvent)) return;
+  if (e.error && e.error.conflict === true) return;   // N-571: an expected user event, not a fault
   let stack = (e.error && e.error.stack) ? e.error.stack : '';
   // Only synthesise a location when there is one. A cross-origin sanitised
   // error has filename '' and lineno 0, and must be left with an EMPTY
@@ -213,6 +214,8 @@ window.addEventListener('error', function (e) {
 window.addEventListener('unhandledrejection', function (e) {
   // e.reason may be an Error, a string, or any value at all.
   const reason = e.reason;
+  // N-571: a refused If-Match write is an expected user event (the user was shown it), not a fault.
+  if (reason && reason.conflict === true) return;
   if (reason instanceof Error) {
     reportError('unhandledrejection', reason.message, reason.stack, diagTrace(reason));
   } else {

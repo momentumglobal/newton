@@ -607,6 +607,28 @@ function graphIsUniqueClash(err) {
     && /unique constraints/i.test(String(err.message || ''));
 }
 
+// ── Optimistic concurrency (N-571 / R4-9 / S-2) ──────────────────────
+// A row's eTag, quoted, or null. Rows carry it as '@odata.etag' (spread from `fields`); a write response
+// carries it as `eTag` (and in fields). Measured in the N-571 spike (specs/N-571-spike.md): every read path
+// returns it, quoted ("<guid>,<version>") except delta pages, which drop the quotes - so every compare and
+// every If-Match goes through here.
+function rowETag(obj) {
+  if (!obj || typeof obj !== 'object') return null;
+  const raw = obj['@odata.etag'] || obj.eTag || (obj.fields && obj.fields['@odata.etag']) || '';
+  const s = String(raw).trim();
+  if (!s) return null;
+  return s.charAt(0) === '"' ? s : '"' + s + '"';
+}
+// A write refused by If-Match: HTTP 412 (Graph code resourceModified, spike steps 4/5/9a). 412 only ever
+// means a failed precondition, so the status alone decides.
+function graphIsConflict(err) {
+  return !!err && err.status === 412;
+}
+function _concurrencyOn(listName) {
+  const c = CONFIG.CONCURRENCY;
+  return !!(c && c.enabled && Array.isArray(c.lists) && c.lists.includes(listName));
+}
+
 // ── Timeout + transient retry for reads (N-569 / R4-7 / S-3) ─────────
 // GETs, and (N-570) creates that carry an idempotency key: a keyed create that gets no answer may
 // already have applied, but the retry is then refused by the unique key, so it is safe. Every other
@@ -652,7 +674,8 @@ function _flagEnvelopeTransient(e) {
 // The single-request path: every POST/PATCH/DELETE, and the solo-fallback
 // GET, goes through exactly this.
 // reqOpts.keyedCreate (N-570, set only by createItem for a POST whose body carries the list's key) gives
-// the call the GET timeout + retry rules.
+// the call the GET timeout + retry rules. reqOpts.ifMatch (N-571, set only by updateItem) is sent as
+// If-Match; 429/503 retries resend it (those were rejected, not applied) and a 412 is never retried.
 async function _graphRequestSolo(method, path, body = null, reqOpts = null) {
   const token = await getToken();
   if (!token) throw new Error("Not authenticated");
@@ -665,6 +688,7 @@ async function _graphRequestSolo(method, path, body = null, reqOpts = null) {
     },
   };
   if (body) opts.body = JSON.stringify(body);
+  if (reqOpts && reqOpts.ifMatch) opts.headers["If-Match"] = reqOpts.ifMatch;
   // N-563: one GUID per call, reused across its 429/503 retries.
   const clientRequestId = _tracingOn() ? _newClientRequestId() : '';
   if (clientRequestId) opts.headers["client-request-id"] = clientRequestId;
@@ -968,8 +992,29 @@ async function createItem(listName, fields) {
   _cacheInvalidate(listName);
   return result;
 }
-async function updateItem(listName, itemId, fields) {
-  const result = await graphRequest("PATCH", `${listPath(listName)}/${itemId}`, { fields });
+// N-571: opts.ifMatch (a row's eTag, quoted or not) is sent as If-Match when the list is in
+// CONFIG.CONCURRENCY.lists and the switch is on; otherwise the PATCH is blind, as before. The response
+// carries the row's NEW eTag (rowETag(result)) - a holder that may save again must keep it, because even a
+// same-value PATCH bumps the version. A 412 rethrows the same Error (trace fields kept) as a ConflictError:
+// err.conflict, err.listName, err.itemId, err.graphMessage (Graph's text), message = CONFIG.CONCURRENCY.message;
+// the list's cache is invalidated so a Reload reads the other change.
+async function updateItem(listName, itemId, fields, opts = {}) {
+  const ifMatch = (opts && opts.ifMatch && _concurrencyOn(listName)) ? rowETag({ eTag: opts.ifMatch }) : null;
+  let result;
+  try {
+    result = await graphRequest("PATCH", `${listPath(listName)}/${itemId}`, { fields }, ifMatch ? { ifMatch } : null);
+  } catch (e) {
+    if (ifMatch && graphIsConflict(e)) {
+      _cacheInvalidate(listName);
+      e.conflict = true;
+      e.name = 'ConflictError';
+      e.listName = listName;
+      e.itemId = itemId;
+      e.graphMessage = e.message;
+      e.message = CONFIG.CONCURRENCY.message;
+    }
+    throw e;
+  }
   _cacheInvalidate(listName);
   return result;
 }

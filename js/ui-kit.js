@@ -319,6 +319,18 @@ function toast(message, { type = 'info', duration = 4000, action = null } = {}) 
   startTimer();
 }
 
+// N-571 (R4-9 / S-2): the one "changed by someone else" message for a refused If-Match write
+// (err.conflict, see updateItem). Stays until dismissed; Reload (when the caller gives onReload)
+// refreshes that row and re-renders - the user then makes their change again (R4-D2). Never a Retry:
+// re-sending would only conflict again.
+function conflictToast(err, onReload, toastFn = toast) {
+  toastFn(CONFIG.CONCURRENCY.message, {
+    type: 'error',
+    duration: 0,
+    action: typeof onReload === 'function' ? { label: CONFIG.CONCURRENCY.reloadLabel, onClick: onReload } : null,
+  });
+}
+
 let _confirmModalOpen = false;
 
 // N-478: the one shell behind confirmModal / promptModal / selectModal / pairSelectModal. It owns the

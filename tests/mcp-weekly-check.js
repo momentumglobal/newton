@@ -70,7 +70,7 @@ async function run() {
       L.armWrites();
       try { return JSON.parse(JSON.stringify(await tool.commit(JSON.parse(JSON.stringify(plan)), ctx))); } finally { L.disarmWrites(); }
     };
-    return { L, tool, lists, opts, writes: opts.writes, preview, commit, config: L.config() };
+    return { L, g, tool, lists, opts, writes: opts.writes, preview, commit, config: L.config() };
   }
   const entry = (extra) => Object.assign({ role: 'Backend Engineer' }, extra);
 
@@ -239,6 +239,34 @@ async function run() {
     const keys = [];
     (function walk(v) { if (v && typeof v === 'object') Object.keys(v).forEach(k => { keys.push(k); walk(v[k]); }); })(r);
     deny.forEach(d => ok(!keys.includes(d), 'denied key in the result: ' + d));
+  });
+
+  // N-571 (R4-9 / S-2): the fixture row gets an '@odata.etag', so the fixture Graph honours If-Match (tests/mcp-tools-check.js).
+  await check('N-571 AC14 eTag: the plan carries the previewed row\'s eTag and the PATCH sends it as If-Match; any change to the row after the preview (counts untouched) is stale with nothing written; a change landing between the preflight and the write is reported as changed since the preview', async () => {
+    const h = await boot('tp');
+    h.lists.WeeklyActivity.find(r => r.id === '601')['@odata.etag'] = '"wa601,3"';
+    const p = await h.preview({ week: lastSunday, entries: [entry({ Outreach: 31 })] });
+    eq(p.plan.entries[0].etag, '"wa601,3"', 'plan etag');
+    const r = await h.commit(p.plan);
+    const wk = h.writes.filter(w => w.list === 'WeeklyActivity');
+    eq([r.saved.length, wk.length, wk[0].ifMatch], [1, 1, '"wa601,3"'], 'saved with If-Match');
+    const h2 = await boot('tp');
+    const row2 = h2.lists.WeeklyActivity.find(r => r.id === '601');
+    row2['@odata.etag'] = '"wa601,3"';
+    const p2 = await h2.preview({ week: lastSunday, entries: [entry({ Outreach: 31 })] });
+    row2['@odata.etag'] = '"wa601,4"';   // someone changed another column in Newton; the counts are as previewed
+    eq((await refused(h2.commit(p2.plan), /./, 'eTag moved')).code, 'MCP_STALE', 'stale');
+    eq(h2.writes.length, 0, 'nothing written');
+    const h3 = await boot('tp');
+    const row3 = h3.lists.WeeklyActivity.find(r => r.id === '601');
+    row3['@odata.etag'] = '"wa601,3"';
+    const p3 = await h3.preview({ week: lastSunday, entries: [entry({ Outreach: 31 })] });
+    const orig = h3.g.saveWeeklyRow;
+    h3.g.saveWeeklyRow = async a => { row3['@odata.etag'] = '"wa601,9"'; return orig(a); };   // lands after the preflight
+    const r3 = await h3.commit(p3.plan);
+    eq([r3.saved.length, r3.notSaved.length], [0, 1], 'not saved');
+    ok(/changed in Newton since the preview/.test(r3.notSaved[0].reason), 'reason: ' + r3.notSaved[0].reason);
+    eq(h3.writes.filter(w => w.list === 'WeeklyActivity').length, 0, 'the 412 wrote nothing');
   });
 
   return results;

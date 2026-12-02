@@ -25,6 +25,8 @@ var MCP_WEEKLY_ENTRY_KEYS = ['role', 'project', 'week', 'talentPartner'].concat(
 var MCP_WEEKLY_SOURCE = 'claude';   // WeeklyActivity.Source on every row Claude writes (AMCP-A7)
 // N-568: a create refused because the week was logged after the preview (saveWeeklyRow onClash 'refuse').
 var MCP_WEEKLY_CLASH = 'Someone logged this week after the preview. Run it again to see the current numbers.';
+// N-571 (R4-9 / S-2): a write refused by If-Match (the row changed between the preflight and the write).
+var MCP_CHANGED = 'Not saved: changed in Newton since the preview. Run it again to see the current values.';
 
 function mcpWeeklyProps() {
   var props = {
@@ -205,6 +207,7 @@ async function mcpWeeklyPlanEntry(entry, i, args, scope, deps, today) {
     roleId: Number(role.id), projectId: Number(project.id), roleLabel: label, projectName: project.CustomerName || '',
     tpEmail: tpEmail, tpName: mcpPersonName(tpEmail, deps.tpMap), sunday: sunday,
     existingId: existing.row ? String(existing.row.id) : null,
+    etag: existing.row ? rowETag(existing.row) : null,   // N-571: the row as previewed (If-Match at commit)
     before: before, set: set, finalHires: finalCounts.Hires,
   };
   return { plan: plan, changes: changes, warnings: warnings };
@@ -278,6 +281,7 @@ async function mcpWeeklyPreflight(e, scope, roles) {
     return;
   }
   if (now.kind !== 'one' || String(now.row.id) !== String(e.existingId)) throw mcpWeeklyStale();
+  if (rowETag(now.row) !== e.etag) throw mcpWeeklyStale();   // N-571: any change to the row since the preview
   var stored = mcpWeeklyCountsOf(now.row);
   WEEKLY_COUNT_FIELDS.forEach(function (f) {
     if (stored[f.key] !== e.before[f.key]) throw mcpWeeklyStale();
@@ -316,7 +320,7 @@ async function mcpLogWeeklyCommit(plan, ctx) {
       : weeklyEditFields(e.set, now);
     fields.Source = MCP_WEEKLY_SOURCE;
     try {
-      var res = await saveWeeklyRow({ existingId: e.mode === 'edit' ? e.existingId : null, fields: fields, onClash: 'refuse' });
+      var res = await saveWeeklyRow({ existingId: e.mode === 'edit' ? e.existingId : null, fields: fields, onClash: 'refuse', ifMatch: e.mode === 'edit' ? e.etag : null });
       saved.push({ role: e.roleLabel, project: e.projectName, talentPartner: e.tpName, week: e.sunday, action: e.mode === 'create' ? 'created' : 'edited', hires: e.finalHires });
       if (weeklyHiresTrigger({ isCreate: res.created, before: e.before ? e.before.Hires : 0, after: e.finalHires })) {
         try {
@@ -331,7 +335,7 @@ async function mcpLogWeeklyCommit(plan, ctx) {
       }
     } catch (err2) {
       failed = true;
-      notSaved.push({ role: e.roleLabel, week: e.sunday, reason: err2 && err2.duplicate ? MCP_WEEKLY_CLASH : 'Not saved: ' + (err2 && err2.message ? err2.message : String(err2)) });
+      notSaved.push({ role: e.roleLabel, week: e.sunday, reason: err2 && err2.duplicate ? MCP_WEEKLY_CLASH : err2 && err2.conflict ? MCP_CHANGED : 'Not saved: ' + (err2 && err2.message ? err2.message : String(err2)) });
     }
   }
   return {
@@ -410,7 +414,7 @@ async function mcpStagePlanMove(move, i, scope, deps, linear) {
   var warnings = [];
   if (linear.indexOf(to) < linear.indexOf(from)) warnings.push(label + ': moving back from ' + from + ' to ' + to + '.');
   return {
-    plan: { roleId: Number(role.id), projectId: Number(project.id), roleLabel: label, projectName: project.CustomerName || '', from: from, to: to },
+    plan: { roleId: Number(role.id), projectId: Number(project.id), roleLabel: label, projectName: project.CustomerName || '', from: from, to: to, etag: rowETag(role) },   // N-571: etag = the role as previewed
     change: { field: label + ' | ' + (project.CustomerName || 'Project') + ' | Stage', from: from, to: to },
     warnings: warnings,
   };
@@ -456,6 +460,7 @@ async function mcpStagePreflight(m, scope, roles) {
   var role = roles.find(function (r) { return String(r.id) === String(m.roleId); });
   if (!role || (scope.scoped && !mcpInScope(scope, mcpWeeklyRoleProject(role)))) throw mcpRefuse(MCP_UNAVAILABLE);
   if (normaliseRoleStage(role.Stage) !== m.from) throw mcpWeeklyStale();
+  if (rowETag(role) !== m.etag) throw mcpWeeklyStale();   // N-571: any change to the role since the preview
   var check = await checkRoleStageMove(m.roleId, m.to);
   if (!check.ok) throw mcpRefuse(m.roleLabel + ': ' + check.reason);
 }
@@ -480,7 +485,7 @@ async function mcpStageCommit(plan, ctx) {
     var m = plan.moves[j];
     if (stopped) { notSaved.push({ role: m.roleLabel, reason: 'Not attempted: ' + stopped }); continue; }
     try {
-      var res = await applyRoleStageChange(m.roleId, m.to, { source: MCP_STAGE_SOURCE, awaitHistory: true });
+      var res = await applyRoleStageChange(m.roleId, m.to, { source: MCP_STAGE_SOURCE, awaitHistory: true, ifMatch: m.etag });
       if (!res.ok) {
         stopped = 'an earlier move failed.';
         notSaved.push({ role: m.roleLabel, reason: 'Not saved: ' + res.reason });
@@ -493,7 +498,7 @@ async function mcpStageCommit(plan, ctx) {
       }
     } catch (err) {
       stopped = 'an earlier move failed.';
-      notSaved.push({ role: m.roleLabel, reason: 'Not saved: ' + (err && err.message ? err.message : String(err)) });
+      notSaved.push({ role: m.roleLabel, reason: err && err.conflict ? MCP_CHANGED : 'Not saved: ' + (err && err.message ? err.message : String(err)) });
     }
   }
   return {

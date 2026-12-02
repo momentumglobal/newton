@@ -146,7 +146,8 @@ function makeGraph(lists, opts = {}) {
     if (filter) rows = rows.filter(parseFilter(filter));
     const value = rows.map(r => {
       const fields = {};
-      Object.keys(r).forEach(k => { if (k !== 'id' && (!pick || pick.includes(k))) fields[k] = r[k]; });
+      // N-571: '@odata.etag' rides on every row whatever $select says, as Graph's does (spike R1-R5).
+      Object.keys(r).forEach(k => { if (k !== 'id' && (!pick || pick.includes(k) || k === '@odata.etag')) fields[k] = r[k]; });
       return { id: r.id, fields };
     });
     const body = { value };
@@ -176,9 +177,16 @@ function makeGraph(lists, opts = {}) {
       } else {
         row = lists[list].find(r => String(r.id) === wm[2]);
         if (!row) return json({ error: { message: 'fixture graph: no item ' + wm[2] } }, 404);
+        // N-571: a row given an '@odata.etag' honours If-Match like SharePoint (412 resourceModified) and bumps
+        // its version on every PATCH. Rows without one behave as before.
+        const ifMatch = o.headers && o.headers['If-Match'];
+        if (ifMatch && row['@odata.etag'] && ifMatch !== row['@odata.etag']) {
+          return json({ error: { code: 'resourceModified', message: 'The resource has changed since the caller last read it; usually an eTag mismatch' } }, 412);
+        }
         Object.assign(row, fields);
+        if (row['@odata.etag']) row['@odata.etag'] = row['@odata.etag'].replace(/,(\d+)"$/, (_, n) => ',' + (Number(n) + 1) + '"');
       }
-      (opts.writes = opts.writes || []).push({ list, method: o.method, id: row.id, fields });
+      (opts.writes = opts.writes || []).push({ list, method: o.method, id: row.id, fields, ifMatch: (o.headers && o.headers['If-Match']) || null });
       return json({ id: row.id, fields: Object.assign({}, row) }, o.method === 'POST' ? 201 : 200);
     }
     const r = respond(rel);

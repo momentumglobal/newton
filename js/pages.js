@@ -232,6 +232,7 @@ let _rolesProjectId = null;
 let _rolesPageSize  = CONFIG.PAGE_SIZE_DEFAULT;
 let _rolesSort      = null;  // N-247a: { key, dir } — null = default order
 let _rolesSearch    = '';    // N-251a: shared list search box (list-controls.js)
+let _rolesETags     = new Map();   // N-571: role id -> eTag as rendered (the inline stage edit's If-Match)
 async function renderRolesPage(filter, pendingItem = null) {
   if (filter !== undefined) _rolesFilter = filter;
   const main = document.getElementById("main-content");
@@ -248,6 +249,7 @@ async function renderRolesPage(filter, pendingItem = null) {
   getAllHeadcount(),                 // N-307 — Headcount x/y + Days Open
   getPlacementHeadcountIds(),        // N-307 — which headcount are filled
 ]);
+  _rolesETags = new Map(allRoles.map(r => [String(r.id), rowETag(r)]));   // N-571: the rows as the user sees them
   const m = rolesPageModel({
     allRoles, allProjects, userProjectIds, tpMap, allHeadcount, placementLinks, ckCtx, pendingItem, canFilter,
     filter: _rolesFilter, projectId: _rolesProjectId, search: _rolesSearch, sort: _rolesSort, pageSize: _rolesPageSize,
@@ -388,7 +390,14 @@ async function updateRoleStage(roleId, selectEl) {
       // way to safely restore a row that apply() removed.
       await renderRolesPage(_rolesFilter);
     },
-    commit: () => applyRoleStageChange(roleId, newStage, { preChecked: true }),   // N-549: checked just above
+    // N-549: checked just above. N-571: If-Match = the row as rendered; the new eTag is kept so a second
+    // move on the same row (no re-render) is not a false conflict.
+    commit: async () => {
+      const res = await applyRoleStageChange(roleId, newStage, { preChecked: true, ifMatch: _rolesETags.get(String(roleId)) });
+      if (res && res.eTag) _rolesETags.set(String(roleId), res.eTag);
+      return res;
+    },
+    onReload: () => renderRolesPage(_rolesFilter),   // N-571: updateItem already dropped the stale cache
     errorMessage: `Could not update stage from ${prevStage || '—'}.`
   });
 }

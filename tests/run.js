@@ -173,6 +173,7 @@ const SOURCE_FILES = [
   path.join(TESTS_DIR, 'lint-role-literals.js'),
   path.join(TESTS_DIR, 'lint-headcount-writes.js'),
   path.join(TESTS_DIR, 'lint-weeklyactivity-writes.js'),
+  path.join(TESTS_DIR, 'lint-etag-writes.js'),       // N-571
   path.join(TESTS_DIR, 'lint-inline-handlers.js'),
   path.join(TESTS_DIR, 'lint-inline-styles.js'),
   path.join(TESTS_DIR, 'lint-chart-colours.js'),   // N-416
@@ -225,6 +226,7 @@ const SOURCE_FILES = [
   path.join(TESTS_DIR, 'assert-diag-retention.js'),   // N-564 (pure parts; the purge / audit / gate checks are tests/diag-retention-check.js)
   path.join(TESTS_DIR, 'assert-list-growth.js'),   // N-565 (pure parts; the record / gate / Data Health checks are tests/list-growth-check.js)
   path.join(TESTS_DIR, 'assert-wa-keys.js'),   // N-568 (pure parts + lints; the writers and refusals are tests/wa-keys-check.js)
+  path.join(TESTS_DIR, 'assert-concurrency.js'),   // N-571 (pure parts + lint; the transport, writers and MCP commit are tests/concurrency-check.js)
   path.join(TESTS_DIR, 'assert-survey-completions.js'),   // N-580 (pure parts + source guards; the writers, _submit and the card are tests/survey-completions-check.js)
   path.join(TESTS_DIR, 'assert-cc-status.js'),   // N-581
   path.join(TESTS_DIR, 'assert-headcount-keys.js'),   // N-579 (pure parts + source guards; the writers and the card are tests/headcount-keys-check.js)
@@ -421,7 +423,8 @@ const mcpWatchdog = setTimeout(() => {
     .concat(await require('./wa-keys-check.js').run())   // N-568: WeeklyActivity key writers, clash handling, refusals, optimisticWrite noRetry
     .concat(await require('./survey-completions-check.js').run())   // N-580: createSurveyCompletion key + clash, the _submit order and retry, merge / backfill writers, the Data Health card
     .concat(await require('./headcount-keys-check.js').run())   // N-579: RoleHeadcount key on create, clash renumber + retry, renumber / backfill writers, the Data Health card
-    .concat(await require('./placement-clash-check.js').run());   // N-582: createPlacement / updatePlacement clash mapping, optimisticWrite noRetry, writer call sites
+    .concat(await require('./placement-clash-check.js').run())   // N-582: createPlacement / updatePlacement clash mapping, optimisticWrite noRetry, writer call sites
+    .concat(await require('./concurrency-check.js').run());   // N-571: If-Match on the wire, ConflictError, writers pass / return eTags, optimisticWrite conflict branch
   clearTimeout(mcpWatchdog);
   for (const c of mcpChecks) {
     if (c.ok) {

@@ -391,7 +391,7 @@ async function _placementFollowUp(roleId, { closeOnly = false } = {}) {
       if (!yes) return;
       const chk = await checkRoleStageChange(roleId, CONFIG.ROLE_STAGE_CLOSED);
       if (!chk.ok) { toast(chk.reason, { type: 'error' }); return; }
-      await updateRoleWithHistory(roleId, { Stage: CONFIG.ROLE_STAGE_CLOSED });
+      await updateRoleWithHistory(roleId, { Stage: CONFIG.ROLE_STAGE_CLOSED }, { ifMatch: rowETag(role) });   // N-571: the role this prompt read
       toast('Pipeline closed.');
     } else if (kind === 'stage' && !closeOnly) {
       const current = normaliseRoleStage(role.Stage);
@@ -403,12 +403,14 @@ async function _placementFollowUp(roleId, { closeOnly = false } = {}) {
       if (chosen === null || chosen === current) return;
       const chk = await checkRoleStageChange(roleId, chosen);
       if (!chk.ok) { toast(chk.reason, { type: 'error' }); return; }
-      await updateRoleWithHistory(roleId, { Stage: chosen });
+      await updateRoleWithHistory(roleId, { Stage: chosen }, { ifMatch: rowETag(role) });   // N-571: the role this prompt read
       toast(`Pipeline moved to ${chosen}.`);
     } else {
       return;
     }
   } catch (e) {
+    // N-571: the role changed after this prompt read it — Reload asks again from a fresh read.
+    if (e && e.conflict) { conflictToast(e, () => _placementFollowUp(roleId, { closeOnly })); return; }
     console.warn('N-308: placement follow-up stage write failed', e);
     toast("Couldn't update the pipeline stage — change it on the Roles page.", { type: 'error' });
   }

@@ -460,8 +460,10 @@ async function _rpOfferAfterLastOpen(v) {
   try {
     const check = await checkRoleStageChange(v.roleId, toStage);
     if (!check.ok) { toast(check.reason, { type: 'error' }); return; }
-    await updateRoleWithHistory(v.roleId, { Stage: toStage });
+    // N-571: v.role was refreshed (_rpRefresh) after the headcount cancel, so it already holds Newton's own OpenDate sync.
+    await updateRoleWithHistory(v.roleId, { Stage: toStage }, { ifMatch: rowETag(v.role) });
   } catch (e) {
+    if (e && e.conflict) { conflictToast(e, () => openRolePage(v.roleId)); return; }   // N-571: Reload = the page, fresh
     console.error('Pipeline stage change failed:', e);
     toast("Couldn't change the pipeline's stage — change it from Edit role.", { type: 'error' });
     return;
@@ -510,11 +512,17 @@ async function rpSaveAddHeadcount() {
       try {
         const check = await checkRoleStageChange(v.roleId, reopenTo);
         if (!check.ok) throw new Error(check.reason);
-        await updateRoleWithHistory(v.roleId, { Stage: reopenTo });
+        // N-571: the role as the add form opened it, carried across Newton's own OpenDate sync
+        // (createHeadcountRows) — a change by anyone else since still conflicts.
+        await updateRoleWithHistory(v.roleId, { Stage: reopenTo }, { ifMatch: roleETagAfterSync(v.roleId, rowETag(v.role)) });
         toast(`Pipeline reopened at ${reopenTo}`, { type: 'success' });
       } catch (e) {
-        console.error('Pipeline reopen failed:', e);
-        toast(`Headcount added, but the pipeline is still ${fromStage} — change its stage from Edit role.`, { type: 'error' });
+        if (e && e.conflict) {
+          conflictToast(e, () => openRolePage(v.roleId));   // N-571: the headcount is saved; Reload shows the current stage
+        } else {
+          console.error('Pipeline reopen failed:', e);
+          toast(`Headcount added, but the pipeline is still ${fromStage} — change its stage from Edit role.`, { type: 'error' });
+        }
       }
     } else if (!partial) {
       toast(count === 1 ? 'Headcount added' : `${count} headcount added`, { type: 'success' });

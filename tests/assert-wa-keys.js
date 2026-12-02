@@ -111,7 +111,7 @@ ASSERTIONS.push(
       _assertEqual(mob.indexOf('mobileWeekAlreadyLogged(') > -1 && mob.indexOf('mobileWeekAlreadyLogged(') < mob.indexOf('optimisticWrite('), true, 'mobile: pre-check before optimisticWrite (whose apply closes the sheet)');
       const mcp = typeof MCP_SOURCES !== 'undefined' ? MCP_SOURCES['newton-write-tools.js'] : '';
       _assertEqual(/onClash: 'refuse'/.test(mcp) && /err2\.duplicate \? MCP_WEEKLY_CLASH/.test(mcp), true, 'Claude commit refuses a clash with its own reason');
-      _assertEqual(ALL_SOURCES['bulk-activity.js'].includes('saveWeeklyRow({ existingId: row.existingId, fields })'), true, 'bulk grid keeps the default (update) on a clash');
+      _assertEqual(ALL_SOURCES['bulk-activity.js'].includes('saveWeeklyRow({ existingId: row.existingId, fields, ifMatch: row.etag })'), true, 'bulk grid keeps the default (update) on a clash');
     },
   }
 );

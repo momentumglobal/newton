@@ -226,10 +226,13 @@ async function createWeeklyActivity(fields) {
       } catch (_) { own = null; }
     }
     if (!own) throw weeklyDuplicateError();
-    created = { id: own.id };
+    created = { id: own.id, eTag: rowETag(own) };   // N-571: the stored row's eTag
   }
   try {
-    await _verifyWeeklyActivityProjectId(created, projectId, toSend.RoleIDLookupId);
+    // N-571: the heal PATCH bumps the row's version, so the returned eTag must be the heal's.
+    const healed = await _verifyWeeklyActivityProjectId(created, projectId, toSend.RoleIDLookupId);
+    const healETag = rowETag(healed);
+    if (healETag) { created['@odata.etag'] = healETag; created.eTag = healETag; }
   } catch (e) {
     console.warn('N-315: WeeklyActivity ProjectID check failed', e);
   }
@@ -246,8 +249,9 @@ async function _verifyWeeklyActivityProjectId(created, sentId, roleId) {
   const stored = positiveLookupId((await getItem('WeeklyActivity', created.id)).ProjectIDLookupId);
   if (stored === sentId) return;
   let heal;
+  let healed = null;   // N-571: the heal PATCH's response (it carries the row's new eTag)
   try {
-    await updateItem('WeeklyActivity', created.id, { ProjectIDLookupId: sentId });
+    healed = await updateItem('WeeklyActivity', created.id, { ProjectIDLookupId: sentId });
     const after = positiveLookupId((await getItem('WeeklyActivity', created.id)).ProjectIDLookupId);
     heal = after === sentId ? 'OK' : 'did not stick (now ' + (after === null ? 'blank' : after) + ')';
   } catch (e) {
@@ -259,6 +263,7 @@ async function _verifyWeeklyActivityProjectId(created, sentId, roleId) {
   console.warn(message);
   // diagnostics.js loads after api.js; absent in the test harness.
   if (typeof reportError === 'function') reportError('integrity', message, '');
+  return healed;
 }
 // ── Role history (N-099 / D-3a) ────────────────────────────────────────
 // Drop-in replacement for `updateItem('Roles', roleId, fields)` at the six
@@ -273,6 +278,8 @@ async function _verifyWeeklyActivityProjectId(created, sentId, roleId) {
 // writes until its commit settles. Then the return is { result, historyOk, historyRows } and a
 // history failure never throws (the Roles write has already landed): historyOk is false when the
 // prior role could not be read or the write failed.
+// N-571 (R4-9 / S-2): opts.ifMatch (the role's eTag as the user opened it) is sent as If-Match; a
+// ConflictError (err.conflict) throws before any RoleHistory row is written.
 async function updateRoleWithHistory(roleId, fields, opts = {}) {
   let oldRole = null;
   try {
@@ -280,7 +287,7 @@ async function updateRoleWithHistory(roleId, fields, opts = {}) {
   } catch (e) {
     console.warn('RoleHistory: could not read prior Roles state', e);
   }
-  const result = await updateItem('Roles', roleId, fields);
+  const result = await updateItem('Roles', roleId, fields, { ifMatch: opts.ifMatch });
   if (opts.awaitHistory) {
     let historyOk = false;
     let historyRows = 0;

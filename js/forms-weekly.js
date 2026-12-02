@@ -4,12 +4,17 @@
 // Runtime deps: getEffectiveRole/getScopedProjects/getRolesForProject (api.js), createWeeklyActivity
 // (api.js), findWeeklyDuplicate/updateWeeklyActivity (api-weekly.js, N-568), optimisticWrite (utils.js), confirmModal/setButtonLoading (ui-kit.js), renderPlacementForm
 // (forms-placement.js), showFormError/clearFormError (forms.js). WeekEndingDate is the SUNDAY of the week.
+// N-571: rowETag (graph-client.js), conflictToast (ui-kit.js), showEditActivityForm (pages.js).
 // ── Weekly Activity Form ────────────────────────────────────────────
 // N-146 — preselectedRoleId/preselectedProjectId let a caller (the
 // Command Bar's Log activity row action) pre-scope the form to a role
 // without an existing record, mirroring renderPlacementForm's own
 // preselectedRoleId/preselectedProjectId params below.
+// N-571: the edited row's eTag as the form opened it (If-Match on save); null for a new row. Held here,
+// never in markup (it contains quotes).
+let _weeklyFormETag = null;
 async function renderWeeklyActivityForm(existingData = null, preselectedRoleId = null, preselectedProjectId = null) {
+  _weeklyFormETag = (existingData && existingData.id) ? rowETag(existingData) : null;
   const c = await _weeklyFormContext(existingData, preselectedRoleId, preselectedProjectId);
   const { isEdit, existingProjectId, existingRoleId, canLogOnBehalf, lockProject } = c;
   // On edit, or when arriving pre-scoped to a role (N-146 Command Bar
@@ -303,10 +308,12 @@ async function submitWeeklyForm(event, editId = null) {
   if (editId) {
     // N-218a: optimistic insert is a create-only concept; edits write directly.
     try {
-      await updateWeeklyActivity(editId, fields);
+      await updateWeeklyActivity(editId, fields, { ifMatch: _weeklyFormETag });
       navigateTo('activity');
     } catch (e) {
       clearButtonLoading(btn);
+      // N-571: changed by someone else since the form opened — Reload re-opens it with the current counts.
+      if (e && e.conflict) { conflictToast(e, () => showEditActivityForm(editId)); return; }
       if (e && e.duplicate) { _weeklyShowDuplicate(e.existingId); return; }
       showFormError('weekly-form', `Error saving activity: ${e.message}`);
     }

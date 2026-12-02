@@ -107,7 +107,7 @@ ASSERTIONS.push(
     name: 'N-566 AC8 shared-four baselines unchanged (no CONFIG key, no shared function added)',
     fn: function () {
       if (typeof CONFIG_KEY_BASELINE === 'undefined') _skip('lint-shared-files.js not loaded');
-      _assertEqual(CONFIG_KEY_BASELINE, 108, 'CONFIG_KEY_BASELINE');
+      _assertEqual(CONFIG_KEY_BASELINE, 109, 'CONFIG_KEY_BASELINE (108 at N-566; N-571 added CONCURRENCY)');
       _assertEqual(SHARED_FILE_FUNCTION_BASELINE, { 'analytics.js': 64, 'api.js': 50, 'config.js': 1, 'utils.js': 79 }, 'function baselines');
     },
   },

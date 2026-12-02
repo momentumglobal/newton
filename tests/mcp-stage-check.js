@@ -285,6 +285,33 @@ async function run() {
     eq(Array.from(h.config.MCP.writeLists.Roles.update), ['Stage'], 'Roles update list');
   });
 
+  // N-571 (R4-9 / S-2): the fixture role gets an '@odata.etag', so the fixture Graph honours If-Match (tests/mcp-tools-check.js).
+  await check('N-571 AC14 eTag: the plan carries the previewed role\'s eTag and the Stage PATCH sends it as If-Match; any change to the role after the preview (stage untouched) is stale with nothing written; a change landing between the preflight and the write is reported as changed since the preview, with no RoleHistory row', async () => {
+    const s = await boot('tp');
+    s.lists.Roles.find(r => r.id === '201')['@odata.etag'] = '"r201,5"';
+    const ps = await s.preview({ moves: [mv('201', 'Submitted')] });
+    eq(ps.plan.moves[0].etag, '"r201,5"', 'plan etag');
+    const rs = await s.commit(ps.plan);
+    eq([rs.saved.length, s.wr('Roles', 'PATCH')[0].ifMatch], [1, '"r201,5"'], 'saved with If-Match');
+    const t = await boot('tp');
+    const r2 = t.lists.Roles.find(r => r.id === '201');
+    r2['@odata.etag'] = '"r201,5"';
+    const pt = await t.preview({ moves: [mv('201', 'Submitted')] });
+    r2['@odata.etag'] = '"r201,6"';   // someone edited the role's Notes in Newton
+    eq((await refused(t.commit(pt.plan), /./, 'eTag moved')).code, 'MCP_STALE', 'stale');
+    eq(t.writes.length, 0, 'nothing written');
+    const u = await boot('tp');
+    const r3 = u.lists.Roles.find(r => r.id === '201');
+    r3['@odata.etag'] = '"r201,5"';
+    const pu = await u.preview({ moves: [mv('201', 'Submitted')] });
+    const orig = u.g.applyRoleStageChange;
+    u.g.applyRoleStageChange = async (...a) => { r3['@odata.etag'] = '"r201,9"'; return orig(...a); };   // lands after the preflight
+    const ru = await u.commit(pu.plan);
+    eq([ru.saved.length, ru.notSaved.length], [0, 1], 'not saved');
+    ok(/changed in Newton since the preview/.test(ru.notSaved[0].reason), 'reason: ' + ru.notSaved[0].reason);
+    eq([u.wr('Roles', 'PATCH').length, u.wr('RoleHistory').length], [0, 0], 'no Roles write, no history row');
+  });
+
   return results;
 }
 

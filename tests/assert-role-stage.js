@@ -26,7 +26,7 @@ ASSERTIONS.push(
       _assertEqual(at > -1 && end > at, true, 'updateRoleStage found');
       var body = src.slice(at, end).replace(/\/\/.*$/gm, '');
       _assertEqual(body.indexOf('checkRoleStageMove(') > -1 && body.indexOf('checkRoleStageMove(') < body.indexOf('optimisticWrite('), true, 'the check runs before the optimistic apply');
-      _assertEqual(body.includes('applyRoleStageChange(roleId, newStage, { preChecked: true })'), true, 'commit goes through applyRoleStageChange with preChecked');
+      _assertEqual(body.includes('applyRoleStageChange(roleId, newStage, { preChecked: true, ifMatch: _rolesETags.get(String(roleId)) })'), true, 'commit goes through applyRoleStageChange with preChecked');
       _assertEqual(/checkRoleWrite\(|checkRoleStageChange\(|updateRoleWithHistory\(/.test(body), false, 'no inline gate, rule or history write left in the page');
       _assertEqual(/toast\(check\.reason, \{ type: 'error' \}\);\s*restoreBadge\(\);\s*return;/.test(body), true, 'a refusal still toasts, restores the badge and returns');
     },

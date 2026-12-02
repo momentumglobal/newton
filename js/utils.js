@@ -1000,13 +1000,17 @@ function fuzzyMatch(query, text) {
 // and either resolves silently (view and server now agree) or the change
 // is rolled back and an error toast with a Retry action is shown. No
 // network calls of its own -- commit() supplies the write.
-async function optimisticWrite({ apply, revert, commit, errorMessage = "That didn't save — change reverted.", toastFn = toast } = {}) {
+async function optimisticWrite({ apply, revert, commit, errorMessage = "That didn't save — change reverted.", toastFn = toast, onReload = null } = {}) {
   apply();
   try {
     return await commit();
   } catch (err) {
     await revert();
-    if (err && err.noRetry) {
+    if (err && err.conflict) {
+      // N-571: someone else changed the row since it was opened — Reload (onReload), never Retry.
+      if (typeof conflictToast === 'function') conflictToast(err, onReload, toastFn);
+      else toastFn(err.message, { type: 'error' });
+    } else if (err && err.noRetry) {
       // N-568: a refusal a retry would only repeat (e.g. that week is already logged): its own message, no Retry.
       toastFn(err.message, { type: 'error' });
     } else {

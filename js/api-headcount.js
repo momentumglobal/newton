@@ -96,13 +96,17 @@ async function cancelHeadcount(id, roleId, dayISO) {
 // updateRoleWithHistory so a real change is audited. null clears the date.
 // Never throws: the headcount write it follows has already succeeded, and
 // any drift shows on Admin > Data Health (openDateDrift).
+// N-571: a system write, so it stays blind (no If-Match, D2). When it writes, it records the role's
+// eTag before (as it read it) and after, so roleETagAfterSync can carry a user's baseline across it.
+const _roleSyncETags = new Map();
 async function syncRoleOpenDate(roleId) {
   try {
     const [role, rows] = await Promise.all([getItem('Roles', roleId), getHeadcountForRole(roleId)]);
     const want = earliestHeadcountOpenDate(rows);
     const have = role.OpenDate ? spDateIn(role.OpenDate) : null;
     if (want === have) return { changed: false, openDate: want };
-    await updateRoleWithHistory(roleId, { OpenDate: want ? isoDate(want) : null });
+    const written = await updateRoleWithHistory(roleId, { OpenDate: want ? isoDate(want) : null });
+    _roleSyncETags.set(String(roleId), { from: rowETag(role), to: rowETag(written) });
     return { changed: true, openDate: want };
   } catch (e) {
     console.warn('syncRoleOpenDate failed for role ' + roleId, e);
@@ -207,6 +211,16 @@ async function restoreHeadcount(id, roleId) {
 // role form, mobile stage update). Reads the role and its headcount and
 // applies roleStageChangeRule() (headcount.js). Read errors propagate — callers
 // fail closed and write nothing.
+// N-571: a user's baseline eTag for a role, carried across Newton's own OpenDate write in the same
+// action. Advances only when the sync read exactly the eTag the user holds (nothing else changed the row
+// before it), so a real outside change still conflicts. Otherwise returns heldETag unchanged.
+function roleETagAfterSync(roleId, heldETag) {
+  const entry = _roleSyncETags.get(String(roleId));
+  const held = rowETag({ eTag: heldETag });
+  if (entry && held && entry.from === held && entry.to) return entry.to;
+  return heldETag;
+}
+
 async function checkRoleStageChange(roleId, toStage) {
   const [role, state] = await Promise.all([getItem('Roles', roleId), getRoleHeadcountState(roleId)]);
   return {
@@ -236,7 +250,9 @@ async function checkRoleStageMove(roleId, toStage) {
 // did (opts.preChecked, the Roles page, which checks before its optimistic update), then the one
 // Stage write through updateRoleWithHistory. opts.source tags the RoleHistory row; opts.awaitHistory
 // awaits it (the MCP path) and reports historyOk. Returns { ok: false, reason } on a refusal, else
-// { ok: true, fromStage, toStage, historyOk } (historyOk is null when the history write is not awaited).
+// { ok: true, fromStage, toStage, historyOk, eTag } (historyOk is null when the history write is not awaited).
+// N-571: opts.ifMatch is the role's eTag as the caller opened it (a ConflictError throws); eTag is the
+// role's new eTag, for a caller that may move the same row again without re-reading it.
 async function applyRoleStageChange(roleId, toStage, opts = {}) {
   let fromStage;
   if (!opts.preChecked) {
@@ -244,8 +260,8 @@ async function applyRoleStageChange(roleId, toStage, opts = {}) {
     if (!check.ok) return { ok: false, reason: check.reason };
     fromStage = check.fromStage;
   }
-  const res = await updateRoleWithHistory(roleId, { Stage: toStage }, { source: opts.source, awaitHistory: opts.awaitHistory });
-  return { ok: true, fromStage, toStage, historyOk: opts.awaitHistory ? res.historyOk : null };
+  const res = await updateRoleWithHistory(roleId, { Stage: toStage }, { source: opts.source, awaitHistory: opts.awaitHistory, ifMatch: opts.ifMatch });
+  return { ok: true, fromStage, toStage, historyOk: opts.awaitHistory ? res.historyOk : null, eTag: rowETag(opts.awaitHistory ? res.result : res) };
 }
 
 // N-308: everything the Headcount picker needs for one project — the

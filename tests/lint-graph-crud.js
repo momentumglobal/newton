@@ -34,7 +34,7 @@ var GRAPH_CRUD_BASELINE = {
   'checklists.js': 1,
   'forms-placement.js': 9,
   'forms.js': 5,
-  'home-banner.js': 7,
+  'home-banner.js': 8,
   'market-report.js': 2,
   'mobile-pages.js': 6,
   'mobile-reporting-ext.js': 2,

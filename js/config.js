@@ -1017,6 +1017,8 @@ const CONFIG = {
     { list: 'WeeklyActivity',  column: 'WeekEndingDate' },
     // N-568: the idempotency key; SharePoint needs the index before Enforce unique values.
     { list: 'WeeklyActivity',  column: 'ActivityKey' },
+    // N-581: CCStatus.Title is the tile key (Enforce unique values needs the index first).
+    { list: 'CCStatus',        column: 'Title' },
     { list: 'Placements',      column: 'OfferAcceptedDate' },
     // N-094 (F-2b): the Project Dashboard scopes Placements and
     // RejectedOffers by the project's role-id set, because neither list has

@@ -222,6 +222,7 @@ const SOURCE_FILES = [
   path.join(TESTS_DIR, 'assert-diag-retention.js'),   // N-564 (pure parts; the purge / audit / gate checks are tests/diag-retention-check.js)
   path.join(TESTS_DIR, 'assert-list-growth.js'),   // N-565 (pure parts; the record / gate / Data Health checks are tests/list-growth-check.js)
   path.join(TESTS_DIR, 'assert-wa-keys.js'),   // N-568 (pure parts + lints; the writers and refusals are tests/wa-keys-check.js)
+  path.join(TESTS_DIR, 'assert-cc-status.js'),   // N-581
   path.join(TESTS_DIR, 'assert-list-projections.js'),   // N-566
   path.join(TESTS_DIR, 'assert-role-stage.js'),        // N-549
   path.join(TESTS_DIR, 'assert-report-narrative.js'),  // N-550

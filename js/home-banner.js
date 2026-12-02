@@ -14,6 +14,24 @@ function ccBadgeHTML(rag, label) {
   return `<span class="cc-badge cc-badge--${rag}" title="${label}: ${status}">${ragMarkerHTML(rag)}${label}</span>`;
 }
 
+// N-581: CCStatus.Title is unique (Enforce unique values), so two Leadership users loading the home page
+// together cannot both create a tile's row. The loser of a create clash re-reads and updates the row that won.
+async function saveCCStatus(existing, title, rag) {
+  let id = (existing.find(e => e.Title === title) || {}).id;
+  if (!id) {
+    try {
+      await createItem('CCStatus', { Title: title, RAG: rag });
+      return;
+    } catch (e) {
+      if (!graphIsUniqueClash(e)) throw e;
+      _cacheInvalidate('CCStatus');   // createItem only invalidates on success
+      id = ((await getItems('CCStatus')).find(r => r.Title === title) || {}).id;
+      if (!id) throw e;
+    }
+  }
+  await updateItem('CCStatus', id, { RAG: rag });
+}
+
 async function refreshCCBanner() {
  const [roles, acts13, forecasts, assigns, people, projects, stageRows] = await Promise.all([
   getAllRoles(),
@@ -94,8 +112,7 @@ async function refreshCCBanner() {
     } else if (s.rag !== 'red' && prev === 'red') {
       await clearNotification(key);
     }
-    if (match) { await updateItem('CCStatus', match.id, { RAG: s.rag }); }
-    else        { await createItem('CCStatus', { Title: s.title, RAG: s.rag }); }
+    await saveCCStatus(existing, s.title, s.rag);
   }
 
 

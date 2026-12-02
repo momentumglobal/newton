@@ -413,7 +413,8 @@ const mcpWatchdog = setTimeout(() => {
     .concat(await require('./graph-retry-check.js').run())   // N-569: GET timeout, transient retry, $batch fallback to solo GETs
     .concat(await require('./diag-retention-check.js').run())   // N-564: purge chunks / abort / 404, the audit row, the Admin gate, the unfiltered read
     .concat(await require('./list-growth-check.js').run())   // N-565: monthly snapshot create / baseline-add / exists, the Admin gate, the Data Health recording
-    .concat(await require('./wa-keys-check.js').run());   // N-568: WeeklyActivity key writers, clash handling, refusals, optimisticWrite noRetry
+    .concat(await require('./wa-keys-check.js').run())   // N-568: WeeklyActivity key writers, clash handling, refusals, optimisticWrite noRetry
+    .concat(await require('./placement-clash-check.js').run());   // N-582: createPlacement / updatePlacement clash mapping, optimisticWrite noRetry, writer call sites
   clearTimeout(mcpWatchdog);
   for (const c of mcpChecks) {
     if (c.ok) {

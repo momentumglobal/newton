@@ -213,7 +213,7 @@ ASSERTIONS.push(
   {
     name: 'N-306 checkHeadcountIntegrity — each probe fires on its own fixture; a clean set reads all zero',
     fn: function () {
-      const KEYS = ['placementNoHeadcount', 'placementHeadcountMismatch', 'roleNoHeadcount', 'closedWithOpen',
+      const KEYS = ['placementNoHeadcount', 'placementHeadcountMismatch', 'headcountMultiplePlacements', 'roleNoHeadcount', 'closedWithOpen',
         'openPipelineNoOpen', 'openDateDrift', 'headcountProjectMismatch', 'legacyStage'];
       const counts = d => checkHeadcountIntegrity(d).map(c => c.count);
       const only = key => KEYS.map(k => (k === key ? 1 : 0));
@@ -253,6 +253,34 @@ ASSERTIONS.push(
       d.placements.push({ id: 's', RoleIDLookupId: 2, HeadcountID: 11 });
       _assertEqual(counts(d), only('placementHeadcountMismatch'), "placement linked to another role's headcount");
       _assertEqual(checkHeadcountIntegrity({}).map(c => c.count), KEYS.map(() => 0), 'no data → all zero');
+    },
+  },
+  {
+    name: 'N-582 headcountMultiplePlacements — headcounts with more than one placement, ids only; blanks never count',
+    fn: function () {
+      const find = d => checkHeadcountIntegrity(d).find(c => c.key === 'headcountMultiplePlacements');
+      const base = () => ({
+        roles: [{ id: '2', Stage: 'Closed', ProjectIDLookupId: 5 }],
+        headcount: [
+          { id: '20', RoleID: 2, ProjectID: 5, Sequence: 1, Status: 'Open' },
+          { id: '21', RoleID: 2, ProjectID: 5, Sequence: 2, Status: 'Open' },
+        ],
+        placements: [{ id: '7', RoleIDLookupId: 2, HeadcountID: 20 }, { id: '8', RoleIDLookupId: 2, HeadcountID: 21 }],
+      });
+      let c = find(base());
+      _assertEqual([c.count, c.sample], [0, []], 'one placement per headcount reads zero');
+      const d = base();
+      d.placements.push({ id: '30', RoleIDLookupId: 2, HeadcountID: 21, CandidateName: 'Jo Candidate' }, { id: '9', RoleIDLookupId: 2, HeadcountID: 21 });
+      c = find(d);
+      _assertEqual([c.count, c.sample], [1, ['Headcount 21: placements 8, 9, 30']], 'one headcount with three placements (ids ascending, numeric)');
+      _assertEqual(JSON.stringify(c.sample).includes('Candidate'), false, 'no candidate name in the sample');
+      d.placements.push({ id: '31', RoleIDLookupId: 2, HeadcountID: '20' });
+      c = find(d);
+      _assertEqual([c.count, c.sample], [2, ['Headcount 20: placements 7, 31', 'Headcount 21: placements 8, 9, 30']], 'two headcounts, ascending by headcount id; a text id groups with a number id');
+      const blanks = base();
+      blanks.placements.push({ id: '40', RoleIDLookupId: 2, HeadcountID: '' }, { id: '41', RoleIDLookupId: 2, HeadcountID: null }, { id: '42', RoleIDLookupId: 2 });
+      _assertEqual(find(blanks).count, 0, 'several blank-HeadcountID placements are not duplicates');
+      _assertEqual(find({}).count, 0, 'no data reads zero');
     },
   },
   {

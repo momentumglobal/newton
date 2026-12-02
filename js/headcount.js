@@ -242,6 +242,12 @@ function checkHeadcountIntegrity({ roles = [], headcount = [], placements = [] }
     return (r ? _headcountRoleLabel(r) : 'Role ' + h.RoleID) + ' · ' + (h.Title || headcountLabel(h.Sequence));
   };
   const aliases = CONFIG.ROLE_STAGE_LEGACY_ALIASES || {};
+  // N-582: headcounts holding more than one placement. Ids only: placement rows carry candidate and salary data.
+  const multiPlacement = [...fill.entries()]
+    .filter(([, pls]) => pls.length > 1)
+    .sort((a, b) => Number(a[0]) - Number(b[0]))
+    .map(([hid, pls]) => 'Headcount ' + hid + ': placements ' +
+      pls.map(p => p.id).sort((x, y) => Number(x) - Number(y)).join(', '));
   const checks = [
     ['placementNoHeadcount', 'Placements with no HeadcountID',
       placements.filter(p => _isBlankId(p.HeadcountID)).map(plLabel)],
@@ -251,6 +257,7 @@ function checkHeadcountIntegrity({ roles = [], headcount = [], placements = [] }
         const h = hcById.get(String(p.HeadcountID));
         return !h || String(h.RoleID) !== String(p.RoleIDLookupId);
       }).map(plLabel)],
+    ['headcountMultiplePlacements', 'Headcounts with more than one placement', multiPlacement],
     ['roleNoHeadcount', 'Roles with no headcount',
       roles.filter(r => !rowsOf(r).length).map(_headcountRoleLabel)],
     ['closedWithOpen', 'Closed pipelines with open headcount',
@@ -569,6 +576,17 @@ function validatePlacementHeadcount({ headcount, state, currentHeadcountId = nul
   if (kind === 'filled')    return { ok: false, reason: 'That headcount has just been filled — pick another.' };
   if (kind === 'cancelled') return { ok: false, reason: 'That headcount was cancelled — pick another.' };
   return { ok: true, reason: '' };
+}
+
+// N-582: Placements.HeadcountID is unique (Enforce unique values). The error every placement writer throws
+// when SharePoint refuses a second placement on one headcount. noRetry: optimisticWrite shows the message
+// without a Retry that would only fail the same way; duplicate: the form's edit path keys on it.
+const PLACEMENT_CLASH_MESSAGE = 'This headcount already has a placement';
+function placementClashError() {
+  const e = new Error(PLACEMENT_CLASH_MESSAGE);
+  e.duplicate = true;
+  e.noRetry = true;
+  return e;
 }
 
 // Placements.TimeToHire: days from the headcount's OpenDate to the offer

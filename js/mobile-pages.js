@@ -621,7 +621,7 @@ async function mobileSubmitPlacement(rolePreselected) {
     await optimisticWrite({
       apply:  () => { mobileCloseSheet(); mobileToast('Placement recorded ✓'); },
       revert: () => {},
-      commit: () => createItem('Placements', fields),
+      commit: () => createPlacement(fields),
       errorMessage: 'Error saving placement — change reverted.',
       toastFn: mobileToast,
     });

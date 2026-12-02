@@ -252,3 +252,27 @@ async function getPlacementTarget(headcountId) {
   const [role, state] = await Promise.all([getItem('Roles', roleId), getRoleHeadcountState(roleId)]);
   return { headcount, roleId, role, state };
 }
+
+// N-582: Placements.HeadcountID is unique (Enforce unique values), so a second placement on one headcount is
+// refused by SharePoint (HTTP 400 invalidRequest, "...unique constraints...": graphIsUniqueClash). Every placement
+// create / update goes through these two. The pre-check (getPlacementTarget + validatePlacementHeadcount) stays the
+// friendly path; this catches the race. A failed create does not invalidate the cache, so drop Placements here, or
+// the revert re-render and the next picker read still show the headcount open. Other errors propagate unchanged.
+async function createPlacement(fields) {
+  try {
+    return await createItem('Placements', fields);
+  } catch (e) {
+    if (!graphIsUniqueClash(e)) throw e;
+    _cacheInvalidate('Placements');
+    throw placementClashError();
+  }
+}
+async function updatePlacement(id, fields) {
+  try {
+    return await updateItem('Placements', id, fields);
+  } catch (e) {
+    if (!graphIsUniqueClash(e)) throw e;
+    _cacheInvalidate('Placements');
+    throw placementClashError();
+  }
+}

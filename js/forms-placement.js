@@ -262,9 +262,9 @@ async function _placementWriteEdit(editId, fields, stored, currentHeadcountId, r
   // N-218a: optimistic insert is a create-only concept; edits write directly.
   // N-308: no Roles writes (ActualHireDate / CurrentStartDate retired).
   try {
-    await updateItem('Placements', editId, fields);
+    await updatePlacement(editId, fields);
   } catch (e) {
-    fail(`Error saving placement: ${e.message}`);
+    fail(e && e.duplicate ? e.message : `Error saving placement: ${e.message}`);   // N-582: clash = placementClashError()
     return;
   }
   navigateTo('placements');
@@ -297,7 +297,7 @@ async function _placementWriteNew(fields, data, roleId) {
 }
 
 async function _placementCommitNew(fields, data, roleId) {
-  const created = await createItem('Placements', fields);
+  const created = await createPlacement(fields);
   await _placementNotify(created, data, roleId);
   return created;
 }

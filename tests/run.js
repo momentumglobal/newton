@@ -426,6 +426,7 @@ const mcpWatchdog = setTimeout(() => {
     .concat(await require('./survey-completions-check.js').run())   // N-580: createSurveyCompletion key + clash, the _submit order and retry
     .concat(await require('./headcount-keys-check.js').run())   // N-579: RoleHeadcount key on create, clash renumber + retry
     .concat(await require('./placement-clash-check.js').run())   // N-582: createPlacement / updatePlacement clash mapping, optimisticWrite noRetry, writer call sites
+    .concat(await require('./role-headcount-delete-check.js').run())   // N-586: deleteRoleHeadcount - cascade, placement refusal, part-way failure + retry
     .concat(await require('./concurrency-check.js').run());   // N-571: If-Match on the wire, ConflictError, writers pass / return eTags, optimisticWrite conflict branch
   clearTimeout(mcpWatchdog);
   for (const c of mcpChecks) {

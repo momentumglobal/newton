@@ -207,6 +207,33 @@ async function restoreHeadcount(id, roleId) {
   });
 }
 
+// N-586 (ADM-4): Config Panel > Delete Records > Roles. Deleting a role also deletes its headcount rows, so
+// none is left behind (Data Health: "Headcount whose project differs from its role's (or whose role is
+// gone)"). A role whose headcount holds a placement is refused and nothing is deleted: placements first,
+// the same rule as for activity, placements and rejections. Both reads are fresh. Rows go one at a time; a
+// failure part-way throws with err.deleted = the rows already gone, and a second call finishes the rest.
+// No syncRoleOpenDate: the role is about to go. -> { ok: false, reason } | { ok: true, deleted }.
+async function deleteRoleHeadcount(roleId) {
+  const id = parseInt(roleId);
+  _cacheInvalidate('RoleHeadcount');
+  _cacheInvalidate('Placements');
+  const { rows, fillMap } = await getRoleHeadcountState(id);
+  if (rows.some(hc => classifyHeadcount(hc, fillMap) === 'filled')) {
+    return { ok: false, reason: "This role has headcount with a placement. Delete the placements first — nothing deleted." };
+  }
+  let deleted = 0;
+  for (const hc of rows) {
+    try {
+      await deleteItem('RoleHeadcount', hc.id);
+    } catch (e) {
+      e.deleted = deleted;
+      throw e;
+    }
+    deleted++;
+  }
+  return { ok: true, deleted };
+}
+
 // N-307: run before EVERY Roles.Stage write (inline dropdown, Command Bar,
 // role form, mobile stage update). Reads the role and its headcount and
 // applies roleStageChangeRule() (headcount.js). Read errors propagate — callers

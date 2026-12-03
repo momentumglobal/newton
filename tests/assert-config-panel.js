@@ -131,6 +131,13 @@ ASSERTIONS.push(
       const del = _cpBody('admin.js', 'async function confirmDelete()');
       _assertEqual(del.indexOf('checkAdminDelete(list, id)') > -1 && del.indexOf('checkAdminDelete(list, id)') < del.indexOf('await deleteItem('), true, 'checkAdminDelete runs before deleteItem');
       _assertEqual(/if \(!gate\.ok\) throw new Error\(gate\.reason\)/.test(del), true, 'a refusal stops the delete');
+      // N-586 AC7: a role's headcount goes between the access check and the role delete, for Roles only, and a refusal stops before the role delete.
+      const n586Gate = del.indexOf('checkAdminDelete(list, id)'), n586Hc = del.indexOf('await deleteRoleHeadcount(id)'), n586Del = del.indexOf('await deleteItem(list, id)');
+      _assertEqual(n586Gate > -1 && n586Hc > n586Gate && n586Del > n586Hc, true, 'N-586: checkAdminDelete, then deleteRoleHeadcount, then deleteItem');
+      _assertEqual(/if \(list === 'Roles'\) \{\s*const hc = await deleteRoleHeadcount\(id\);\s*if \(!hc\.ok\) throw new Error\(hc\.reason\);\s*\}/.test(del), true, 'N-586: Roles only; a refusal throws before the role delete');
+      // N-586 AC8: the confirm box counts the headcount rows for a role, and only for a role.
+      const ini = _cpBody('admin.js', 'async function initiateDelete()');
+      _assertEqual(/list === 'Roles'/.test(ini) && /getHeadcountForRole\(id\)/.test(ini) && /headcount \$\{n === 1 \? 'row' : 'rows'\}/.test(ini), true, 'N-586: confirm text counts headcount for Roles only');
       const rm = _cpBody('admin.js', 'async function deleteAdminRecord(');
       _assertEqual(/listName !== 'Departments'\) return/.test(rm) && rm.indexOf("checkConfigPanelCapability('configFunctionalAreas')") < rm.indexOf('await deleteItem('), true, 'Remove: Departments only, fresh check first');
       const add = _cpBody('admin.js', 'async function submitDepartment()');

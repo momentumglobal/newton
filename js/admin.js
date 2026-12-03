@@ -119,8 +119,9 @@ async function buildDeleteTab() {
   ).join('');
   const dmNote = hasFullConfigPanel(_resolvedRole) ? ''
     : `<p class="admin-tab-intro">
-      You can delete records on projects you can currently edit. Deleting a role does not delete its weekly
-      activity, placements or rejected offers, so delete those first if they should go too.
+      You can delete records on projects you can currently edit. Deleting a role also deletes its headcount, but
+      not its weekly activity, placements or rejected offers, so delete those first if they should go too. A role
+      whose headcount has a placement can't be deleted until the placement is.
     </p>`;
  
   return `
@@ -146,7 +147,7 @@ async function buildDeleteTab() {
       </div>
       <div id="del-error" class="form-error"></div>
       <div id="del-confirm" class="form-danger-box">
-        Are you sure? This record will be permanently deleted.
+        <span id="del-confirm-msg">Are you sure? This record will be permanently deleted.</span>
         <div style="margin-top:10px;display:flex;gap:8px">
           <button class="btn-primary btn-danger-confirm"${act('confirmDelete')}>Yes, Delete</button>
           <button class="btn-secondary"${act('cancelDelete')}>Cancel</button>
@@ -268,12 +269,24 @@ async function loadDeleteItems(listName) {
   } catch(e) { select.innerHTML = '<option value="">-- Error loading records --</option>'; }
 }
 
-function initiateDelete() {
+async function initiateDelete() {
   const list  = document.getElementById('del-list').value;
   const id    = document.getElementById('del-item').value;
   const errEl = document.getElementById('del-error');
   errEl.style.display = 'none';
   if (!list || !id) { errEl.textContent = 'Please select a list and a record.'; errEl.style.display = 'block'; return; }
+  // N-586: a role goes with its headcount rows; say how many. A failed read keeps the plain wording.
+  const msgEl = document.getElementById('del-confirm-msg');
+  let note = '';
+  if (list === 'Roles') {
+    try {
+      const n = (await getHeadcountForRole(id)).length;
+      if (n) note = ` This role and its ${n} headcount ${n === 1 ? 'row' : 'rows'} will be permanently deleted.`;
+    } catch (e) {
+      console.warn('N-586: headcount count for the delete confirmation failed', e);
+    }
+  }
+  msgEl.textContent = note ? 'Are you sure?' + note : 'Are you sure? This record will be permanently deleted.';
   document.getElementById('del-confirm').style.display = 'block';
   document.getElementById('del-btn').style.display = 'none';
 }
@@ -288,6 +301,12 @@ async function confirmDelete() {
     // they can write). Nothing is deleted on a refusal.
     const gate = await checkAdminDelete(list, id);
     if (!gate.ok) throw new Error(gate.reason);
+    // N-586: a role's headcount goes first (refused when one holds a placement), so a failure between the two
+    // deletes leaves a role with no headcount, never an orphaned headcount; a second click finishes it.
+    if (list === 'Roles') {
+      const hc = await deleteRoleHeadcount(id);
+      if (!hc.ok) throw new Error(hc.reason);
+    }
     // N-176: was a raw graphRequest('DELETE', ...), which bypassed
     // _cacheInvalidate() entirely and left the deleted row in the read
     // cache. deleteItem() is the identical DELETE plus invalidation.

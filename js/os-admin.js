@@ -624,7 +624,7 @@ async function _dhFetchSectionData() {
     const gmCfg = CONFIG.DIAGNOSTICS.metrics;
     graphMetrics = wasListDenied('Diagnostics')
       ? { ok: true, denied: true, agg: null }
-      : { ok: true, denied: false, agg: gmAggregate(gmRows, Date.now(), gmCfg.panelDays, gmCfg.throttleWatchPct) };
+      : { ok: true, denied: false, agg: gmAggregate(gmRows, Date.now(), gmCfg.panelDays, gmCfg.throttleWatchPct, gmCfg.dupWatchPct) };
   } catch (e) {
     console.warn('Data Health: Graph metrics read failed', e);
     graphMetrics = { ok: false, denied: false, agg: null };
@@ -1869,6 +1869,7 @@ function _dhRenderGraphHealthHtml(data) {
     <tr>
       <td>${escHtml(l.list)}</td>
       <td>${fmt(l.req)}</td>
+      <td>${fmt(l.dup)}</td>
       <td>${fmt(l.p50)}</td>
       <td>${fmt(l.p95)}</td>
       <td>${fmt(l.worstP95)}</td>
@@ -1882,12 +1883,13 @@ function _dhRenderGraphHealthHtml(data) {
       ${a.over ? '<span class="dh-badge dh-badge-warn">Amber</span>' : ''}
       ${a.skipped ? ' &middot; ' + fmt(a.skipped) + ' unreadable rows skipped' : ''}
     </p>
+    ${_dhGraphHealthDupNoteHtml(a, fmt, pct)}
     <div class="table-scroll">
     <table class="data-table dh-table">
-      <thead><tr><th>List</th><th>Requests</th><th>Typical p50 (ms)</th><th>Typical p95 (ms)</th><th>Worst p95 (ms)</th></tr></thead>
-      <tbody>${listRows || emptyStateRow({ colspan: 5, icon: 'database', message: 'No metrics rows yet.' })}</tbody>
+      <thead><tr><th>List</th><th>Requests</th><th>Dup reads</th><th>Typical p50 (ms)</th><th>Typical p95 (ms)</th><th>Worst p95 (ms)</th></tr></thead>
+      <tbody>${listRows || emptyStateRow({ colspan: 6, icon: 'database', message: 'No metrics rows yet.' })}</tbody>
     </table>
-    </div>`;
+    </div>${_dhGraphHealthModulesHtml(a, fmt, pct)}`;
   }
   return `    <h3>Graph health (last ${mcfg.panelDays} days)</h3>
     <p class="dh-note">
@@ -1897,6 +1899,37 @@ function _dhRenderGraphHealthHtml(data) {
       batch's. Timeouts read 0 until the Graph timeout lands (N-569).
     </p>${body}
 `;
+}
+
+// N-572 (R4-10 / S-4): duplicate getItems reads — the figure that decides whether in-flight read
+// coalescing is built. Build level is CONFIG.DIAGNOSTICS.metrics.dupWatchPct; Amber above it.
+function _dhGraphHealthDupNoteHtml(a, fmt, pct) {
+  const level = CONFIG.DIAGNOSTICS.metrics.dupWatchPct;
+  return `<p class="dh-note">
+      ${fmt(a.dup)} duplicate reads of ${fmt(a.reads)} network reads (${pct(a.dupPct)}, build level ${fmt(level)}%)
+      ${a.dupOver ? '<span class="dh-badge dh-badge-warn">Amber</span>' : ''}
+      ${a.legacyRows ? ' &middot; counted since N-572; ' + fmt(a.legacyRows) + ' earlier rows lack it' : ''}
+    </p>`;
+}
+
+// N-572: duplicate reads by module (the row's Module). Only once some row carries the counter.
+function _dhGraphHealthModulesHtml(a, fmt, pct) {
+  if (!a.modules.length) return '';
+  const rows = a.modules.map(g => `
+    <tr>
+      <td>${escHtml(g.module)}</td>
+      <td>${fmt(g.pageLoads)}</td>
+      <td>${fmt(g.reads)}</td>
+      <td>${fmt(g.dup)}</td>
+      <td>${pct(g.dupPct)}</td>
+    </tr>`).join('');
+  return `
+    <div class="table-scroll">
+    <table class="data-table dh-table">
+      <thead><tr><th>Module</th><th>Page loads</th><th>Reads</th><th>Duplicates</th><th>%</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+    </div>`;
 }
 
 function _dhRenderErrorTelemetryHtml(data) {

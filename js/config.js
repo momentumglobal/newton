@@ -1514,6 +1514,9 @@ const CONFIG = {
       maxSamplesPerList: 200,     // latency samples kept per list per page load
       panelDays:         7,
       throttleWatchPct:  1,
+      // N-572 (R4-10 / S-4) trigger: build in-flight read coalescing when sampled duplicate reads
+      // exceed this % of getItems network reads (Graph health shows the figure, Amber above it).
+      dupWatchPct:       10,
     },
     // N-564 (R4-2 / S-6): Diagnostics retention (R4-D3). Rows older than retentionDays can be purged by
     // an Admin from Data Health; manual only, nothing is scheduled (R4-D6). One purge run deletes at most

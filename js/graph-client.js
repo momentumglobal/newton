@@ -37,6 +37,26 @@ function _cacheGet(listName, filter, selectStr) {
 function _cacheSet(listName, filter, selectStr, data) {
   _apiCache.set(_cacheKey(listName, filter, selectStr), { ts: Date.now(), data });
 }
+// ── Duplicate-read counter (N-572 / R4-10 / S-4) ──────────────────────
+// Counts getItems network reads (both cache tiers missed) and how many were
+// identical (same _cacheKey) to a read still in flight on this page — exactly
+// the calls in-flight coalescing would save. Counting only: nothing is shared,
+// awaited or reordered. Feeds js/graph-metrics.js through the guarded _metric(),
+// so the Newton for Claude bundle (no graph-metrics.js) runs it as a no-op.
+const _readsInflight = new Map();
+function _readBegin(listName, filter, selectStr) {
+  const key = _cacheKey(listName, filter, selectStr);
+  const inFlight = _readsInflight.get(key) || 0;
+  _readsInflight.set(key, inFlight + 1);
+  _metric('gmNoteRead', listName, inFlight > 0);
+  return key;
+}
+// Always called from a finally, so a failed, timed-out or 403'd read never stays counted.
+function _readEnd(key) {
+  const left = (_readsInflight.get(key) || 0) - 1;
+  if (left > 0) _readsInflight.set(key, left);
+  else _readsInflight.delete(key);
+}
 // ── Restricted-list denial memo (N-285) ────────────────────────────────
 // A user without read on a CONFIG.RESTRICTED_LISTS list gets a 403 from
 // Graph. getItems() turns that into an empty array and records the time
@@ -953,25 +973,31 @@ async function _getItemsRaw(listName, filter = "", select = null) {
   // N-271: nor may a call with an explicit `select`. The stored baseline is
   // keyed by list name alone, so an id-only row count would leave an id-only
   // baseline behind for every later default-projection read (_deltaEligibleCall).
-  if (_deltaEligibleCall(filter, select) && _deltaEnabled(listName)) {
-    const items = await _deltaSync(listName, selectStr);
+  // N-572: from here the read goes to Graph — count it (and whether it duplicates one in flight).
+  const readKey = _readBegin(listName, filter, selectStr);
+  try {
+    if (_deltaEligibleCall(filter, select) && _deltaEnabled(listName)) {
+      const items = await _deltaSync(listName, selectStr);
+      _cacheSet(listName, filter, selectStr, items);
+      _ssSet(listName, filter, selectStr, items);
+      return items;
+    }
+ 
+    const qs = filter ? `?$expand=fields($select=${selectStr})&$filter=${encodeURIComponent(filter)}` : `?$expand=fields($select=${selectStr})`;
+    let url = `${listPath(listName)}${qs}`;
+    const items = [];
+    while (url) {
+      const data = await graphRequest("GET", url);
+      items.push(...data.value.map(i => ({ id: i.id, ...normaliseFields(listName, i.fields) })));
+      url = data['@odata.nextLink'] ? data['@odata.nextLink'].replace(GRAPH, '') : null;
+    }
+ 
     _cacheSet(listName, filter, selectStr, items);
     _ssSet(listName, filter, selectStr, items);
     return items;
+  } finally {
+    _readEnd(readKey);
   }
- 
-  const qs = filter ? `?$expand=fields($select=${selectStr})&$filter=${encodeURIComponent(filter)}` : `?$expand=fields($select=${selectStr})`;
-  let url = `${listPath(listName)}${qs}`;
-  const items = [];
-  while (url) {
-    const data = await graphRequest("GET", url);
-    items.push(...data.value.map(i => ({ id: i.id, ...normaliseFields(listName, i.fields) })));
-    url = data['@odata.nextLink'] ? data['@odata.nextLink'].replace(GRAPH, '') : null;
-  }
- 
-  _cacheSet(listName, filter, selectStr, items);
-  _ssSet(listName, filter, selectStr, items);
-  return items;
 }
  
 // NOTE: getItem() (single-item read, below) intentionally keeps

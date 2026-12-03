@@ -147,7 +147,7 @@ ASSERTIONS.push(
       _assertEqual([a.req, a.retries, a.timeouts, a.fail], [160, 5, 1, 1], 'sums');
       _assertEqual([Math.round(a.pct429), a.over, Math.round(a.retryPct * 100) / 100], [50, true, 3.13], '429 share and retry %');
       _assertEqual(a.lists.map(l => l.list), ['Roles', 'People'], 'sorted by requests desc');
-      _assertEqual(a.lists[0], { list: 'Roles', req: 110, p50: 150, p95: 400, worstP95: 500 }, 'typical = median of page loads; worst = max p95');
+      _assertEqual(a.lists[0], { list: 'Roles', req: 110, dup: 0, p50: 150, p95: 400, worstP95: 500 }, 'typical = median of page loads; worst = max p95 (N-572 added dup)');
       _assertEqual(gmAggregate(rows, now, 7, 60).over, false, 'under the watch level is not over');
       _assertEqual(gmAggregate([], now, 7, 1).pageLoads, 0, 'no rows');
     },
@@ -162,6 +162,74 @@ ASSERTIONS.push(
       _assertEqual(m.flushAfterMs, 60000, 'flush ~60s after load (Chris, 1 Dec 2026)');
       const fields = CONFIG.LIST_FIELDS.Diagnostics;
       _assertEqual(['ClientRequestId', 'GraphRequestId', 'HttpStatus', 'GraphPath'].every(f => fields.includes(f)), true, 'LIST_FIELDS');
+    },
+  },
+  {
+    name: 'N-572 AC10 gmNoteRead + gmSnapshot — reads, dup, 4-element list tuple, dup-only list',
+    fn: function () {
+      gmReset();
+      const P = '/sites/x/lists/Roles/items';
+      gmNoteAttempt(P, 100, 200); gmNoteRequest(P, false);
+      gmNoteRead('Roles', false); gmNoteRead('Roles', true); gmNoteRead('People', true); gmNoteRead('People', false);
+      const s = gmSnapshot(60);
+      _assertEqual([s.reads, s.dup], [4, 2], 'reads / dup');
+      _assertEqual(s.lists.Roles, [1, 100, 100, 1], 'Roles tuple carries dup as element 4');
+      _assertEqual(s.lists.People, [0, 0, 0, 1], 'a list with dup reads but no completed request');
+      gmReset();
+      gmNoteAttempt(P, 50, 200); gmNoteRequest(P, false); gmNoteRead('Roles', false);
+      _assertEqual(gmSnapshot(60).lists.Roles[3], 0, 'dup 0 when none');
+      _assertEqual(Object.keys(gmSnapshot(60).lists), ['Roles'], 'a non-duplicate read adds no list entry of its own');
+      gmReset();
+      _assertEqual([gmSnapshot(60).reads, gmSnapshot(60).dup], [0, 0], 'reset clears the read counters');
+    },
+  },
+  {
+    name: 'N-572 AC11 gmFitMessage — never drops top-level reads / dup; stays within maxChars',
+    fn: function () {
+      const lists = {};
+      for (let i = 0; i < 60; i++) lists['List' + i] = [i, 100, 200, i % 3];
+      const summary = { v: 1, secs: 60, req: 999, batches: 1, retries: 0, r429: 0, timeouts: 0, fail: 0, reads: 321, dup: 45, lists };
+      const text = gmFitMessage(summary, 400);
+      const back = JSON.parse(text);
+      _assertEqual(text.length <= 400, true, 'within cap');
+      _assertEqual([back.reads, back.dup], [321, 45], 'reads / dup kept');
+      _assertEqual(back.more > 0, true, 'some lists dropped');
+    },
+  },
+  {
+    name: 'N-572 AC12 gmAggregate — reads, dup, dupPct, dupOver, per-list dup, modules, legacy rows',
+    fn: function () {
+      const now = Date.parse('2026-12-10T12:00:00Z');
+      const row = (m, mod, at) => ({ Message: JSON.stringify(Object.assign({ v: 1 }, m)), Module: mod, OccurredAt: at || '2026-12-09T10:00:00Z' });
+      const rows = [
+        row({ sid: 's1', req: 30, reads: 20, dup: 4, lists: { Roles: [20, 100, 200, 3], People: [10, 50, 90, 1] } }, 'Reporting'),
+        row({ sid: 's2', req: 20, reads: 10, dup: 0, lists: { Roles: [10, 100, 200, 0] } }, 'Command Centre'),
+        row({ sid: 's3', req: 5, reads: 10, dup: 2, lists: { Notes: [0, 0, 0, 2] } }, 'Reporting'),
+        row({ sid: 's4', req: 8, lists: { Roles: [8, 100, 200] } }, 'People'),                       // pre-N-572 row
+        row({ sid: 's5', req: 4, reads: 4, dup: 1 }, ''),                                             // blank Module
+        row({ sid: 's6', req: 9, reads: 900, dup: 900 }, 'Reporting', '2026-11-01T10:00:00Z'),        // outside window
+      ];
+      const a = gmAggregate(rows, now, 7, 1, 10);
+      _assertEqual([a.reads, a.dup, a.legacyRows], [44, 7, 1], 'sums; the legacy row counted only in legacyRows');
+      _assertEqual(Math.round(a.dupPct * 100) / 100, 15.91, 'dupPct = 7 / 44');
+      _assertEqual(a.dupOver, true, 'above 10%');
+      _assertEqual(gmAggregate(rows, now, 7, 1, 20).dupOver, false, 'under the build level');
+      _assertEqual(gmAggregate(rows, now, 7, 1).dupOver, false, 'never over when dupWatchPct is omitted');
+      const byName = {}; a.lists.forEach(l => { byName[l.list] = l; });
+      _assertEqual([byName.Roles.dup, byName.People.dup, byName.Notes.dup, byName.Notes.req], [3, 1, 2, 0], 'per-list dup; a dup-only list is shown');
+      _assertEqual(a.modules, [
+        { module: 'Reporting', pageLoads: 2, reads: 30, dup: 6, dupPct: 20 },
+        { module: 'Command Centre', pageLoads: 1, reads: 10, dup: 0, dupPct: 0 },
+        { module: '—', pageLoads: 1, reads: 4, dup: 1, dupPct: 25 },
+      ], 'grouped by Module, reads desc then name; blank is —; the legacy People row is not a module');
+      const legacyOnly = gmAggregate([row({ sid: 'x', req: 3, lists: { Roles: [3, 1, 1] } }, 'People')], now, 7, 1, 10);
+      _assertEqual([legacyOnly.reads, legacyOnly.dupPct, legacyOnly.dupOver, legacyOnly.modules.length, legacyOnly.legacyRows], [0, 0, false, 0, 1], 'legacy-only window');
+    },
+  },
+  {
+    name: 'N-572 AC13 config — dupWatchPct is 10 under DIAGNOSTICS.metrics',
+    fn: function () {
+      _assertEqual(CONFIG.DIAGNOSTICS.metrics.dupWatchPct, 10, 'build level (S-4 trigger)');
     },
   },
 );

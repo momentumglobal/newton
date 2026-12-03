@@ -11,6 +11,10 @@
 // N-570 (R4-8 / S-3) adds checks for keyed creates (CONFIG.GRAPH_RETRY.keyedCreates) and for
 // createWeeklyActivity resolving a unique-key refusal that follows an ambiguous retry.
 //
+// N-572 (R4-10 / S-4) adds checks for the duplicate-read counter in _getItemsRaw (gmNoteRead): concurrent
+// identical reads, distinct keys, cache hits, failures / timeouts / 403s leaving nothing in flight, and an
+// unchanged request log with and without js/graph-metrics.js.
+//
 // run() resolves [{ name, ok, message }].
 'use strict';
 
@@ -395,6 +399,116 @@ async function run() {
     const sb2 = apiCtx([{ status: 403, body: { error: { code: 'accessDenied', message: 'no' } } }]);
     const e2 = await rejected(sb2.createWeeklyActivity(Object.assign({}, BODY)));
     eq([e2.status, e2.duplicate], [403, undefined], 'other errors unchanged');
+  });
+
+  // ── N-572 (R4-10 / S-4): duplicate-read counter ─────────────────────────────────────────────
+  tag = 'N-572';
+  const ROWS = [{ id: '1', fields: { Title: 'x' } }];
+  // Answers solo GETs and $batch envelopes alike. fail(url) -> a status to return for that list read instead.
+  // A read whose $filter holds 'paged' gets a nextLink on its first page.
+  function readHandler(fail) {
+    const answer = u => {
+      const st = fail && fail(u);
+      if (st) return { status: st, body: { error: { code: st === 403 ? 'accessDenied' : 'x', message: 'no' } } };
+      if (/\/delta/.test(u)) return { status: 200, body: { value: ROWS, '@odata.deltaLink': 'https://graph.microsoft.com/v1.0/delta-next' } };
+      if (/paged/.test(decodeURIComponent(u)) && !/skiptoken/.test(u)) return { status: 200, body: { value: ROWS, '@odata.nextLink': 'https://graph.microsoft.com/v1.0' + u.replace(/^.*\/v1\.0/, '') + '&skiptoken=2' } };
+      return OK({ value: ROWS });
+    };
+    return (url, o) => {
+      if (/\/\$batch$/.test(url)) {
+        const reqs = JSON.parse(o.body).requests;
+        return { status: 200, body: { responses: reqs.map(r => Object.assign({ id: r.id }, answer(r.url))) } };
+      }
+      if (fail === 'hang') return hang(o);
+      return answer(url);
+    };
+  }
+  function readCtx(fail, opts) {
+    const sb = makeCtx(readHandler(fail), opts || {});
+    run_(sb, `CONFIG.GRAPH_RETRY.timeoutMs = ${TIMEOUT_MS};`);
+    sb.isRestrictedList = l => l === 'Secret';
+    sb.isListAccessDenied = (l, e) => !!e && e.status === 403;
+    sb.isDenialFresh = (ts, now, ttl) => now - ts < ttl;
+    return sb;
+  }
+  const F = "fields/ProjectID eq 4";
+  const inflight = sb => run_(sb, '_readsInflight.size');
+
+  await check('AC2/AC8 concurrent identical reads: 2 -> reads 2, dup 1; 3 -> reads 3, dup 2, on the list', async () => {
+    const sb = readCtx();
+    await Promise.all([sb.getItems('Roles', F), sb.getItems('Roles', F)]);
+    let s = snap(sb);
+    eq([s.reads, s.dup, s.lists.Roles[3]], [2, 1, 1], 'two');
+    const sb3 = readCtx();
+    await Promise.all([sb3.getItems('Roles', F), sb3.getItems('Roles', F), sb3.getItems('Roles', F)]);
+    s = snap(sb3);
+    eq([s.reads, s.dup, s.lists.Roles[3]], [3, 2, 2], 'three');
+    eq(inflight(sb3), 0, 'nothing left in flight');
+  });
+
+  await check('AC3 same list, different filter or select, concurrently: dup 0', async () => {
+    const sb = readCtx();
+    await Promise.all([sb.getItems('Roles', F), sb.getItems('Roles', "fields/ProjectID eq 5"), sb.getItems('Roles', F, 'Id,Title')]);
+    const s = snap(sb);
+    eq([s.reads, s.dup], [3, 0], 'distinct keys');
+  });
+
+  await check('AC4/AC5 a read after the first finished is not a duplicate; a cache hit is not a read', async () => {
+    const sb = readCtx();
+    await sb.getItems('Roles', F);
+    await sb.getItems('Roles', F);                 // tier-1 hit
+    eq([snap(sb).reads, snap(sb).dup], [1, 0], 'cache hit adds no read');
+    sb._cacheInvalidate('Roles');
+    await sb.getItems('Roles', F);
+    eq([snap(sb).reads, snap(sb).dup], [2, 0], 're-read after invalidation');
+  });
+
+  await check('AC6 a failed read and a timed-out read leave nothing in flight; the next read is not a duplicate', async () => {
+    let failing = true;
+    const sb = readCtx(() => (failing ? 500 : 0));
+    await rejected(sb.getItems('Roles', F));
+    eq(inflight(sb), 0, 'cleared after 500');
+    failing = false;
+    await sb.getItems('Roles', F);
+    eq([snap(sb).reads, snap(sb).dup], [2, 0], 'not a duplicate after a failure');
+    const t = readCtx('hang');
+    run_(t, 'CONFIG.BATCH.enabled = false;');
+    const e = await rejected(t.getItems('Roles', F));
+    eq([e.graphTimeout, inflight(t)], [true, 0], 'cleared after a timeout');
+  });
+
+  await check('AC7 a restricted-list 403 leaves nothing in flight; the memo short-circuit after it is not a read', async () => {
+    const sb = readCtx(u => (/lists\/Secret\//.test(u) ? 403 : 0));
+    eq(await sb.getItems('Secret', F), [], 'denied = []');
+    eq(inflight(sb), 0, 'cleared after the 403');
+    eq(await sb.getItems('Secret', F), [], 'memo');
+    eq(snap(sb).reads, 1, 'one read only');
+  });
+
+  await check('AC9 without graph-metrics.js, concurrent identical reads still resolve and nothing throws', async () => {
+    const sb = readCtx(null, { metricsFile: false });
+    const [a, b] = await Promise.all([sb.getItems('Roles', F), sb.getItems('Roles', F)]);
+    eq([a.length, b.length, inflight(sb)], [1, 1, 0], 'both resolved');
+  });
+
+  await check('AC1 the request log is identical with and without graph-metrics.js (dupes, filtered, paged, select, delta, failure, 403)', async () => {
+    async function scenario(metricsFile) {
+      const sb = readCtx(u => (/lists\/Secret\//.test(u) ? 403 : (/lists\/Broken\//.test(u) ? 500 : 0)), { metricsFile });
+      const st = {}; sb.sessionStorage = { getItem: k => (k in st ? st[k] : null), setItem: (k, v) => { st[k] = String(v); }, removeItem: k => { delete st[k]; } };
+      await Promise.all([sb.getItems('Roles', F), sb.getItems('Roles', F), sb.getItems('Roles', "fields/Stage eq 'paged'"), sb.getItems('Roles', '', 'Id,Title')]);
+      await sb.getItems('WeeklyActivity');                       // delta-enrolled, unfiltered
+      await rejected(sb.getItems('Broken', F));
+      await sb.getItems('Secret', F);
+      await sb.getItems('Roles', F);                             // tier-1 hit
+      const log = sb.__calls.map(c => c.opts.method + ' ' + c.url.replace(/^.*\/v1\.0/, '')
+        + (c.body && c.body.requests ? ' [' + c.body.requests.map(r => r.method + ' ' + r.url).join(' | ') + ']' : ''));
+      return { log, inflight: inflight(sb) };
+    }
+    const without = await scenario(false), withM = await scenario(true);
+    ok(without.log.length >= 4, 'scenario made requests: ' + without.log.length);
+    ok(without.log.some(l => /\/delta/.test(l)) && without.log.some(l => /skiptoken/.test(l)), 'delta and paged reads exercised');
+    eq(withM.log, without.log, 'same requests');
+    eq([withM.inflight, without.inflight], [0, 0], 'nothing left in flight');
   });
 
   return results;

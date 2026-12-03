@@ -106,6 +106,7 @@ const SOURCE_FILES = [
   path.join(JS_DIR, 'api-bizgoals.js'),      // N-532: declarations only (Graph calls run only when a function is called)
   path.join(JS_DIR, 'diag-retention.js'),   // N-564: Diagnostics retention rules (pure; declarations only; straight before api-admin.js)
   path.join(JS_DIR, 'list-growth.js'),   // N-565: list growth telemetry rules (pure; declarations only; before api-admin.js)
+  path.join(JS_DIR, 'admin-overview-logic.js'),   // N-584: Admin Overview flags + KPIs (pure; admin.html only)
   path.join(JS_DIR, 'api-admin.js'),   // N-381: declarations only; createSlaDefaultRows is asserted
   path.join(JS_DIR, 'api-pdp-core.js'), // N-479: PDP switch, access report / re-point, update writers (before api-pdp.js)
   path.join(JS_DIR, 'api-pdp.js'),     // N-433: declarations only
@@ -224,6 +225,7 @@ const SOURCE_FILES = [
   path.join(TESTS_DIR, 'assert-graph-metrics.js'),     // N-563 (pure parts; the fetch-level checks are tests/graph-trace-check.js)
   path.join(TESTS_DIR, 'assert-diag-retention.js'),   // N-564 (pure parts; the purge / audit / gate checks are tests/diag-retention-check.js)
   path.join(TESTS_DIR, 'assert-admin-os.js'),   // N-583
+  path.join(TESTS_DIR, 'assert-admin-overview.js'),   // N-584
   path.join(TESTS_DIR, 'assert-list-growth.js'),   // N-565 (pure parts; the record / gate / Data Health checks are tests/list-growth-check.js)
   path.join(TESTS_DIR, 'assert-wa-keys.js'),   // N-568 (pure parts + lints; the writers and refusals are tests/wa-keys-check.js)
   path.join(TESTS_DIR, 'assert-concurrency.js'),   // N-571 (pure parts + lint; the transport, writers and MCP commit are tests/concurrency-check.js)

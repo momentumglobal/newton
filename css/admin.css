@@ -55,3 +55,66 @@ body { font-family: 'Polymath', 'Segoe UI', Arial, sans-serif; }
 .admin-guide-routine dd { margin: 0; color: var(--text-secondary); }
 .admin-panel-purpose { margin: 0 0 var(--sp-6); font-size: var(--fs-13); color: var(--text-secondary); }
 .admin-page-body .dash-panel > :last-child { margin-bottom: 0; }
+
+/* N-584 (ADM-2): Overview landing page. Tokens only; status colours pair a -bg-soft fill with its text token. */
+.ov-toolbar { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-6); margin-bottom: var(--sp-6); font-size: var(--fs-12); }
+.ov-attention { margin-bottom: var(--sp-8); }
+.ov-flag-summary { margin-left: var(--sp-4); font-size: var(--fs-12); font-weight: 400; color: var(--text-muted); }
+.ov-flag-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-3); }
+.ov-flag {
+  display: flex; align-items: center; gap: var(--sp-6); width: 100%; text-align: left;
+  padding: var(--sp-5) var(--sp-7); border: 1px solid var(--border-subtle); border-left-width: 4px;
+  border-radius: var(--r-md); background: var(--surface); cursor: pointer; font: inherit; color: var(--text-heading);
+  transition: background var(--dur-fast) var(--ease-standard);
+}
+.ov-flag:hover { background: var(--surface-hover); }
+.ov-flag--red   { border-left-color: var(--status-danger); }
+.ov-flag--amber { border-left-color: var(--status-warn); }
+.ov-flag--info  { border-left-color: var(--status-neutral); }
+.ov-flag-count { min-width: 3ch; padding: var(--sp-1) var(--sp-4); border-radius: var(--r-pill); text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; font-size: var(--fs-13); }
+.ov-flag--red .ov-flag-count   { background: var(--status-danger-bg-soft); color: var(--status-danger); }
+.ov-flag--amber .ov-flag-count { background: var(--status-warn-bg-soft); color: var(--status-warn-strong); }
+.ov-flag--info .ov-flag-count  { background: var(--status-neutral-bg); color: var(--status-neutral-on-pale); }
+.ov-flag-text { flex: 1; display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
+.ov-flag-label { font-size: var(--fs-14); font-weight: 600; }
+.ov-flag-detail { font-size: var(--fs-12); color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ov-flag-go { font-size: var(--fs-12); color: var(--accent); white-space: nowrap; }
+.ov-clear { display: flex; align-items: center; gap: var(--sp-4); color: var(--status-success); font-size: var(--fs-14); }
+.ov-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-8); }
+.ov-grid .dash-panel { margin-bottom: 0; }
+.ov-block-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-4); }
+.ov-block-head h4 { margin: var(--sp-7) 0 var(--sp-3); font-size: var(--fs-13); color: var(--text-label); }
+.ov-open { background: none; border: 0; padding: 0; font: inherit; font-size: var(--fs-12); color: var(--accent); cursor: pointer; }
+.ov-open:hover { text-decoration: underline; }
+.ov-kpis { margin-bottom: var(--sp-6); gap: var(--sp-6); }
+.ov-kpis .kpi-card { flex: 1; min-width: 0; }
+.ov-breakdown, .ov-bars, .ov-chips { list-style: none; margin: 0; padding: 0; }
+.ov-breakdown li { display: flex; justify-content: space-between; padding: var(--sp-2) 0; border-bottom: 1px solid var(--border-faint); font-size: var(--fs-13); font-variant-numeric: tabular-nums; }
+.ov-bar { display: grid; grid-template-columns: minmax(0, 9rem) 1fr 4rem; align-items: center; gap: var(--sp-5); padding: var(--sp-2) 0; font-size: var(--fs-13); }
+.ov-bar-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ov-bar-val { text-align: right; font-variant-numeric: tabular-nums; }
+.ov-bar-track { width: 100%; height: var(--sp-4); appearance: none; border: 0; border-radius: var(--r-pill); background: var(--surface-sunken); overflow: hidden; }
+.ov-bar-track::-webkit-progress-bar { background: var(--surface-sunken); border-radius: var(--r-pill); }
+.ov-bar--ok .ov-bar-track::-webkit-progress-value     { background: var(--accent); border-radius: var(--r-pill); }
+.ov-bar--warn .ov-bar-track::-webkit-progress-value   { background: var(--status-warn); border-radius: var(--r-pill); }
+.ov-bar--danger .ov-bar-track::-webkit-progress-value { background: var(--status-danger); border-radius: var(--r-pill); }
+.ov-bar--ok .ov-bar-track::-moz-progress-bar     { background: var(--accent); }
+.ov-bar--warn .ov-bar-track::-moz-progress-bar   { background: var(--status-warn); }
+.ov-bar--danger .ov-bar-track::-moz-progress-bar { background: var(--status-danger); }
+.ov-foot { margin: var(--sp-5) 0 0; font-size: var(--fs-12); color: var(--text-secondary); }
+.ov-chips { display: flex; flex-wrap: wrap; gap: var(--sp-3); }
+.ov-chip { padding: var(--sp-2) var(--sp-5); border-radius: var(--r-pill); font-size: var(--fs-12); font-weight: 600; }
+.ov-chip--ok   { background: var(--status-success-bg); color: var(--status-success); }
+.ov-chip--warn { background: var(--status-warn-bg-soft); color: var(--status-warn-strong); }
+.ov-chip--fail { background: var(--status-danger-bg-soft); color: var(--status-danger); }
+.ov-home { display: grid; grid-template-columns: max-content 1fr; gap: var(--sp-3) var(--sp-7); margin: 0; font-size: var(--fs-13); }
+.ov-home dt { font-weight: 600; color: var(--text-label); }
+.ov-home dd { margin: 0; overflow-wrap: anywhere; }
+/* Flag deep-link: the target Data Health panel pulses its outline once. */
+.admin-panel--highlight { animation: admin-panel-highlight 2s var(--ease-out) 1; }
+@keyframes admin-panel-highlight {
+  0%, 40% { box-shadow: 0 0 0 3px var(--border-focus); }
+  100%    { box-shadow: 0 0 0 3px transparent; }
+}
+@media (prefers-reduced-motion: reduce) { .admin-panel--highlight { animation: none; outline: 3px solid var(--border-focus); } }
+@media (max-width: 1100px) { .ov-grid { grid-template-columns: minmax(0, 1fr); } }

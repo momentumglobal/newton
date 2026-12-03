@@ -42,6 +42,7 @@ var LOAD_LISTS_INDEX_ONLY = {
 
 // Shell-loaded first-party scripts that neither test list loads (R3-1 baseline, 18 Nov 2026).
 var LOAD_LISTS_SHELL_ONLY = [
+  'js/admin-overview.js',   // N-584: page renderer (DOM); its logic is unit-loaded as admin-overview-logic.js
   'js/admin-page.js',
   'js/admin.js',
   'js/api-briefing.js',

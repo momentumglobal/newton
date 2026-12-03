@@ -5,8 +5,11 @@
 //   GUIDE       — per sub-tab: what it is for, and the admin routine (cadence + action).
 //   PANEL_PURPOSE — one line per Data Health panel: what it is for / what to do when it flags.
 CONFIG.ADMIN_OS = {
-  DEFAULT_PAGE: 'access',
+  DEFAULT_PAGE: 'overview',   // N-584 (ADM2-D4): Overview is the landing page
   PAGES: [
+    { key: 'overview', label: 'Overview', subTabs: [
+      { key: 'overview', label: 'Overview' },
+    ] },
     { key: 'access', label: 'Access', subTabs: [
       { key: 'assignments', label: 'User Assignments' },
       { key: 'leadership',  label: 'Leadership Access' },
@@ -25,6 +28,13 @@ CONFIG.ADMIN_OS = {
   // Old hashes and action keys that still open the right place (ADM-D6).
   LEGACY_KEYS: { assignments: 'access', leadership: 'access', ghost: 'access', datahealth: 'datahealth' },
   GUIDE: {
+    overview: {
+      purpose: 'Everything on the Newton backend that needs you, worst first, plus the headline numbers from Access, Homepage and Data Health. Click a flag to open the panel that fixes it.',
+      routine: [
+        { cadence: 'Each visit', text: 'Clear anything Red, then Amber. Info items can wait for the routine on their tab.' },
+        { cadence: 'First visit of the month', text: 'Opening Overview also records the month\'s List Growth snapshot.' },
+      ],
+    },
     assignments: {
       purpose: 'Who can use Newton and with which role. Nobody has access until they have a row here. A user\'s projects come from the Project Team on each Project page.',
       routine: [
@@ -99,5 +109,41 @@ CONFIG.ADMIN_OS = {
     graphHealth:          'Shows Graph throttling and duplicate-read rates over the last days. Watch the Amber flags; raise a backlog task if they persist.',
     errorTelemetry:       'Groups client errors by message. Acknowledge known ones; raise a backlog task for anything new.',
     diagRetention:        'Shows how much Diagnostics history is held. Purge old rows when the preview says so.',
+  },
+  // N-584 (ADM-2): the Overview landing page. Severity order and the copy for each flag; thresholds are
+  // read from their owners (LIST_ROW_COUNT_WARNING_THRESHOLD, LIST_GROWTH, DIAGNOSTICS) and not repeated here.
+  //   CACHE_MS              re-entering Overview within this reuses the last run (Refresh bypasses it)
+  //   LIST_HARD_LIMIT       SharePoint's list view threshold: a filtered read on an unindexed column fails past it
+  //   LIST_TOP_N            lists shown in the List capacity block
+  //   FORECAST_WARN_MONTHS  a list forecast to reach the warning threshold within this many months is Amber
+  //   ERROR_RECENT_DAYS     an Error Telemetry group seen within this many days counts as a flag
+  //   FLAGS                 key -> { severity, label, sub, panel }. sub = the routable key the flag opens.
+  OVERVIEW: {
+    CACHE_MS: 30000,
+    LIST_HARD_LIMIT: 5000,
+    LIST_TOP_N: 5,
+    FORECAST_WARN_MONTHS: 6,
+    ERROR_RECENT_DAYS: 7,
+    SEVERITY_ORDER: ['red', 'amber', 'info'],
+    FLAGS: {
+      checkFailed:        { severity: 'red',   label: 'A check could not run',                     sub: 'dh-lists',   panel: '' },
+      listOverLimit:      { severity: 'red',   label: 'Lists past the 5,000-row limit',             sub: 'dh-lists',   panel: 'rowCounts' },
+      schemaDrift:        { severity: 'red',   label: 'Lists whose columns differ from Newton',     sub: 'dh-lists',   panel: 'schemaCheck' },
+      waIntegrity:        { severity: 'red',   label: 'WeeklyActivity rows missing project or week', sub: 'dh-quality', panel: 'dataIntegrity' },
+      headcountIntegrity: { severity: 'red',   label: 'Headcount integrity issues',                  sub: 'dh-quality', panel: 'headcountIntegrity' },
+      teamIntegrity:      { severity: 'red',   label: 'Project Team integrity issues',               sub: 'dh-quality', panel: 'projectTeamIntegrity' },
+      onboardingPlans:    { severity: 'red',   label: 'Onboarding plan issues',                      sub: 'dh-quality', panel: 'onboardingPlans' },
+      listNearLimit:      { severity: 'amber', label: 'Lists at the warning threshold',              sub: 'dh-lists',   panel: 'rowCounts' },
+      listForecast:       { severity: 'amber', label: 'Lists forecast to reach the threshold soon',  sub: 'dh-lists',   panel: 'listGrowth' },
+      indexMissing:       { severity: 'amber', label: 'Filter columns not indexed',                  sub: 'dh-lists',   panel: 'indexStatus' },
+      anomalies:          { severity: 'amber', label: 'Open WeeklyActivity anomalies',               sub: 'dh-quality', panel: 'weeklyAnomalies' },
+      slaTargets:         { severity: 'amber', label: 'SLA targets need setting up',                 sub: 'dh-quality', panel: 'slaTargets' },
+      pdpIdentity:        { severity: 'amber', label: 'People identity issues',                      sub: 'dh-people',  panel: 'pdpIdentity' },
+      teamColumns:        { severity: 'amber', label: 'Assignments columns missing for Project Team', sub: 'dh-people',  panel: 'projectTeamReport' },
+      graphThrottle:      { severity: 'amber', label: 'Graph throttling or duplicate reads over watch level', sub: 'dh-system', panel: 'graphHealth' },
+      recentErrors:       { severity: 'amber', label: 'Client error groups seen recently',           sub: 'dh-system',  panel: 'errorTelemetry' },
+      diagPurge:          { severity: 'info',  label: 'Diagnostics rows ready to purge',             sub: 'dh-system',  panel: 'diagRetention' },
+      noAccess:           { severity: 'info',  label: 'Lists this account cannot read',              sub: 'dh-lists',   panel: 'rowCounts' },
+    },
   },
 };

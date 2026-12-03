@@ -11,6 +11,7 @@ let _adminSub = { access: 'assignments', datahealth: 'dh-lists' };   // last sub
 let _showInactiveAssignments = false;
 let _osaSort   = null; // N-247c: { key, dir } — User Assignments table
 let _osaSearch = '';   // N-247c: shared list search box (list-controls.js)
+let _adminHighlightPanel = '';   // N-584: set by an Overview flag; the next Data Health render scrolls to + highlights it
 
 // Resolve any routable key to { page, sub }. A page key opens its last sub-tab; an unknown key opens the default page.
 function adminResolveTab(tab) {
@@ -44,6 +45,7 @@ async function renderOsAdminPage(tab = CONFIG.ADMIN_OS.DEFAULT_PAGE) {
       `<button type="button" class="eng-tab${t.key === sub ? ' eng-tab--active' : ''}" role="tab" aria-selected="${t.key === sub ? 'true' : 'false'}"${act('osaSubTab', t.key)}>${escHtml(t.label)}</button>`
     ).join('')}</div>`;
   let content = '';
+  if (sub === 'overview')    content = await buildOverviewTab();   // N-584 (admin-overview.js)
   if (sub === 'assignments') content = await buildAssignmentsTab();
   if (sub === 'leadership')  content = await buildLeadershipTab();
   if (sub === 'homepage')    content = await buildHomepageTab();
@@ -57,6 +59,17 @@ async function renderOsAdminPage(tab = CONFIG.ADMIN_OS.DEFAULT_PAGE) {
   `;
   if (sub === 'leadership') hydratePhotoImgs(main, getPhotoUrlMap);   // N-337
   lucide.createIcons();
+  _adminApplyHighlight(main);
+}
+// N-584 (ADM2-D3): after an Overview flag opens a Data Health sub-tab, bring its panel into view once.
+function _adminApplyHighlight(main) {
+  const key = _adminHighlightPanel;
+  _adminHighlightPanel = '';
+  if (!key) return;
+  const card = main.querySelector('[data-panel="' + CSS.escape(key) + '"]');
+  if (!card) return;
+  card.classList.add('admin-panel--highlight');
+  card.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 }
 // N-583: sub-tab click. Same page, so the sidebar stays as it is.
 async function osaSubTab(key) { await renderOsAdminPage(key); }

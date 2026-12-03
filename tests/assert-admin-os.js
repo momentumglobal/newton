@@ -15,20 +15,21 @@ function _n583Fn(src, start, end) {
 
 ASSERTIONS.push(
   {
-    name: 'N-583 AC1/AC2 CONFIG.ADMIN_OS — three pages; Access ×3, Homepage ×1, Data Health ×4 in ADM-D2 order',
+    name: 'N-583 AC1/AC2 CONFIG.ADMIN_OS — four pages (N-584 Overview first); Access ×3, Homepage ×1, Data Health ×4 in ADM-D2 order',
     fn: function () {
       const P = CONFIG.ADMIN_OS.PAGES;
-      _assertEqual(P.map(p => p.key), ['access', 'homepage', 'datahealth'], 'sidebar pages');
-      _assertEqual(P[0].subTabs.map(t => t.label), ['User Assignments', 'Leadership Access', 'Ghost Mode'], 'Access sub-tabs');
-      _assertEqual(P[1].subTabs.length, 1, 'Homepage has no strip');
-      _assertEqual(P[2].subTabs.map(t => t.label), ['Lists & capacity', 'Data quality', 'People & access data', 'System health'], 'Data Health sub-tabs');
-      _assertEqual(P[2].subTabs.map(t => t.key), ['dh-lists', 'dh-quality', 'dh-people', 'dh-system'], 'Data Health keys (hashes)');
+      _assertEqual(P.map(p => p.key), ['overview', 'access', 'homepage', 'datahealth'], 'sidebar pages');
+      _assertEqual([P[0].subTabs.length, CONFIG.ADMIN_OS.DEFAULT_PAGE], [1, 'overview'], 'Overview: no strip, the landing page (N-584)');
+      _assertEqual(P[1].subTabs.map(t => t.label), ['User Assignments', 'Leadership Access', 'Ghost Mode'], 'Access sub-tabs');
+      _assertEqual(P[2].subTabs.length, 1, 'Homepage has no strip');
+      _assertEqual(P[3].subTabs.map(t => t.label), ['Lists & capacity', 'Data quality', 'People & access data', 'System health'], 'Data Health sub-tabs');
+      _assertEqual(P[3].subTabs.map(t => t.key), ['dh-lists', 'dh-quality', 'dh-people', 'dh-system'], 'Data Health keys (hashes)');
     },
   },
   {
     name: 'N-583 AC3 every Data Health panel is on exactly one sub-tab, in ADM-D2 order; each has a purpose line',
     fn: function () {
-      const dh = CONFIG.ADMIN_OS.PAGES[2].subTabs;
+      const dh = CONFIG.ADMIN_OS.PAGES.find(p => p.key === 'datahealth').subTabs;
       _assertEqual(dh.map(t => t.panels), [
         ['rowCounts', 'listGrowth', 'indexStatus', 'schemaCheck'],
         ['dataIntegrity', 'headcountIntegrity', 'projectTeamIntegrity', 'weeklyAnomalies', 'slaTargets', 'onboardingPlans'],
@@ -58,9 +59,9 @@ ASSERTIONS.push(
       const fn = _n583Fn(src, 'function adminResolveTab', '// N-583 (ADM-D3): the guide card');
       const resolve = new Function('CONFIG', '_adminSub', fn + '\nreturn adminResolveTab;')(CONFIG, { access: 'assignments', datahealth: 'dh-lists' });
       const at = k => { const r = resolve(k); return r.page.key + '/' + r.sub; };
-      _assertEqual(['assignments', 'leadership', 'ghost', 'homepage', 'datahealth', 'dh-lists', 'dh-quality', 'dh-people', 'dh-system', 'access', 'nope'].map(at), [
+      _assertEqual(['assignments', 'leadership', 'ghost', 'homepage', 'datahealth', 'dh-lists', 'dh-quality', 'dh-people', 'dh-system', 'access', 'overview', 'nope'].map(at), [
         'access/assignments', 'access/leadership', 'access/ghost', 'homepage/homepage', 'datahealth/dh-lists',
-        'datahealth/dh-lists', 'datahealth/dh-quality', 'datahealth/dh-people', 'datahealth/dh-system', 'access/assignments', 'access/assignments'], 'resolved');
+        'datahealth/dh-lists', 'datahealth/dh-quality', 'datahealth/dh-people', 'datahealth/dh-system', 'access/assignments', 'overview/overview', 'overview/overview'], 'resolved (N-584: unknown opens Overview)');
       const mem = { access: 'ghost', datahealth: 'dh-system' };
       const r2 = new Function('CONFIG', '_adminSub', fn + '\nreturn adminResolveTab;')(CONFIG, mem);
       _assertEqual([r2('access').sub, r2('datahealth').sub], ['ghost', 'dh-system'], 'a page key reopens its last sub-tab (actions re-render the same sub-tab)');
@@ -68,11 +69,12 @@ ASSERTIONS.push(
     },
   },
   {
-    name: 'N-583 AC1/AC9 shell — sidebar has three links, config loads straight after config.js, no pill row, no inline style in the page render',
+    name: 'N-583 AC1/AC9 shell — sidebar has four links (N-584), config loads straight after config.js, no pill row, no inline style in the page render',
     fn: function () {
       if (typeof ALL_HTML === 'undefined') _skip('Needs filesystem access.');
       const h = ALL_HTML['admin.html'];
-      _assertEqual((h.match(/class="admin-nav-link" id="tab-/g) || []).length, 3, 'three sidebar links');
+      _assertEqual((h.match(/class="admin-nav-link" id="tab-/g) || []).length, 4, 'four sidebar links');
+      _assertEqual(h.indexOf('id="tab-overview"') > -1 && h.indexOf('id="tab-overview"') < h.indexOf('id="tab-access"'), true, 'Overview first');
       _assertEqual(['tab-access', 'tab-homepage', 'tab-datahealth'].every(id => h.indexOf('id="' + id + '"') > -1), true, 'Access, Homepage, Data Health');
       _assertEqual(h.indexOf('src="js/admin-os-config.js"') > h.indexOf('src="js/config.js"') && h.indexOf('src="js/admin-os-config.js"') < h.indexOf('src="js/os-admin.js"'), true, 'load order');
       const src = _n583Src();
@@ -107,7 +109,7 @@ ASSERTIONS.push(
       _assertEqual(iq > -1 && ip > iq && is > ip && il > is, true, 'branch order');
       text['dh-quality'] = body.slice(iq, ip); text['dh-people'] = body.slice(ip, is); text['dh-system'] = body.slice(is, il); text['dh-lists'] = body.slice(il);
       const fetchers = Object.assign({ 'dh-lists': '_dhFetchLists' }, branches);
-      CONFIG.ADMIN_OS.PAGES[2].subTabs.forEach(t => {
+      CONFIG.ADMIN_OS.PAGES.find(p => p.key === 'datahealth').subTabs.forEach(t => {
         const calls = (text[t.key].match(/_dhFetch(Lists|Quality|People|System)\(/g) || []);
         _assertEqual(calls, [fetchers[t.key] + '('], t.key + ' calls only its own fetcher');
         _assertEqual((text[t.key].match(/_dhPanel\('(\w+)'/g) || []).map(m => m.slice(10, -1)), t.panels, t.key + ' panels in order');

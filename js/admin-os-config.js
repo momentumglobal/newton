@@ -5,6 +5,13 @@
 //   GUIDE       — per sub-tab: what it is for, and the admin routine (cadence + action).
 //   PANEL_PURPOSE — one line per Data Health panel: what it is for / what to do when it flags.
 CONFIG.ADMIN_OS = {
+  // N-587 (ADM-5): columns the app WRITES but never reads, so no projection lists them. Schema Check treats them as expected:
+  // never "Unexpected", and "Missing" if the column is deleted from SharePoint. Keyed by list (base column names). A diff that
+  // starts writing a new column nobody reads adds it here. Legacy columns are deleted in SharePoint, never listed here.
+  SCHEMA_KNOWN_WRITE_ONLY: {
+    Notifications:  ['RoleTitle', 'CustomerName', 'TalentPartnerName', 'DeliveryManagerName', 'SamePerson'],
+    WeeklyActivity: ['Source', CONFIG.GRAPH_RETRY.keyedCreates.WeeklyActivity],   // the key column is named once, in config.js (lint-weeklyactivity-writes, N-568)
+  },
   DEFAULT_PAGE: 'overview',   // N-584 (ADM2-D4): Overview is the landing page
   PAGES: [
     { key: 'overview', label: 'Overview', subTabs: [

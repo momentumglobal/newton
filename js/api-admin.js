@@ -42,25 +42,27 @@ async function getSchemaDiffs() {
     const expectedRaw = projected ? CONFIG.LIST_FIELDS[list] : Object.keys(FIELD_ALIASES[list]);
 
     if (expectedRaw.length === 0) {
-      return { list, projected, checked: false, expectedCount: 0, missing: [], unexpected: [] };
+      return { list, projected, checked: false, expectedCount: 0, writeOnlyCount: 0, missing: [], unexpected: [] };
     }
 
     const expected = expectedRaw.map(schemaBaseColumnName);
     const ignore = CONFIG.SCHEMA_CHECK_IGNORE_COLUMNS || [];
+    // N-587: known write-only columns are expected (see CONFIG.ADMIN_OS.SCHEMA_KNOWN_WRITE_ONLY).
+    const writeOnly = ((CONFIG.ADMIN_OS && CONFIG.ADMIN_OS.SCHEMA_KNOWN_WRITE_ONLY) || {})[list] || [];
 
     try {
       const columns = await getListColumns(list);
       const actual = columns.filter(c => !c.hidden).map(c => c.name);
 
-      const missing = expected.filter(n => !actual.includes(n));
+      const missing = expected.concat(writeOnly).filter(n => !actual.includes(n));
       const unexpected = projected
-        ? actual.filter(n => !expected.includes(n) && !ignore.includes(n))
+        ? actual.filter(n => !expected.includes(n) && !writeOnly.includes(n) && !ignore.includes(n))
         : [];
 
-      return { list, projected, checked: true, expectedCount: expected.length, missing, unexpected };
+      return { list, projected, checked: true, expectedCount: expected.length, writeOnlyCount: writeOnly.length, missing, unexpected };
     } catch (e) {
       console.warn('Schema Check: column read failed for list "' + list + '"', e);
-      return { list, projected, checked: true, error: true, expectedCount: expected.length, missing: [], unexpected: [] };
+      return { list, projected, checked: true, error: true, expectedCount: expected.length, writeOnlyCount: writeOnly.length, missing: [], unexpected: [] };
     }
   }));
 }

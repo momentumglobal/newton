@@ -1894,7 +1894,7 @@ function _dhRenderSchemaCheckHtml(data) {
     return `
     <tr>
       <td>${escHtml(r.list)}</td>
-      <td>${r.checked ? r.expectedCount.toLocaleString('en-GB') : '<span class="dh-muted">—</span>'}</td>
+      <td>${r.checked ? (r.expectedCount + (r.writeOnlyCount || 0)).toLocaleString('en-GB') : '<span class="dh-muted">—</span>'}</td>
       <td>${detailCell}</td>
       <td>${statusCell}</td>
     </tr>`;
@@ -1908,7 +1908,9 @@ function _dhRenderSchemaCheckHtml(data) {
       Unexpected means a real column exists that no projection knows about
       — a rename usually shows up as both at once, on the same list. Lists
       with nothing registered to check show "No columns registered" rather
-      than a false pass.
+      than a false pass. Known write-only columns (written by Newton, never
+      read, e.g. Notifications.RoleTitle) count as expected: never Unexpected,
+      Missing if deleted (CONFIG.ADMIN_OS.SCHEMA_KNOWN_WRITE_ONLY).
     </p>
     <div class="table-scroll">
     <table class="data-table dh-table">

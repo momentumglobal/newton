@@ -1801,6 +1801,14 @@ js/diag-buffer.js &rarr; js/frame-guard.js &rarr; js/theme-init.js &rarr; js/ven
 
       <div class="changelog-entry">
         <div class="changelog-date">December 2026</div>
+        <div class="changelog-title">Schema Check knows the write-only columns (N-587, ADM-5)</div>
+        <ul>
+          <li>Admin &rarr; Data Health &rarr; Schema Check no longer reports the columns Newton writes but never reads as &ldquo;Unexpected&rdquo; (Notifications: RoleTitle, CustomerName, TalentPartnerName, DeliveryManagerName, SamePerson; WeeklyActivity: Source and the key column). They count as expected, so deleting one now shows as &ldquo;Missing&rdquo;. Legacy columns are not listed: they are deleted in SharePoint.</li>
+          <li>Why: the Admin Overview &ldquo;Schema drift&rdquo; flag. How: <code>CONFIG.ADMIN_OS.SCHEMA_KNOWN_WRITE_ONLY</code> (js/admin-os-config.js), read by <code>getSchemaDiffs()</code> (js/api-admin.js); the Checked columns cell in js/os-admin.js includes them. Checks in <code>tests/schema-write-only-check.js</code>.</li>
+        </ul>
+      </div>
+      <div class="changelog-entry">
+        <div class="changelog-date">December 2026</div>
         <div class="changelog-title">Delete Records removes a role&rsquo;s headcount (N-586, ADM-4)</div>
         <ul>
           <li>Config Panel &rarr; Delete Records &rarr; Roles now deletes the role&rsquo;s headcount rows with it (Admin and Delivery Managers alike), so no orphaned headcount is left behind; the confirmation says how many rows go. A role whose headcount holds a placement is refused and nothing is deleted: delete the placement first.</li>

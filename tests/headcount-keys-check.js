@@ -1,7 +1,6 @@
 // tests/headcount-keys-check.js - N-579 (R4-6b / S-1): Node-side checks of the RoleHeadcount idempotency key:
 // HeadcountKey on every create, the clash -> fresh re-read -> renumber -> retry loop in
-// _createKeyedHeadcountRow (createHeadcount, createHeadcountRows), the one-off renumber / backfill writers,
-// the audit row, the Admin gate and the Data Health card. Run by tests/run.js after
+// _createKeyedHeadcountRow (createHeadcount, createHeadcountRows). Run by tests/run.js after
 // tests/survey-completions-check.js, in the same totals and exit code. They need async and stubs, so the
 // synchronous ASSERTIONS list cannot hold them; the pure parts are in tests/assert-headcount-keys.js.
 //
@@ -51,7 +50,7 @@ function makeCtx(opts = {}) {
   };
   vm.createContext(sb);
   const load = f => vm.runInContext(fs.readFileSync(path.join(JS, f), 'utf8'), sb, { filename: f });
-  ['config.js', 'utils.js', 'headcount.js', 'graph-client.js', 'diag-retention.js', 'api-admin.js', 'api-headcount.js', 'headcount-key-audit.js'].forEach(load);
+  ['config.js', 'utils.js', 'headcount.js', 'graph-client.js', 'api-headcount.js'].forEach(load);
   Object.assign(sb, {
     getCurrentUser: () => ({ email: 'Chris@Example.com' }),
     getEffectiveRole: async () => { if (opts.roleThrows) throw new Error('lookup down'); return opts.role || 'admin'; },
@@ -176,148 +175,11 @@ async function run() {
     eq([e2.headcountNumberClash, e2.created, sb2.__log.syncs], [true, 1, [7]], 'exhausted clash');
   });
 
-  // ── one-off writers ─────────────────────────────────────────────────
-  await check('getHeadcountKeyAuditRows: cache cleared first, then one read of every RoleHeadcount row', async () => {
-    const sb = makeCtx({ rows: role7 });
-    const rows = await sb.getHeadcountKeyAuditRows();
-    eq(sb.__log.order, ['inv:RoleHeadcount', 'read:RoleHeadcount'], 'fresh full read');
-    eq([rows.length, sb.__log.getItems[0][1] || ''], [2, ''], 'no filter');
-  });
-
-  await check('AC14 renumberHeadcountRows: PATCH { Sequence, Title, HeadcountKey } only, in chunks; one failure does not stop the rest; never deletes', async () => {
-    const plan = Array.from({ length: 25 }, (_, i) => ({ id: String(i + 1), roleId: 7, from: 1, to: 10 + i, key: '7|' + (10 + i) }));
-    const sb = makeCtx({ updateItem: id => (id === '5' ? status(500, 'boom') : undefined) });
-    sb.deleteItem = async () => { throw new Error('must not delete'); };
-    const r = await sb.renumberHeadcountRows(plan);
-    eq([r.planned, r.moved, r.failed, r.leftover, r.firstError], [25, 24, 1, ['5'], 'boom'], 'result');
-    eq(sb.__log.updated[0], ['RoleHeadcount', '1', { Sequence: 10, Title: 'Headcount 10', HeadcountKey: '7|10' }], 'body');
-    ok(sb.__log.updated.every(u => Object.keys(u[2]).join() === 'Sequence,Title,HeadcountKey'), 'three fields only');
-    eq(sb.__log.syncs.length, 0, 'no OpenDate sync');
-  });
-
-  await check('AC15 writeHeadcountKeys: PATCH HeadcountKey only, in chunks; a clash counts as failed and is not retried; an all-failed chunk aborts', async () => {
-    const items = Array.from({ length: 25 }, (_, i) => ({ id: String(i + 1), key: '7|' + (i + 1) }));
-    const sb = makeCtx({ updateItem: id => (id === '5' ? clash() : undefined) });
-    const r = await sb.writeHeadcountKeys(items);
-    eq([r.written, r.failed, r.aborted], [24, 1, false], 'result');
-    ok(sb.__log.updated.every(u => u[0] === 'RoleHeadcount' && Object.keys(u[2]).join() === 'HeadcountKey'), 'body is HeadcountKey only');
-    const sb2 = makeCtx({ updateItem: id => (Number(id) > 10 ? status(403, 'Access denied') : undefined) });
-    const r2 = await sb2.writeHeadcountKeys(Array.from({ length: 35 }, (_, i) => ({ id: String(i + 1), key: 'k' })));
-    eq([r2.written, r2.failed, r2.aborted, sb2.__log.updated.length], [10, 10, true, 10], 'abort');
-  });
-
-  await check('checkHeadcountKeyToolAllowed: Admin passes; another role and a thrown lookup fail closed', async () => {
-    eq((await makeCtx({ role: 'admin' }).checkHeadcountKeyToolAllowed()).ok, true, 'admin');
-    eq((await makeCtx({ role: 'dm' }).checkHeadcountKeyToolAllowed()).ok, false, 'not admin');
-    const t = await makeCtx({ roleThrows: true }).checkHeadcountKeyToolAllowed();
-    ok(t.ok === false && t.reason.length > 0, 'thrown lookup');
-  });
-
-  await check('writeHeadcountKeyAudit: ErrorType renumber/backfill, Status audit, task N-579; a rejection only warns', async () => {
-    const sb = makeCtx();
-    await sb.writeHeadcountKeyAudit('renumber', { planned: 1, moved: 1, failed: 0, leftover: [], moves: [['2', 1, 6]] });
-    const f = sb.__log.diag[0];
-    eq([f.Title, f.ErrorType, f.Status, f.Module, f.Page, f.Stack], ['headcount-key-renumber', 'renumber', 'audit', 'admin', 'datahealth', ''], 'row');
-    eq(JSON.parse(f.Message).task, 'N-579', 'task in message');
-    await makeCtx({ auditThrows: true }).writeHeadcountKeyAudit('backfill', { planned: 1 });
-  });
-
-  // ── Data Health card ────────────────────────────────────────────────
-  async function loadOs(sb) {
-    vm.runInContext(fs.readFileSync(path.join(JS, 'os-admin.js'), 'utf8'), sb, { filename: 'os-admin.js' });
-    sb.renderOsAdminPage = async p => { sb.__log.renders.push(p); };   // os-admin.js declares the real one
-  }
-  const rowsClash = [
-    { id: '9', RoleID: 7, Sequence: 2, HeadcountKey: '' },
-    { id: '10', RoleID: 7, Sequence: 2, HeadcountKey: '' },
-    { id: '11', RoleID: 7, Sequence: 3, HeadcountKey: '' },
-  ];
-  const reads = sb => sb.__log.getItems.filter(g => g[0] === 'RoleHeadcount').length;
-
-  await check('AC16 card: rendering reads nothing; Check reads once and shows counts, the clash and the planned move', async () => {
-    const sb = makeCtx({ rows: rowsClash });
-    await loadOs(sb);
-    const html0 = sb._dhRenderHeadcountKeysHtml();
-    ok(/Check keys and clashes/.test(html0) && reads(sb) === 0, 'no read on render');
-    await sb.dhHkCheck();
-    eq(reads(sb), 1, 'one read on Check');
-    const html = sb._dhRenderHeadcountKeysHtml();
-    ok(/3 rows/.test(html) && /1 clash\./.test(html) && /9, 10/.test(html) && /10 → 4/.test(html), 'counts, clash, move');
-    ok(/Renumber 1 headcount/.test(html), 'renumber button');
-    ok(/disabled/.test(html) && /Renumber clashes first/.test(html), 'Write keys disabled while a clash exists');
-    eq(sb.__log.renders, ['datahealth'], 'page re-rendered');
-  });
-
-  await check('AC16 card: a denied or failed read is a Query error, never zero clashes', async () => {
-    const sb = makeCtx({ rows: [], denied: true });
-    await loadOs(sb);
-    await sb.dhHkCheck();
-    ok(/Query error/.test(sb._dhRenderHeadcountKeysHtml()), 'denied');
-    const sb2 = makeCtx();
-    await loadOs(sb2);
-    sb2.getItems = async () => { throw new Error('column does not exist'); };
-    await sb2.dhHkCheck();
-    ok(/Query error/.test(sb2._dhRenderHeadcountKeysHtml()) && /HeadcountKey column/.test(sb2._dhRenderHeadcountKeysHtml()), 'failed read');
-  });
-
-  await check('AC16 card: Renumber re-checks Admin, confirms (listing the moves), PATCHes the move, writes one audit row, toasts and re-runs the check', async () => {
-    const sb = makeCtx({ rows: rowsClash });
-    await loadOs(sb);
-    await sb.dhHkCheck();
-    await sb.dhHkRenumber();
-    eq(sb.__log.confirms.length, 1, 'confirm first');
-    ok(/Headcount id 10 on role 7: 2 → 4/.test(sb.__log.confirms[0].message), 'confirm lists the move');
-    eq(sb.__log.updated, [['RoleHeadcount', '10', { Sequence: 4, Title: 'Headcount 4', HeadcountKey: '7|4' }]], 'only the non-keep row moved');
-    eq(sb.__log.diag.map(d => d.ErrorType), ['renumber'], 'one audit row');
-    ok(sb.__log.toasts.some(t => /Renumbered 1 headcount/.test(t.m) && t.type === 'success'), 'toast');
-    eq(reads(sb), 2, 'check re-run');
-  });
-
-  await check('AC16 card: Renumber declined at the confirm writes nothing', async () => {
-    const sb = makeCtx({ rows: rowsClash, confirm: false });
-    await loadOs(sb);
-    await sb.dhHkCheck();
-    await sb.dhHkRenumber();
-    eq([sb.__log.updated.length, sb.__log.diag.length], [0, 0], 'nothing happened');
-  });
-
-  await check('AC16 card: a non-admin (and a failed role lookup) is refused at click: no confirm, no write, reason toasted', async () => {
-    for (const o of [{ role: 'dm' }, { roleThrows: true }]) {
-      const sb = makeCtx(Object.assign({ rows: rowsClash }, o));
-      await loadOs(sb);
-      await sb.dhHkCheck();
-      await sb.dhHkRenumber();
-      eq([sb.__log.confirms.length, sb.__log.updated.length, sb.__log.diag.length], [0, 0, 0], 'refused: ' + JSON.stringify(o));
-      ok(sb.__log.toasts.some(t => t.type === 'error' && t.m.length > 0), 'reason toasted');
-    }
-  });
-
-  await check('AC16 card: Write keys is refused while a clash exists; after a clean audit it writes the keys, one audit row, then re-checks', async () => {
-    const dup = makeCtx({ rows: rowsClash });
-    await loadOs(dup);
-    await dup.dhHkCheck();
-    await dup.dhHkWrite();
-    eq([dup.__log.updated.length, dup.__log.confirms.length], [0, 0], 'blocked');
-    const clean = makeCtx({ rows: [rowsClash[0], rowsClash[2]] });
-    await loadOs(clean);
-    await clean.dhHkCheck();
-    await clean.dhHkWrite();
-    eq(clean.__log.updated.map(u => [u[1], u[2]]), [['9', { HeadcountKey: '7|2' }], ['11', { HeadcountKey: '7|3' }]], 'keys written');
-    eq(clean.__log.diag.map(d => d.ErrorType), ['backfill'], 'one audit row');
-    ok(clean.__log.toasts.some(t => /Wrote 2 keys/.test(t.m) && t.type === 'success'), 'toast');
-    eq(reads(clean), 2, 'check re-run');
-  });
-
   // ── Load order ──────────────────────────────────────────────────────
-  await check('AC19 shells: admin.html loads headcount-key-audit.js after survey-key-audit.js and before os-admin.js; no other shell; not in CONFIG.MCP.scripts', async () => {
+  await check('AC19 shells (N-579-retire): no shell loads a headcount key audit; not in CONFIG.MCP.scripts', async () => {
     const src = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
-    const idx = (html, name) => html.indexOf('src="js/' + name + '"');
-    const admin = src('admin.html');
-    ok(idx(admin, 'survey-key-audit.js') > -1 && idx(admin, 'survey-key-audit.js') < idx(admin, 'headcount-key-audit.js'), 'after survey-key-audit.js');
-    ok(idx(admin, 'headcount-key-audit.js') < idx(admin, 'os-admin.js'), 'before os-admin.js');
-    ok(idx(admin, 'headcount.js') < idx(admin, 'headcount-key-audit.js') && idx(admin, 'api-headcount.js') < idx(admin, 'os-admin.js'), 'its helpers load first');
-    const others = fs.readdirSync(ROOT).filter(f => f.endsWith('.html') && f !== 'admin.html');
-    eq(others.filter(f => /src="js\/headcount-key-audit\.js"/.test(src(f))), [], 'no other shell loads it');
+    const shells = fs.readdirSync(ROOT).filter(f => f.endsWith('.html'));
+    eq(shells.filter(f => /src="js\/(headcount|survey)-key-audit\.js"/.test(src(f))), [], 'no shell loads a key audit');
     const cfg = fs.readFileSync(path.join(JS, 'config.js'), 'utf8').replace(/\/\/.*$/gm, '');
     ok(!/headcount-key-audit/.test(cfg), 'not in CONFIG.MCP.scripts');
   });

@@ -2,7 +2,7 @@
 // around it. Pure: no DOM, no Graph, no network. One completion row per survey run + respondent is
 // enforced by SharePoint on CompletionKey (Enforce unique values). createSurveyCompletion
 // (api-engagement.js) sets the key; survey-app.js _submit refuses a second completion and, after a
-// partial failure, writes only the answers that did not save. Loads on survey.html and admin.html.
+// partial failure, writes only the answers that did not save. Loads on survey.html.
 // Declarations only, so tests/run.js can load it ahead of api-engagement.js.
 
 // The key is "<runId>|<email>": a run id is a plain integer string and an email never holds a pipe.
@@ -17,7 +17,7 @@ function surveyCompletionKey(runId, email) {
   return run + SURVEY_KEY_SEP + mail;
 }
 
-// The same key for a stored row (read names RunID / RespondentEmail). Used by the one-off audit.
+// The same key for a stored row (read names RunID / RespondentEmail).
 function surveyCompletionKeyForRow(row) {
   return surveyCompletionKey(row && row.RunID, row && row.RespondentEmail);
 }

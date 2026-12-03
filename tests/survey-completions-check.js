@@ -1,6 +1,6 @@
 // tests/survey-completions-check.js - N-580 (R4-6c / S-1): Node-side checks of the SurveyCompletions
 // idempotency key: createSurveyCompletion and its clash mapping, the _submit order and retry in
-// survey-app.js, the one-off merge / backfill writers, and the Data Health card. Run by tests/run.js after
+// survey-app.js. Run by tests/run.js after
 // tests/wa-keys-check.js, in the same totals and exit code. They need async and stubs, so the synchronous
 // ASSERTIONS list cannot hold them; the pure parts are in tests/assert-survey-completions.js.
 //
@@ -53,7 +53,7 @@ function makeCtx(opts = {}) {
   };
   vm.createContext(sb);
   const load = f => vm.runInContext(fs.readFileSync(path.join(JS, f), 'utf8'), sb, { filename: f });
-  ['config.js', 'graph-client.js', 'diag-retention.js', 'survey-logic.js', 'survey-key-audit.js', 'api-admin.js', 'api-engagement.js'].forEach(load);
+  ['config.js', 'graph-client.js', 'survey-logic.js', 'api-engagement.js'].forEach(load);
   Object.assign(sb, {
     wasListDenied: () => !!opts.denied,   // graph-client.js declares the real one: put the stub back
     _cacheInvalidate: l => log.invalidated.push(l),
@@ -261,162 +261,16 @@ async function run() {
     eq(thanks(sb), true, 'confirmation');
   });
 
-  // ── one-off writers ─────────────────────────────────────────────────
-  await check('getSurveyCompletionAuditRows: cache cleared first, then one plain read of SurveyCompletions', async () => {
-    const sb = makeCtx({ rows: [{ id: '1', RunID: '12', RespondentEmail: 'a@b.co' }] });
-    const rows = await sb.getSurveyCompletionAuditRows();
-    eq(sb.__log.invalidated, ['SurveyCompletions'], 'cache cleared');
-    eq(sb.__log.getItems.map(g => g[0]), ['SurveyCompletions'], 'one read');
-    eq(rows.length, 1, 'rows returned');
-  });
-
-  await check('AC14 mergeSurveyDuplicateGroups: deletes only the non-keep ids; a 404 counts as deleted; a failure does not stop the other groups', async () => {
-    const sb = makeCtx({ deleteItem: id => (id === '11' ? status(404) : id === '21' ? status(500, 'boom') : undefined) });
-    const r = await sb.mergeSurveyDuplicateGroups([{ keepId: '9', deleteIds: ['10', '11'] }, { keepId: '20', deleteIds: ['21', '22'] }]);
-    eq(sb.__log.deleted.map(d => d[1]).sort(), ['10', '22'], 'successful deletes logged; 11 was a 404; 21 failed');
-    eq(sb.__log.deleted.some(d => d[1] === '9' || d[1] === '20'), false, 'a kept row is never deleted');
-    eq([r.groups, r.deleted, r.failed, r.leftover, r.firstError], [2, 3, 1, ['21'], 'boom'], 'result');
-    eq(sb.__log.updated.length, 0, 'the kept rows are not edited');
-  });
-
-  await check('AC15 writeSurveyCompletionKeys: PATCH CompletionKey only, in chunks; a clash counts as failed and is not retried', async () => {
-    const items = Array.from({ length: 25 }, (_, i) => ({ id: String(i + 1), key: '12|u' + (i + 1) + '@b.co' }));
-    const sb = makeCtx({ updateItem: id => (id === '5' ? clash() : undefined) });
-    const r = await sb.writeSurveyCompletionKeys(items);
-    eq([r.written, r.failed, r.aborted], [24, 1, false], 'result');
-    eq(sb.__log.updated.length, 24, 'no retry of the clash');
-    ok(sb.__log.updated.every(u => u[0] === 'SurveyCompletions' && Object.keys(u[2]).join() === 'CompletionKey'), 'body is CompletionKey only');
-    ok(/unique constraints/.test(r.firstError), 'first error kept');
-  });
-
-  await check('AC15 writeSurveyCompletionKeys: a chunk where every write fails aborts the run', async () => {
-    const items = Array.from({ length: 35 }, (_, i) => ({ id: String(i + 1), key: 'k' + i }));
-    const sb = makeCtx({ updateItem: id => (Number(id) > 10 ? status(403, 'Access denied') : undefined) });
-    const r = await sb.writeSurveyCompletionKeys(items);
-    eq([r.written, r.failed, r.aborted, r.firstError], [10, 10, true, 'Access denied'], 'result');
-    eq(sb.__log.updated.length, 10, 'no later chunk tried');
-  });
-
-  await check('checkSurveyKeyToolAllowed: Admin passes; another role and a thrown lookup fail closed', async () => {
-    eq((await makeCtx({ role: 'admin' }).checkSurveyKeyToolAllowed()).ok, true, 'admin');
-    eq((await makeCtx({ role: 'dm' }).checkSurveyKeyToolAllowed()).ok, false, 'not admin');
-    const t = await makeCtx({ roleThrows: true }).checkSurveyKeyToolAllowed();
-    eq(t.ok, false, 'thrown lookup');
-    ok(t.reason.length > 0, 'a reason');
-  });
-
-  await check('writeSurveyKeyAudit: ErrorType merge/backfill, Status audit, counts only (no email, no key); a rejection only warns', async () => {
-    const sb = makeCtx();
-    await sb.writeSurveyKeyAudit('merge', { groups: 2, deleted: 3, failed: 0, leftover: [], keptIds: ['9', '20'] });
-    const f = sb.__log.diag[0];
-    eq([f.Title, f.ErrorType, f.Status, f.Module, f.Page, f.Stack], ['survey-key-merge', 'merge', 'audit', 'admin', 'datahealth', ''], 'row');
-    eq(JSON.parse(f.Message).task, 'N-580', 'task in message');
-    ok(!/@|\|/.test(f.Message), 'no email or key in the message');
-    await makeCtx({ auditThrows: true }).writeSurveyKeyAudit('backfill', { planned: 1, written: 1, failed: 0, aborted: false });
-  });
-
-  // ── Data Health card ────────────────────────────────────────────────
-  async function loadOs(sb) {
-    vm.runInContext(fs.readFileSync(path.join(JS, 'os-admin.js'), 'utf8'), sb, { filename: 'os-admin.js' });
-    // os-admin.js declares the real renderOsAdminPage (it needs a DOM): put the recording stub back.
-    sb.renderOsAdminPage = async p => { sb.__log.renders.push(p); };
-  }
-  const rowsDup = [
-    { id: '9', RunID: '7', RespondentEmail: 'a@b.co', CompletionKey: '' },
-    { id: '10', RunID: '7', RespondentEmail: 'a@b.co', CompletionKey: '' },
-    { id: '11', RunID: '7', RespondentEmail: 'c@d.co', CompletionKey: '' },
-  ];
-  const reads = sb => sb.__log.getItems.filter(g => g[0] === 'SurveyCompletions').length;
-
-  await check('AC16 card: rendering reads nothing; Check reads once, shows counts and groups with no email and no key', async () => {
-    const sb = makeCtx({ rows: rowsDup });
-    await loadOs(sb);
-    const html0 = sb._dhRenderSurveyKeysHtml();
-    eq(reads(sb), 0, 'no read on render');
-    ok(/Check keys and duplicates/.test(html0), 'check button');
-    await sb.dhSurveyKeysCheck();
-    eq(reads(sb), 1, 'one read on Check');
-    const html = sb._dhRenderSurveyKeysHtml();
-    ok(/3 rows/.test(html) && /1 duplicate group/.test(html) && /9, 10/.test(html), 'counts and group');
-    ok(!/a@b\.co|c@d\.co|7\|/.test(html), 'no email or key on the card');
-    ok(/disabled/.test(html) && /Merge the duplicates first/.test(html), 'Write keys disabled while a group exists');
-    eq(sb.__log.renders.length, 1, 'page re-rendered');
-  });
-
-  await check('AC16 card: a denied or failed read is a Query error, never zero duplicates', async () => {
-    const sb = makeCtx({ rows: [], denied: true });
-    await loadOs(sb);
-    await sb.dhSurveyKeysCheck();
-    ok(/Query error/.test(sb._dhRenderSurveyKeysHtml()), 'denied -> error');
-    const sb2 = makeCtx();
-    await loadOs(sb2);
-    sb2.getItems = async () => { throw new Error('column does not exist'); };
-    await sb2.dhSurveyKeysCheck();
-    ok(/Query error/.test(sb2._dhRenderSurveyKeysHtml()) && /column does not exist/.test(sb2._dhRenderSurveyKeysHtml()), 'failed read -> error');
-  });
-
-  await check('AC16 card: Merge re-checks Admin, confirms, deletes the extras, writes one audit row, toasts and re-runs the check', async () => {
-    const sb = makeCtx({ rows: rowsDup });
-    await loadOs(sb);
-    await sb.dhSurveyKeysCheck();
-    await sb.dhSurveyKeysMerge();
-    eq(sb.__log.confirms.length, 1, 'confirm first');
-    ok(sb.__log.confirms[0].danger === true, 'danger confirm');
-    eq(sb.__log.deleted, [['SurveyCompletions', '10']], 'only the non-keep row deleted');
-    eq(sb.__log.diag.length, 1, 'one audit row');
-    eq(sb.__log.diag[0].ErrorType, 'merge', 'audit kind');
-    ok(sb.__log.toasts.some(t => /Merged 1 groups, deleted 1 rows/.test(t.m) && t.type === 'success'), 'toast');
-    eq(reads(sb), 2, 'check re-run after the merge');
-  });
-
-  await check('AC16 card: Merge declined at the confirm deletes nothing and writes no audit row', async () => {
-    const sb = makeCtx({ rows: rowsDup, confirm: false });
-    await loadOs(sb);
-    await sb.dhSurveyKeysCheck();
-    await sb.dhSurveyKeysMerge();
-    eq([sb.__log.deleted.length, sb.__log.diag.length], [0, 0], 'nothing happened');
-  });
-
-  await check('AC16 card: a non-admin (and a failed role lookup) is refused at click: no confirm, no write, reason toasted', async () => {
-    for (const o of [{ role: 'dm' }, { roleThrows: true }]) {
-      const sb = makeCtx(Object.assign({ rows: rowsDup }, o));
-      await loadOs(sb);
-      await sb.dhSurveyKeysCheck();
-      await sb.dhSurveyKeysMerge();
-      eq([sb.__log.confirms.length, sb.__log.deleted.length, sb.__log.diag.length], [0, 0, 0], 'refused: ' + JSON.stringify(o));
-      ok(sb.__log.toasts.some(t => t.type === 'error' && t.m.length > 0), 'reason toasted');
-    }
-  });
-
-  await check('AC16 card: Write keys is refused while duplicates exist; after a clean audit it writes the keys, one audit row, then re-checks', async () => {
-    const dup = makeCtx({ rows: rowsDup });
-    await loadOs(dup);
-    await dup.dhSurveyKeysCheck();
-    await dup.dhSurveyKeysWrite();
-    eq([dup.__log.updated.length, dup.__log.confirms.length], [0, 0], 'blocked while a group exists');
-    const clean = makeCtx({ rows: [rowsDup[0], rowsDup[2]] });
-    await loadOs(clean);
-    await clean.dhSurveyKeysCheck();
-    await clean.dhSurveyKeysWrite();
-    eq(clean.__log.updated.map(u => [u[1], u[2]]), [['9', { CompletionKey: '7|a@b.co' }], ['11', { CompletionKey: '7|c@d.co' }]], 'keys written');
-    eq(clean.__log.diag.map(d => d.ErrorType), ['backfill'], 'one audit row');
-    ok(clean.__log.toasts.some(t => /Wrote 2 keys/.test(t.m) && t.type === 'success'), 'toast');
-    eq(reads(clean), 2, 'check re-run after the write');
-  });
-
   // ── Load order ──────────────────────────────────────────────────────
-  await check('AC19 shells: survey-logic.js loads before api-engagement.js on survey.html and admin.html; admin.html order; no other shell loads the audit or survey-logic', async () => {
+  await check('AC19 shells: survey-logic.js loads before api-engagement.js on survey.html; no other shell loads survey-logic or a key audit (N-580-retire: admin.html loads neither survey-logic nor api-engagement)', async () => {
     const src = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
     const idx = (html, name) => html.indexOf('src="js/' + name + '"');
-    const survey = src('survey.html'), admin = src('admin.html');
+    const survey = src('survey.html');
     ok(idx(survey, 'survey-logic.js') > -1 && idx(survey, 'survey-logic.js') < idx(survey, 'api-engagement.js'), 'survey.html order');
     ok(idx(survey, 'api-engagement.js') < idx(survey, 'survey-app.js'), 'survey.html: api before app');
-    ok(idx(admin, 'survey-logic.js') > -1 && idx(admin, 'survey-logic.js') < idx(admin, 'api-engagement.js'), 'admin.html: logic before api');
-    ok(idx(admin, 'api-admin.js') < idx(admin, 'api-engagement.js'), 'admin.html: api-engagement after api-admin');
-    ok(idx(admin, 'list-growth.js') < idx(admin, 'survey-key-audit.js') && idx(admin, 'survey-key-audit.js') < idx(admin, 'os-admin.js'), 'admin.html: audit after list-growth, before os-admin');
-    ok(idx(survey, 'survey-key-audit.js') === -1, 'survey.html does not load the audit');
-    const others = fs.readdirSync(ROOT).filter(f => f.endsWith('.html') && !['survey.html', 'admin.html'].includes(f));
+    const others = fs.readdirSync(ROOT).filter(f => f.endsWith('.html') && f !== 'survey.html');
     eq(others.filter(f => /src="js\/(survey-key-audit|survey-logic)\.js"/.test(src(f))), [], 'no other shell loads them');
+    ok(!/src="js\/api-engagement\.js"/.test(src('admin.html')), 'admin.html no longer loads api-engagement.js');
     const cfg = fs.readFileSync(path.join(JS, 'config.js'), 'utf8').replace(/\/\/.*$/gm, '');
     ok(!/survey-key-audit|survey-logic/.test(cfg), 'not in CONFIG.MCP.scripts');
   });

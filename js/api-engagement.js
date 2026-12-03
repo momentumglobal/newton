@@ -7,8 +7,7 @@
 // getActiveSurveyRun, getSurveyQuestions, hasCompletedSurvey and createSurveyRun are
 // here too (N-476); this file also loads on index.html for survey-widget.js.
 // N-580: createSurveyCompletion sets CompletionKey (survey-logic.js, loaded before this file on
-// survey.html and admin.html). admin.html loads this file for the one-off key audit at the bottom
-// (getEffectiveRole / hasFullConfigPanel, drChunk).
+// survey.html).
 
 // Eligible respondents for an Engagement survey run = every active employee on
 // the Employee Tracker (People list, active, not a placeholder) except the
@@ -200,65 +199,4 @@ async function createSurveyRun(fields) {
     Status:             "Active",
     EligibleCount:      fields.EligibleCount || 0,
   });
-}
-
-// ── N-580 ONE-OFF: SurveyCompletions key audit / merge / backfill (Admin > Data Health) ──────────
-// RETIRE with js/survey-key-audit.js once the merge and backfill have run and Enforce unique values is
-// on (backlog "[retire, from N-580]"). The rules are in survey-key-audit.js; the card is in os-admin.js.
-
-// Every row, fresh (a merge or backfill must never plan from a 30s-old read). The list has no
-// LIST_FIELDS projection, so the default read returns CompletionKey once the column exists.
-async function getSurveyCompletionAuditRows() {
-  _cacheInvalidate("SurveyCompletions");
-  return getItems("SurveyCompletions");
-}
-
-// Fresh, fail-closed: only a full Config Panel role (Admin) may merge or key rows (same shape as
-// checkDiagnosticsPurgeAllowed). Ghost Mode resolves to the ghosted role.
-async function checkSurveyKeyToolAllowed() {
-  try {
-    const role = await getEffectiveRole(getCurrentUser().email);
-    return hasFullConfigPanel(role)
-      ? { ok: true, reason: '' }
-      : { ok: false, reason: 'Only an Admin can merge or key SurveyCompletions rows.' };
-  } catch (e) {
-    console.warn('N-580: SurveyCompletions key tool permission check failed', e);
-    return { ok: false, reason: 'Could not confirm your permissions. Nothing was changed.' };
-  }
-}
-
-// plans: [{ keepId, deleteIds }] (skMergePlan), one group after another. The kept row is never edited
-// (a completion row holds only run + email), so a failed delete loses nothing. 404 = already gone.
-// -> { groups, deleted, failed, leftover: [ids not deleted], firstError }
-async function mergeSurveyDuplicateGroups(plans) {
-  const out = { groups: plans.length, deleted: 0, failed: 0, leftover: [], firstError: '' };
-  for (const plan of plans) {
-    const res = await Promise.allSettled(plan.deleteIds.map(id => deleteItem("SurveyCompletions", id)));
-    res.forEach((r, i) => {
-      if (r.status === 'fulfilled' || (r.reason && r.reason.status === 404)) { out.deleted++; return; }
-      out.failed++;
-      out.leftover.push(plan.deleteIds[i]);
-      if (!out.firstError) out.firstError = (r.reason && r.reason.message) || String(r.reason);
-    });
-  }
-  return out;
-}
-
-// items: [{ id, key }] (skBackfillPlan), CONFIG.DIAGNOSTICS.purgeChunkSize at a time; a chunk that
-// fails entirely stops the run. The write is CompletionKey only: nothing else on the row changes.
-// -> { written, failed, firstError, aborted }
-async function writeSurveyCompletionKeys(items) {
-  const out = { written: 0, failed: 0, firstError: '', aborted: false };
-  for (const chunk of drChunk(items, CONFIG.DIAGNOSTICS.purgeChunkSize)) {
-    const res = await Promise.allSettled(chunk.map(it => updateItem("SurveyCompletions", it.id, { CompletionKey: it.key })));
-    let bad = 0;
-    res.forEach(r => {
-      if (r.status === 'fulfilled') { out.written++; return; }
-      bad++;
-      if (!out.firstError) out.firstError = (r.reason && r.reason.message) || String(r.reason);
-    });
-    out.failed += bad;
-    if (bad === chunk.length) { out.aborted = true; break; }
-  }
-  return out;
 }

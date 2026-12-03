@@ -93,7 +93,7 @@ ASSERTIONS.push(
       const roleIndex = funnelRoleIndex(roles, 'Department', 'Location');
       const { activity: clientActivity52 } = excludeInternalProjectData({ activity: activity52 }, { projects, roles });
       const benchObs = buildFunnelObservations(clientActivity52, roleIndex);
-      const recent = placementsSinceWeeks(placements, 13);
+      const recent = placementsSinceWeeks(placements, 13, _SC_TODAY);   // pinned like the rest (unpinned, it broke on 3 Dec 2026 when the 2 Sep placement left the real 13 weeks)
       const old = ['a@x.com', 'b@x.com'].map(tpEmail => {
         const tpActivity = activityRaw.filter(a => a.TalentPartner === tpEmail);
         const bench = learnFunnelBenchmarksMix(benchObs, buildFunnelObservations(tpActivity, roleIndex), { exclude: o => o.tp === tpEmail });

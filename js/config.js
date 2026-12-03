@@ -613,7 +613,7 @@ const CONFIG = {
       'Owner', 'DueOffsetDays', 'StepMode', 'LevelTag', 'ContentUrl',   // N-496 onboarding columns, blank on project / role rows
     ],
     ChecklistProgress: ['Title', 'RecordId', 'ItemKey', 'Done', 'DoneByEmail', 'DoneDate'],
-    UserAssignments: ['Title', 'UserName', 'AssignedRole', 'Active', 'ProjectID', 'CustomerName'],
+    UserAssignments: ['Title', 'UserName', 'AssignedRole', 'Active', 'ProjectID'],
     SalesForecasts: [
       'Title', 'ForecastStartDate', 'ForecastEndDate', 'ForecastedHeadcount', 'ProjectType',
       'ForecastMonthlyRevenuePerHead', 'RetainerFee', 'PlacementFee', 'Notes',

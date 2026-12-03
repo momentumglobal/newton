@@ -205,9 +205,9 @@ async function _osaOwnAdminRow(id) {
   const row = (await getUserAssignments()).find(a => String(a.id) === String(id));
   return row && isAdminAssignment(row) && (row.UserEmail || '').toLowerCase() === me ? row : null;
 }
-// N-371: every row is functional-role only — no project, no customer. The two SharePoint columns
-// stay on the list and are written 0 / '' so an old reader never sees a stale project.
-const _OSA_NO_PROJECT = { ProjectID: 0, CustomerName: '' };
+// N-371: every row is functional-role only — no project, no customer. ProjectID stays on the list and is
+// written 0 so an old reader never sees a stale project. CustomerName was deleted in SharePoint (N-588).
+const _OSA_NO_PROJECT = { ProjectID: 0 };
 async function submitAssignment(editId = null) {
   const name    = document.getElementById('assign-name').value.trim();
   const email   = document.getElementById('assign-email').value.trim();

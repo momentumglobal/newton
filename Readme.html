@@ -1141,7 +1141,7 @@ js/diag-buffer.js &rarr; js/frame-guard.js &rarr; js/theme-init.js &rarr; js/ven
       <h3>Access control lists</h3>
       <table>
         <tr><th>List</th><th>Title alias</th><th>Key fields</th><th>Purpose</th></tr>
-        <tr><td><strong>UserAssignments</strong></td><td>UserEmail</td><td>UserName, ProjectID, CustomerName, AssignedRole, Active</td><td>Maps users to a functional role (admin / DM / TP / people_ops / sales / staff / viewer) &mdash; <strong>one row per user</strong> (N-371); a user's projects come from the Project Team (Assignments), not from this list. <code>ProjectID</code> and <code>CustomerName</code> are written 0 / blank and read by nothing live; the two columns stay on the list and can be deleted in SharePoint. Role precedence is order-independent: admin &gt; leadership &gt; DM &gt; TP &gt; viewer; unknown AssignedRole values are ignored.</td></tr>
+        <tr><td><strong>UserAssignments</strong></td><td>UserEmail</td><td>UserName, ProjectID, AssignedRole, Active</td><td>Maps users to a functional role (admin / DM / TP / people_ops / sales / staff / viewer) &mdash; <strong>one row per user</strong> (N-371); a user's projects come from the Project Team (Assignments), not from this list. <code>ProjectID</code> is written 0 and read by nothing live; the column stays on the list. <code>CustomerName</code> and <code>LastLogin</code> were deleted in SharePoint (N-588). Role precedence is order-independent: admin &gt; leadership &gt; DM &gt; TP &gt; viewer; unknown AssignedRole values are ignored.</td></tr>
         <tr><td><strong>LeadershipAccess</strong></td><td>UserEmail</td><td>UserName</td><td>Grants Leadership role — Company Dashboard read access</td></tr>
       </table>
 
@@ -1799,6 +1799,14 @@ js/diag-buffer.js &rarr; js/frame-guard.js &rarr; js/theme-init.js &rarr; js/ven
       <div class="section-title">Changelog</div>
             <p class="section-intro">Significant changes shipped to the live repo.</p>
 
+      <div class="changelog-entry">
+        <div class="changelog-date">December 2026</div>
+        <div class="changelog-title">UserAssignments drops CustomerName (N-588, ADM-6)</div>
+        <ul>
+          <li>The UserAssignments list no longer has a <code>CustomerName</code> column and the app no longer reads or writes it: saving an assignment in Admin &rarr; User Assignments writes only the user, role, Active and <code>ProjectID</code> 0. Schema Check shows the list OK once the legacy <code>LastLogin</code> column is deleted in SharePoint.</li>
+          <li>How: <code>LIST_FIELDS.UserAssignments</code> (js/config.js) and <code>_OSA_NO_PROJECT</code> (js/os-admin.js); projection test in <code>tests/assert-list-projections.js</code>.</li>
+        </ul>
+      </div>
       <div class="changelog-entry">
         <div class="changelog-date">December 2026</div>
         <div class="changelog-title">Schema Check knows the write-only columns (N-587, ADM-5)</div>

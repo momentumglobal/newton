@@ -48,7 +48,7 @@
   display: flex; flex-direction: column; align-items: flex-start; text-align: left;
   width: min(560px, 100%);
   padding: var(--sp-8) var(--sp-11);
-  margin-bottom: var(--sp-8);
+  margin-bottom: var(--sp-6);
   border: 1px solid var(--inverse-border-soft);
   border-radius: var(--r-3xl);
   background: linear-gradient(135deg, var(--sidebar-grad-from) 0%, var(--sidebar-grad-to) 100%);
@@ -87,10 +87,10 @@
   color: var(--c-wa-50);   /* N-419: 0.28 was 2.3:1 */
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  margin-bottom: var(--sp-12);
+  margin-bottom: var(--sp-9);
 }
 .module-grid {
-  margin-top: var(--sp-7);
+  margin-top: var(--sp-6);
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: var(--sp-7);
@@ -220,7 +220,7 @@
 
 /* Compress homepage spacing on short screens (laptop, no external monitor) */
 @media (max-height: 760px) {
-  .home-subtitle { margin-bottom: var(--sp-9); }
+  .home-subtitle { margin-bottom: var(--sp-6); }
   .module-grid   { margin-top: var(--sp-6); gap: var(--sp-6); }
   .module-card   { padding: var(--sp-7) 18px; }
 }
@@ -241,7 +241,7 @@
 .cc-home-banner {
   display: flex; flex-direction: column; align-items: center; gap: var(--sp-5);
   padding: var(--sp-8) var(--sp-10); border-radius: var(--r-3xl);
-  margin-bottom: var(--sp-7); text-decoration: none;
+  margin-bottom: 0; text-decoration: none;
   box-shadow: inset 0 1px 0 var(--inverse-border-soft), var(--sh-elev-dark-2);
   transition: background var(--dur-base) var(--ease-standard), border-color var(--dur-base) var(--ease-standard),
               transform var(--dur-base) var(--ease-standard), box-shadow var(--dur-base) var(--ease-standard);

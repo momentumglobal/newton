@@ -150,5 +150,18 @@ ASSERTIONS.push(
       ['.admin-page-body', '.admin-guide', '.admin-panel-purpose'].forEach(c => _assertEqual(ALL_CSS['admin.css'].indexOf(c) > -1, true, c + ' in admin.css'));
       _assertEqual(ALL_CSS['style.css'].indexOf('.dh-detail') > -1, true, '.dh-detail in style.css with the other dh- rules');
     },
+  },
+  {
+    name: 'N-585 AC1-AC5 Command Bar admin entries — Admin Dashboard, Access, Homepage, Data Health only; admin-only; all routable',
+    fn: function () {
+      const adm = CONFIG.COMMAND_BAR_PAGES.filter(p => p.module === 'admin');
+      _assertEqual(adm.map(p => p.key + '|' + p.label + '|' + p.href), [
+        'overview|Admin Dashboard|admin.html#overview', 'access|Access|admin.html#access',
+        'homepage|Homepage|admin.html#homepage', 'datahealth|Data Health|admin.html#datahealth',
+      ], 'four entries, labels, hrefs');
+      _assertEqual(adm.every(p => p.roles.length === 1 && p.roles[0] === 'admin'), true, 'admin-only gating unchanged');
+      _assertEqual(CONFIG.COMMAND_BAR_PAGES.filter(p => p.module === 'admin' && (['assignments', 'leadership', 'ghost'].includes(p.key) || /^dh-/.test(p.key))).length, 0, 'no sub-page entries');
+      _assertEqual(adm.every(p => CONFIG.ADMIN_OS.PAGES.some(pg => pg.key === p.key)), true, 'every entry key is a CONFIG.ADMIN_OS page (routable via ADMIN_TABS)');
+    },
   }
 );

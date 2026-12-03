@@ -1802,13 +1802,13 @@ const CONFIG = {
     // unlike survey-router.js which stays excluded (role-only, no pages).
     { key: 'placementAnalytics', label: 'Placement Analytics',   module: 'marketing', href: 'market-reporting.html#placementAnalytics', roles: [_ROLE_IDS.ADMIN, _ROLE_IDS.DELIVERY_MANAGER, _ROLE_IDS.TALENT_PARTNER] },
     { key: 'marketReport',       label: 'Market Report Library', module: 'marketing', href: 'market-reporting.html#marketReport',       roles: [_ROLE_IDS.ADMIN, _ROLE_IDS.DELIVERY_MANAGER, _ROLE_IDS.TALENT_PARTNER] },
-    // os-admin.js — Admin (4). Ghost Mode is deliberately NOT listed here
-    // (N-246, Sep 2026) — Chris scoped it out of the searchable bar because
-    // it's a sensitive impersonation action, not something that should be
-    // one keystroke away by accident. The tab itself is unaffected and still
-    // reachable via the sidebar and via a direct admin.html#ghost hash.
-    { key: 'assignments', label: 'User Assignments',  module: 'admin', href: 'admin.html#assignments', roles: [_ROLE_IDS.ADMIN] },
-    { key: 'leadership',  label: 'Leadership Access', module: 'admin', href: 'admin.html#leadership',  roles: [_ROLE_IDS.ADMIN] },
+    // os-admin.js — Admin (4): one entry per sidebar page (N-585). Sub-tabs (User Assignments,
+    // Leadership Access, Data Health groups) are reached through their page. Ghost Mode is
+    // deliberately NOT listed here (N-246, Sep 2026) — Chris scoped it out of the searchable bar
+    // because it's a sensitive impersonation action, not something that should be one keystroke
+    // away by accident. It stays reachable via Access in the sidebar and via admin.html#ghost.
+    { key: 'overview',    label: 'Admin Dashboard',   module: 'admin', href: 'admin.html#overview',    roles: [_ROLE_IDS.ADMIN] },
+    { key: 'access',      label: 'Access',            module: 'admin', href: 'admin.html#access',      roles: [_ROLE_IDS.ADMIN] },
     { key: 'homepage',    label: 'Homepage',          module: 'admin', href: 'admin.html#homepage',    roles: [_ROLE_IDS.ADMIN] },
     { key: 'datahealth',  label: 'Data Health',       module: 'admin', href: 'admin.html#datahealth',  roles: [_ROLE_IDS.ADMIN] },
   ],

@@ -874,7 +874,7 @@ ASSERTIONS.push(
       const osa = ALL_SOURCES['os-admin.js'];
       _assertEqual(/const DH_RETIRED_ERROR_TYPES = \['scope-shadow'\];/.test(osa) && /DH_RETIRED_ERROR_TYPES\.includes\(r\.ErrorType\)\) return;/.test(osa),
         true, 'Error Telemetry still skips the historic shadow rows (S-6; N-472 D1)');
-      _assertEqual(/\+ _dhRenderProjectTeamHtml\(data\)\s*\+ _dhRenderProjectTeamIntegrityHtml\(data\)\s*\+ _dhRenderPdpIdentityHtml\(data\)/.test(osa), true, 'Data Health: Access shadow section gone');
+      _assertEqual(/_dhPanel\('pdpIdentity', _dhRenderPdpIdentityHtml\(data\)\)\s*\+ _dhPanel\('pdpAccess'/.test(osa) && /_dhPanel\('projectTeamIntegrity'/.test(osa), true, 'Data Health: Access shadow section gone (N-583: panels now per sub-tab)');
     },
   }
 );

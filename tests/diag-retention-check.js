@@ -54,6 +54,7 @@ function makeCtx(opts = {}) {
   vm.createContext(sb);
   const load = f => vm.runInContext(fs.readFileSync(path.join(JS, f), 'utf8'), sb, { filename: f });
   load('config.js');
+  load('admin-os-config.js');   // N-583: os-admin.js reads CONFIG.ADMIN_OS at load
   load('diag-retention.js');
   load('api-admin.js');
   sb.__log = log;

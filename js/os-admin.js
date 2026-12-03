@@ -2,42 +2,64 @@
 // N-246 — hoisted out of renderOsAdminPage() to module scope so admin.html's
 // deep-link handler can validate a hash against the same list instead of
 // keeping a second copy (single source of truth).
-const ADMIN_TABS = ['assignments', 'leadership', 'homepage', 'ghost', 'datahealth'];
+// N-583: routable keys = sidebar pages + their sub-tabs, from CONFIG.ADMIN_OS (js/admin-os-config.js).
+// Old hashes (#assignments #leadership #ghost) stay routable as sub-tabs of Access (ADM-D6).
+const ADMIN_TABS = CONFIG.ADMIN_OS.PAGES.flatMap(p => [p.key, ...p.subTabs.map(t => t.key)])
+  .filter((k, i, a) => a.indexOf(k) === i);
 let _osAdminTab = 'assignments';
+let _adminSub = { access: 'assignments', datahealth: 'dh-lists' };   // last sub-tab opened per page
 let _showInactiveAssignments = false;
 let _osaSort   = null; // N-247c: { key, dir } — User Assignments table
 let _osaSearch = '';   // N-247c: shared list search box (list-controls.js)
-async function renderOsAdminPage(tab = 'assignments') {
-  _osAdminTab = tab;
+
+// Resolve any routable key to { page, sub }. A page key opens its last sub-tab; an unknown key opens the default page.
+function adminResolveTab(tab) {
+  const pages = CONFIG.ADMIN_OS.PAGES;
+  const page = pages.find(p => p.key === tab) || pages.find(p => p.subTabs.some(t => t.key === tab))
+    || pages.find(p => p.key === CONFIG.ADMIN_OS.DEFAULT_PAGE);
+  const direct = page.subTabs.find(t => t.key === tab);
+  const sub = direct ? direct.key : (_adminSub[page.key] || page.subTabs[0].key);
+  return { page, sub };
+}
+
+// N-583 (ADM-D3): the guide card at the top of every sub-tab — purpose + admin routine. Copy: CONFIG.ADMIN_OS.GUIDE.
+function _adminGuideHtml(sub) {
+  const g = CONFIG.ADMIN_OS.GUIDE[sub];
+  if (!g) return '';
+  const rows = g.routine.map(r => `<dt>${escHtml(r.cadence)}</dt><dd>${escHtml(r.text)}</dd>`).join('');
+  return `<div class="admin-guide">
+    <p class="admin-guide-purpose"><strong>What this is for.</strong> ${escHtml(g.purpose)}</p>
+    <p class="admin-guide-label">Admin routine</p>
+    <dl class="admin-guide-routine">${rows}</dl>
+  </div>`;
+}
+
+async function renderOsAdminPage(tab = CONFIG.ADMIN_OS.DEFAULT_PAGE) {
+  const { page, sub } = adminResolveTab(tab);
+  _adminSub[page.key] = sub;
+  _osAdminTab = sub;
   const main = document.getElementById('main-content');
-const tabs = ADMIN_TABS;
-const labels = { assignments: 'User Assignments', leadership: 'Leadership Access', homepage: 'Homepage', ghost: 'Ghost Mode', datahealth: 'Data Health' };
-const tooltips = {
-  assignments: 'Manage user roles: one row per user. A user\'s projects come from the Project Team on each Project page. New users have no access until you add them here.',
-  leadership:  'Grant Leadership-level access to users who should see the Company Dashboard without full system access.',
-  homepage:    'Manage homepage appearance and seasonal effects.',
-  ghost:       'Temporarily view Newton as a specific real user for testing or investigating a bug. Only visible to admins.',
-  datahealth:  'Row counts per list and index status on the columns N-093 is about to filter server-side.',
-};
-  const tabBar = tabs.map(t =>
-    `<button class="btn-filter${_osAdminTab === t ? ' active' : ''}"${act('renderOsAdminPage', t)}>${labels[t]}<span class="help-tip">?<span class="help-tip-text">${tooltips[t]}</span></span></button>`
-  ).join('');
+  const strip = page.subTabs.length < 2 ? '' :
+    `<div class="eng-tab-strip" role="tablist">${page.subTabs.map(t =>
+      `<button type="button" class="eng-tab${t.key === sub ? ' eng-tab--active' : ''}" role="tab" aria-selected="${t.key === sub ? 'true' : 'false'}"${act('osaSubTab', t.key)}>${escHtml(t.label)}</button>`
+    ).join('')}</div>`;
   let content = '';
-  if (tab === 'assignments') content = await buildAssignmentsTab();
-  if (tab === 'leadership')  content = await buildLeadershipTab();
-  if (tab === 'homepage')    content = await buildHomepageTab();
-  if (tab === 'ghost') content = await buildGhostTab();
-  if (tab === 'datahealth') content = await buildDataHealthTab();
+  if (sub === 'assignments') content = await buildAssignmentsTab();
+  if (sub === 'leadership')  content = await buildLeadershipTab();
+  if (sub === 'homepage')    content = await buildHomepageTab();
+  if (sub === 'ghost')       content = await buildGhostTab();
+  if (page.key === 'datahealth') content = await buildDataHealthSubTab(sub);
   main.innerHTML = `
     <div class="page-header">
-      <h2>${labels[tab]}</h2>
-      <div class="filter-group">${tabBar}</div>
+      <h2>${escHtml(page.label)}</h2>
     </div>
-    <div style="padding:24px">${content}</div>
+    <div class="admin-page-body">${strip}${_adminGuideHtml(sub)}${content}</div>
   `;
-  if (tab === 'leadership') hydratePhotoImgs(main, getPhotoUrlMap);   // N-337
+  if (sub === 'leadership') hydratePhotoImgs(main, getPhotoUrlMap);   // N-337
   lucide.createIcons();
 }
+// N-583: sub-tab click. Same page, so the sidebar stays as it is.
+async function osaSubTab(key) { await renderOsAdminPage(key); }
 // N-331: role <option>s from CONFIG.ASSIGNABLE_ROLES (order) and
 // CONFIG.ROLE_LABELS (text) — no role list in this file. With no `selected`
 // the browser shows the first entry (the Add form default).
@@ -480,24 +502,51 @@ function deactivateGhost() {
   window.location.reload();
 }
 // ── Data Health Tab (F-10 / N-092) ───────────────────────────────────
-async function buildDataHealthTab() {
-  const data = await _dhFetchSectionData();
-  return _dhRenderRowCountsHtml(data)
-    + _dhRenderListGrowthHtml(data)
-    + _dhRenderDataIntegrityHtml(data)
-    + _dhRenderHeadcountIntegrityHtml(data)
-    + _dhRenderSlaTargetsHtml(data)
-    + _dhRenderProjectTeamHtml(data)
-    + _dhRenderProjectTeamIntegrityHtml(data)
-    + _dhRenderPdpIdentityHtml(data)
-    + _dhRenderPdpAccessHtml()
-    + _dhRenderOnboardingPlansHtml(data)
-    + _dhRenderWeeklyAnomaliesHtml(data)
-    + _dhRenderIndexStatusHtml(data)
-    + _dhRenderSchemaCheckHtml(data)
-    + _dhRenderErrorTelemetryHtml(data)
-    + _dhRenderGraphHealthHtml(data)
-    + _dhRenderDiagRetentionHtml();
+// N-583 (ADM-D3): one panel card around a renderer's output. Every _dhRender*Html output opens with
+// <h3>Title</h3> then a first <p class="dh-note">. The title becomes the card heading (minus its "(N-xxx)" task suffix),
+// the purpose line comes from CONFIG.ADMIN_OS.PANEL_PURPOSE, and the original note folds into "How this check works".
+function _dhPanel(key, html) {
+  const m = /^\s*<h3>([\s\S]*?)<\/h3>\s*(<p class="dh-note">[\s\S]*?<\/p>)?/.exec(html);
+  const title = m ? m[1].replace(/\s*\(N-\d+\)/g, '') : '';
+  const note = m && m[2] ? m[2] : '';
+  const rest = m ? html.slice(m[0].length) : html;
+  const purpose = CONFIG.ADMIN_OS.PANEL_PURPOSE[key] || '';
+  return `<div class="dash-panel" data-panel="${escAttr(key)}">
+    <h3 class="panel-title">${title}</h3>
+    <p class="admin-panel-purpose">${escHtml(purpose)}</p>
+    ${note ? `<details class="dh-detail"><summary>How this check works</summary>${note}</details>` : ''}
+    ${rest}
+  </div>`;
+}
+
+// N-583 (ADM-D2 / ADM-D4): Data Health renders and fetches one sub-tab at a time.
+async function buildDataHealthSubTab(key) {
+  if (key === 'dh-quality') {
+    const data = await _dhFetchQuality();
+    return _dhPanel('dataIntegrity', _dhRenderDataIntegrityHtml(data))
+      + _dhPanel('headcountIntegrity', _dhRenderHeadcountIntegrityHtml(data))
+      + _dhPanel('projectTeamIntegrity', _dhRenderProjectTeamIntegrityHtml(data))
+      + _dhPanel('weeklyAnomalies', _dhRenderWeeklyAnomaliesHtml(data))
+      + _dhPanel('slaTargets', _dhRenderSlaTargetsHtml(data))
+      + _dhPanel('onboardingPlans', _dhRenderOnboardingPlansHtml(data));
+  }
+  if (key === 'dh-people') {
+    const data = await _dhFetchPeople();
+    return _dhPanel('pdpIdentity', _dhRenderPdpIdentityHtml(data))
+      + _dhPanel('pdpAccess', _dhRenderPdpAccessHtml())
+      + _dhPanel('projectTeamReport', _dhRenderProjectTeamHtml(data));
+  }
+  if (key === 'dh-system') {
+    const data = await _dhFetchSystem();
+    return _dhPanel('graphHealth', _dhRenderGraphHealthHtml(data))
+      + _dhPanel('errorTelemetry', _dhRenderErrorTelemetryHtml(data))
+      + _dhPanel('diagRetention', _dhRenderDiagRetentionHtml());
+  }
+  const data = await _dhFetchLists();
+  return _dhPanel('rowCounts', _dhRenderRowCountsHtml(data))
+    + _dhPanel('listGrowth', _dhRenderListGrowthHtml(data))
+    + _dhPanel('indexStatus', _dhRenderIndexStatusHtml(data))
+    + _dhPanel('schemaCheck', _dhRenderSchemaCheckHtml(data));
 }
 
 // Diagnostics ErrorTypes Error Telemetry never shows. 'scope-shadow' = the retired
@@ -506,7 +555,9 @@ async function buildDataHealthTab() {
 const DH_RETIRED_ERROR_TYPES = ['scope-shadow'];
 
 // ── Data Health Tab — data fetch (no DOM) ────────────────────────────
-async function _dhFetchSectionData() {
+// N-583 (ADM-D4): the old single fetch, split by Data Health sub-tab. Bodies unchanged, grouped as ADM-D2.
+// Lists & capacity. Also records the month's List Growth snapshot (first open of the month, Admin only).
+async function _dhFetchLists() {
   // N-154 (F-10b): every registered list, not just the ones with a
   // LIST_FIELDS projection entry. See getMonitoredLists().
   const lists = getMonitoredLists();
@@ -524,8 +575,6 @@ async function _dhFetchSectionData() {
   // Reuses the counts above (no extra list reads). Never throws.
   const growth = await _dhFetchListGrowth(lists, counts, deniedLists);
 
-  const { ok: nullProjectOk, count: nullProjectCount } = await getWeeklyActivityNullProjectCount();
-  const { ok: nullWeekEndingOk, count: nullWeekEndingCount } = await getWeeklyActivityNullWeekEndingCount();
 
   const targetLists = [...new Set(CONFIG.INDEX_TARGETS.map(t => t.list))];
   const statusByList = {};
@@ -539,6 +588,75 @@ async function _dhFetchSectionData() {
   // failure, so no extra .catch() batching is needed here.
   const schemaResults = await getSchemaDiffs();
 
+  return { lists, counts, deniedLists, excludedLists, growth, statusByList, schemaResults };
+}
+
+// Data quality.
+async function _dhFetchQuality() {
+  const { ok: nullProjectOk, count: nullProjectCount } = await getWeeklyActivityNullProjectCount();
+  const { ok: nullWeekEndingOk, count: nullWeekEndingCount } = await getWeeklyActivityNullWeekEndingCount();
+
+
+  // N-271: WeeklyActivity anomaly flags. Never throws — a failure is
+  // { ok: false } and renders as a Query error, not as zeros.
+  const anomalies = await _dhFetchAnomalies();
+
+  // N-306: headcount integrity. Pure check (checkHeadcountIntegrity, headcount.js);
+  // a failed read is { ok: false } and renders as Query error, never zeros.
+  let headcountIntegrity;
+  try {
+    const [hRoles, hRows, hPlacements] = await Promise.all([getAllRoles(), getAllHeadcount(), getPlacements()]);
+    headcountIntegrity = { ok: true, checks: checkHeadcountIntegrity({ roles: hRoles, headcount: hRows, placements: hPlacements }) };
+  } catch (e) {
+    console.warn('Data Health: headcount integrity read failed', e);
+    headcountIntegrity = { ok: false, checks: [] };
+  }
+
+  // N-381: SLA targets - column preflight, then the rows. Never throws.
+  const slaTargets = await _dhFetchSlaTargets();
+  // N-373: Project Team integrity. Pure check (ptCheckTeamIntegrity, project-team.js); a failed
+  // read is { ok: false } and renders as Query error, never zeros.
+  let projectTeamIntegrity;
+  try {
+    projectTeamIntegrity = { ok: true, checks: ptCheckTeamIntegrity({ ...(await getTeamIntegrityInputs()), todayISO: localDayISO() }) };
+  } catch (e) {
+    console.warn('Data Health: Project Team integrity read failed', e);
+    projectTeamIntegrity = { ok: false, checks: [] };
+  }
+
+  // N-497: onboarding plan integrity. Pure check (onbCheckPlans, onboarding-logic.js); a failed read (including a
+  // missing OnboardingPlans list) is { ok: false } and renders as Query error, never zeros.
+  let onboardingPlans;
+  try {
+    onboardingPlans = { ok: true, checks: onbCheckPlans(await getOnboardingPlanInputs()) };
+  } catch (e) {
+    console.warn('Data Health: onboarding plans read failed', e);
+    onboardingPlans = { ok: false, checks: [] };
+  }
+
+  return { nullProjectOk, nullProjectCount, nullWeekEndingOk, nullWeekEndingCount, anomalies, headcountIntegrity, slaTargets, projectTeamIntegrity, onboardingPlans };
+}
+
+// People & access data.
+async function _dhFetchPeople() {
+  // N-361: cheap column preflight only. The full Assignments / Projects / UserAssignments
+  // reads happen when Run reconciliation report is clicked, not on tab load.
+  const ptColumns = await getAssignmentTeamColumnStatus();
+  // N-433: PDP identity integrity. Pure check (pdpCheckIdentity, pdp-identity.js); a failed read
+  // (including a missing People.WorkEmail column) is { ok: false } and renders as Query error.
+  let pdpIdentity;
+  try {
+    pdpIdentity = { ok: true, checks: pdpCheckIdentity(await getPdpIdentityInputs()) };
+  } catch (e) {
+    console.warn('Data Health: PDP identity read failed', e);
+    pdpIdentity = { ok: false, checks: [] };
+  }
+
+  return { ptColumns, pdpIdentity };
+}
+
+// System health.
+async function _dhFetchSystem() {
   // N-173: client-side read + group. Graph has no GROUP BY; this mirrors
   // the dedupe key diagnostics.js:reportError() uses (errorType|message|
   // first real stack line) via the SAME diagStackHead() helper — reused,
@@ -564,55 +682,6 @@ async function _dhFetchSectionData() {
   });
   const diagList = Object.values(diagGroups).sort((a, b) => b.lastSeen.localeCompare(a.lastSeen));
 
-  // N-271: WeeklyActivity anomaly flags. Never throws — a failure is
-  // { ok: false } and renders as a Query error, not as zeros.
-  const anomalies = await _dhFetchAnomalies();
-
-  // N-306: headcount integrity. Pure check (checkHeadcountIntegrity, headcount.js);
-  // a failed read is { ok: false } and renders as Query error, never zeros.
-  let headcountIntegrity;
-  try {
-    const [hRoles, hRows, hPlacements] = await Promise.all([getAllRoles(), getAllHeadcount(), getPlacements()]);
-    headcountIntegrity = { ok: true, checks: checkHeadcountIntegrity({ roles: hRoles, headcount: hRows, placements: hPlacements }) };
-  } catch (e) {
-    console.warn('Data Health: headcount integrity read failed', e);
-    headcountIntegrity = { ok: false, checks: [] };
-  }
-
-  // N-361: cheap column preflight only. The full Assignments / Projects / UserAssignments
-  // reads happen when Run reconciliation report is clicked, not on tab load.
-  const ptColumns = await getAssignmentTeamColumnStatus();
-  // N-381: SLA targets - column preflight, then the rows. Never throws.
-  const slaTargets = await _dhFetchSlaTargets();
-  // N-373: Project Team integrity. Pure check (ptCheckTeamIntegrity, project-team.js); a failed
-  // read is { ok: false } and renders as Query error, never zeros.
-  let projectTeamIntegrity;
-  try {
-    projectTeamIntegrity = { ok: true, checks: ptCheckTeamIntegrity({ ...(await getTeamIntegrityInputs()), todayISO: localDayISO() }) };
-  } catch (e) {
-    console.warn('Data Health: Project Team integrity read failed', e);
-    projectTeamIntegrity = { ok: false, checks: [] };
-  }
-
-  // N-433: PDP identity integrity. Pure check (pdpCheckIdentity, pdp-identity.js); a failed read
-  // (including a missing People.WorkEmail column) is { ok: false } and renders as Query error.
-  let pdpIdentity;
-  try {
-    pdpIdentity = { ok: true, checks: pdpCheckIdentity(await getPdpIdentityInputs()) };
-  } catch (e) {
-    console.warn('Data Health: PDP identity read failed', e);
-    pdpIdentity = { ok: false, checks: [] };
-  }
-
-  // N-497: onboarding plan integrity. Pure check (onbCheckPlans, onboarding-logic.js); a failed read (including a
-  // missing OnboardingPlans list) is { ok: false } and renders as Query error, never zeros.
-  let onboardingPlans;
-  try {
-    onboardingPlans = { ok: true, checks: onbCheckPlans(await getOnboardingPlanInputs()) };
-  } catch (e) {
-    console.warn('Data Health: onboarding plans read failed', e);
-    onboardingPlans = { ok: false, checks: [] };
-  }
 
   // N-563 (R4-1 / S-5): sampled Graph metrics rows. Never throws: a failed read is
   // { ok: false } and renders as Query error, never zeros; a 403 (Tier 2 lock) is { denied }.
@@ -628,17 +697,7 @@ async function _dhFetchSectionData() {
     graphMetrics = { ok: false, denied: false, agg: null };
   }
 
-  return {
-    lists, counts, deniedLists, excludedLists, growth,
-    ptColumns, slaTargets, projectTeamIntegrity, pdpIdentity, onboardingPlans,
-    nullProjectOk, nullProjectCount, nullWeekEndingOk, nullWeekEndingCount,
-    statusByList,
-    schemaResults,
-    diagList,
-    anomalies,
-    headcountIntegrity,
-    graphMetrics,
-  };
+  return { diagList, graphMetrics };
 }
 
 // ── Data Health Tab — data fetch: WeeklyActivity anomalies (N-271) ────
@@ -807,7 +866,7 @@ function _dhRenderListGrowthHtml(data) {
   const msg = (_DH_GROWTH_STATUS[g.status] || _DH_GROWTH_STATUS.failed)(escHtml(g.month));
   return `    <h3>List Growth</h3>
     <p class="dh-note">
-      Counts are recorded once a month, the first time an Admin opens this tab; a month nobody opened has no
+      Counts are recorded once a month, the first time an Admin opens Data Health &rarr; Lists &amp; capacity; a month nobody opened has no
       point, and nothing runs on a schedule. Growth is the average change per month across the last
       ${cfg.forecastWindow} snapshots (shown from ${cfg.forecastMinSnapshots}). Delta baseline sizes are only
       recorded when the browser tab holds one.
@@ -2048,6 +2107,7 @@ async function acknowledgeDiagnosticsGroup(idsCsv) {
 // N-302a / N-302e: delegated actions this file owns (js/actions.js).
 // Never register a name twice.
 registerActions({
+  osaSubTab,
   setOsaSearch,
   setOsaSort,
   renderOsAdminPage,

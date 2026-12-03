@@ -269,11 +269,11 @@ ASSERTIONS.push(
       const os = ALL_SOURCES['os-admin.js'];
       const lm = os.slice(os.indexOf('async function applyPdpLineManager'), os.indexOf('// ── Data Health Tab — PDP access'));
       _assertEqual(/repointPdpAccess\(\)/.test(lm) && /catch \(e\)/.test(lm), true, 'AC12 Line managers apply re-points, non-blocking');
-      _assertEqual(/\+ _dhRenderPdpAccessHtml\(\)/.test(os), true, 'AC13 section rendered in Data Health');
+      _assertEqual(/_dhPanel\('pdpAccess', _dhRenderPdpAccessHtml\(\)\)/.test(os), true, 'AC13 section rendered in Data Health');
       const sec = os.slice(os.indexOf('function _dhRenderPdpAccessHtml'), os.indexOf('async function applyPdpRepoint'));
       ['Query error', 'Denied', "act('runPdpAccessCheck')", "act('applyPdpRepoint')"].forEach(t =>
         _assertEqual(sec.indexOf(t) > -1, true, 'AC13 section has ' + t));
-      const fetch = os.slice(os.indexOf('async function _dhFetchSectionData'), os.indexOf('function _dhRenderPdpIdentityHtml'));
+      const fetch = os.slice(os.indexOf('async function _dhFetchLists'), os.indexOf('function _dhRenderPdpIdentityHtml'));
       _assertEqual(fetch.length > 0 && !/getPdpAccessReport|repointPdpAccess/.test(fetch), true, 'AC13 nothing read on tab load');
       _assertEqual(/confirmModal\(/.test(os.slice(os.indexOf('async function applyPdpRepoint'))), true, 'AC13 re-point confirms first');
       ['org-chart.js', 'os-admin.js'].forEach(f =>

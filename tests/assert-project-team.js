@@ -746,14 +746,16 @@ ASSERTIONS.push(
         _skip('Source scan needs filesystem access — runs under node tests/run.js, not in the browser runner.');
       }
       const os = ALL_SOURCES['os-admin.js'];
-      const tab = os.slice(os.indexOf('async function buildDataHealthTab'), os.indexOf('async function _dhFetchSectionData'));
-      const iReport = tab.indexOf('_dhRenderProjectTeamHtml(data)');
+      // N-583: the report sits on People & access data, the integrity check on Data quality (after Headcount integrity).
+      const tab = os.slice(os.indexOf('async function buildDataHealthSubTab'), os.indexOf('// Diagnostics ErrorTypes'));
+      const iHead = tab.indexOf('_dhRenderHeadcountIntegrityHtml(data)');
       const iIntegrity = tab.indexOf('_dhRenderProjectTeamIntegrityHtml(data)');
-      const iNext = tab.indexOf('_dhRenderPdpIdentityHtml(data)');
-      _assertEqual(iReport > -1 && iIntegrity > iReport && iNext > iIntegrity, true, 'section sits straight after the Project Team report section');
+      const iReport = tab.indexOf('_dhRenderProjectTeamHtml(data)');
+      const iNext = tab.indexOf('_dhRenderWeeklyAnomaliesHtml(data)');
+      _assertEqual(iHead > -1 && iIntegrity > iHead && iNext > iIntegrity && iReport > iNext, true, 'integrity check sits on Data quality after Headcount integrity; the report is on People & access data');
       const render = os.slice(os.indexOf('function _dhRenderProjectTeamIntegrityHtml'), os.indexOf('function _ptRenderReportHtml'));
       _assertEqual(/Query error/.test(render), true, 'a failed read renders a Query error badge');
-      const fetchFn = os.slice(os.indexOf('async function _dhFetchSectionData'), os.indexOf('// ── Data Health Tab — data fetch: WeeklyActivity anomalies'));
+      const fetchFn = os.slice(os.indexOf('async function _dhFetchQuality'), os.indexOf('// ── Data Health Tab — data fetch: WeeklyActivity anomalies'));
       _assertEqual(/projectTeamIntegrity = \{ ok: false, checks: \[\] \}/.test(fetchFn), true, 'a failed read is { ok: false }, not zeros');
       const pt = ALL_SOURCES['project-team.js'];
       const start = pt.indexOf('function ptCheckTeamIntegrity');

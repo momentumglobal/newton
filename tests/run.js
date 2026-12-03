@@ -63,6 +63,7 @@ const SOURCE_FILES = [
   path.join(JS_DIR, 'headcount.js'),
   path.join(JS_DIR, 'permissions.js'),
   path.join(JS_DIR, 'project-team.js'),
+  path.join(JS_DIR, 'admin-os-config.js'),  // N-583: CONFIG.ADMIN_OS (declarations only; extends CONFIG; admin.html only)
   path.join(JS_DIR, 'pdp-config.js'),       // N-475: CONFIG.PDP (declarations only; extends CONFIG; loads before pdp-identity.js)
   path.join(JS_DIR, 'pdp-identity.js'),     // N-433: pure PDP identity rules (loads after project-team.js)
   path.join(JS_DIR, 'onboarding-config.js'),   // N-496: CONFIG.ONBOARDING (declarations only; extends CONFIG)
@@ -222,6 +223,7 @@ const SOURCE_FILES = [
   path.join(TESTS_DIR, 'assert-weekly-activity.js'),   // N-548
   path.join(TESTS_DIR, 'assert-graph-metrics.js'),     // N-563 (pure parts; the fetch-level checks are tests/graph-trace-check.js)
   path.join(TESTS_DIR, 'assert-diag-retention.js'),   // N-564 (pure parts; the purge / audit / gate checks are tests/diag-retention-check.js)
+  path.join(TESTS_DIR, 'assert-admin-os.js'),   // N-583
   path.join(TESTS_DIR, 'assert-list-growth.js'),   // N-565 (pure parts; the record / gate / Data Health checks are tests/list-growth-check.js)
   path.join(TESTS_DIR, 'assert-wa-keys.js'),   // N-568 (pure parts + lints; the writers and refusals are tests/wa-keys-check.js)
   path.join(TESTS_DIR, 'assert-concurrency.js'),   // N-571 (pure parts + lint; the transport, writers and MCP commit are tests/concurrency-check.js)

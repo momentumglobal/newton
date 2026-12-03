@@ -158,19 +158,6 @@
 .eng-run-selector:hover:where(:not(:disabled)) { border-color: var(--text-muted); }
 .eng-run-selector:focus { outline: none; border-color: var(--border-focus);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--border-focus) 18%, transparent); }
-.eng-tab-strip {
-  display: flex; gap: var(--sp-2); border-bottom: var(--sp-1) solid var(--border-subtle);
-  margin-bottom: var(--sp-8);
-}
-.eng-tab {
-  background: none; border: none; padding: var(--sp-4) var(--sp-8);
-  font-size: var(--fs-13); font-weight: 600; color: var(--text-muted);
-  cursor: pointer; border-bottom: var(--sp-1) solid transparent;
-  margin-bottom: -2px; transition: color 0.12s, border-color 0.12s;
-}
-.eng-tab--active { color: var(--text-brand-secondary); border-bottom-color: var(--text-brand-secondary); }
-.eng-tab:hover { color: var(--text-brand-secondary); }
-
 /* Rate banner */
 .eng-rate-banner {
   display: flex; align-items: center; gap: var(--sp-6);

@@ -42,3 +42,16 @@ body { font-family: 'Polymath', 'Segoe UI', Arial, sans-serif; }
 /* Main */
 .admin-main { flex: 1; overflow-y: auto; background: var(--surface-app); }
 .admin-loading { padding: var(--sp-11); color: var(--text-muted); }
+/* N-583: page body, guide card and panel purpose line */
+.admin-page-body { padding: var(--sp-9) var(--sp-10); }
+.admin-guide {
+  background: var(--surface-sunken); border-radius: var(--r-lg);
+  padding: var(--sp-8); margin-bottom: var(--sp-9);
+}
+.admin-guide-purpose { margin: 0 0 var(--sp-7); font-size: var(--fs-14); color: var(--text-secondary); }
+.admin-guide-label { margin: 0 0 var(--sp-4); font-size: var(--fs-12); font-weight: 600; color: var(--text-label); }
+.admin-guide-routine { display: grid; grid-template-columns: max-content 1fr; gap: var(--sp-4) var(--sp-8); margin: 0; font-size: var(--fs-13); }
+.admin-guide-routine dt { font-weight: 600; color: var(--text-heading); }
+.admin-guide-routine dd { margin: 0; color: var(--text-secondary); }
+.admin-panel-purpose { margin: 0 0 var(--sp-6); font-size: var(--fs-13); color: var(--text-secondary); }
+.admin-page-body .dash-panel > :last-child { margin-bottom: 0; }

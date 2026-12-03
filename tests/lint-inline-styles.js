@@ -62,7 +62,7 @@ var INLINE_STYLE_BASELINE = {
   'js/mobile-sales.js': 1,
   'js/mobile-scorecards.js': 3,
   'js/org-chart.js': 7,
-  'js/os-admin.js': 21,
+  'js/os-admin.js': 20,
   'js/people-dashboard.js': 22,
   'js/people-forms.js': 2,
   'js/people-gantt.js': 18,

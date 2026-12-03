@@ -1450,6 +1450,21 @@ body {
 .dh-muted       { color: var(--text-muted); }
 .dh-ack         { margin: 0 0 var(--sp-10); }
 .dh-ack > summary { cursor: pointer; font-size: var(--fs-13); color: var(--text-label); margin-bottom: var(--sp-7); }
+.dh-detail      { margin: 0 0 var(--sp-7); }
+.dh-detail > summary { cursor: pointer; font-size: var(--fs-13); color: var(--text-label); margin-bottom: var(--sp-6); }
+/* N-583: sub-tab strip, shared by My Momentum, People, Engagement and Admin (moved from engagement.css) */
+.eng-tab-strip {
+  display: flex; gap: var(--sp-2); border-bottom: var(--sp-1) solid var(--border-subtle);
+  margin-bottom: var(--sp-8);
+}
+.eng-tab {
+  background: none; border: none; padding: var(--sp-4) var(--sp-8);
+  font-size: var(--fs-13); font-weight: 600; color: var(--text-muted);
+  cursor: pointer; border-bottom: var(--sp-1) solid transparent;
+  margin-bottom: -2px; transition: color 0.12s, border-color 0.12s;
+}
+.eng-tab--active { color: var(--text-brand-secondary); border-bottom-color: var(--text-brand-secondary); }
+.eng-tab:hover { color: var(--text-brand-secondary); }
 .dh-badge {
   display: inline-block;
   font-size: var(--fs-11);

@@ -33,7 +33,7 @@
 // Per-file inline style counts (N-324 baseline, 13 Oct 2026). Lower an entry
 // (or delete it at 0) in the same change that removes inline styles.
 var INLINE_STYLE_BASELINE = {
-  'Readme.html': 16,
+  'Readme.html': 15,
   'index.html': 6,
   'js/admin.js': 7,
   'js/briefing-pack.js': 3,

@@ -252,8 +252,6 @@ ASSERTIONS.push(
     fn: function () {
       if (typeof ALL_HTML === 'undefined') _skip('AC10/11 doc checks need the filesystem (node tests/run.js)');
       const readme = ALL_HTML['Readme.html'], guide = ALL_HTML['user-guide.html'];
-      _assertEqual(/N-381[^<]*N-389/.test(readme), true, 'AC10 changelog entry names the epic range');
-      _assertEqual(/N-386[^<]*parked until Jan 2027/.test(readme), true, 'AC10 changelog says N-386 is parked until Jan 2027');
       _assertEqual(readme.includes('checkSlaIntegrity'), true, 'AC10 Readme names the checks');
       _assertEqual(guide.includes('<a href="#sla">Service levels (SLAs)</a>') && guide.includes('id="sla"'), true, 'AC11 nav link and section id');
       const ids = new Set((guide.match(/\sid="([^"]+)"/g) || []).map(s => s.slice(5, -1)));

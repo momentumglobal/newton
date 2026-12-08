@@ -93,6 +93,9 @@ const SOURCE_FILES = [
   path.join(JS_DIR, 'api-access.js'),
   path.join(JS_DIR, 'weekly-activity-logic.js'),   // N-548: the weekly-activity rules (pure; declarations only; calls tpList / getISOWeek at run time)
   path.join(JS_DIR, 'api-weekly.js'),   // N-548: saveWeeklyRow (declarations only)
+  path.join(JS_DIR, 'activity-reminder-config.js'),   // N-604: CONFIG.ACTIVITY_REMINDER (declarations only; extends CONFIG)
+  path.join(JS_DIR, 'activity-reminder.js'),   // N-604: pure Activity Reminder rules (after activity-reminder-config.js; calls tpList / spDateIn at run time)
+  path.join(JS_DIR, 'api-activity-reminder.js'),   // N-604: clears the user's own reminder from the bell (declarations only)
   path.join(JS_DIR, 'api-people.js'),
   path.join(JS_DIR, 'api-sla.js'),
   path.join(JS_DIR, 'api-templates.js'),
@@ -252,6 +255,7 @@ const SOURCE_FILES = [
   path.join(TESTS_DIR, 'assert-onboarding.js'),         // N-496
   path.join(TESTS_DIR, 'assert-onboarding-team.js'),    // N-502
   path.join(TESTS_DIR, 'assert-onboarding-reminders.js'), // N-503
+  path.join(TESTS_DIR, 'assert-activity-reminder.js'),   // N-604
   path.join(TESTS_DIR, 'assert-long-functions.js'),     // N-477
   path.join(TESTS_DIR, 'assert-snapshots.js'),          // N-086.1 (pure parts + source guards; the worker, its shim and the workflow are tests/snapshot-worker-check.js)
 ];
@@ -432,6 +436,7 @@ const mcpWatchdog = setTimeout(() => {
     .concat(await require('./placement-clash-check.js').run())   // N-582: createPlacement / updatePlacement clash mapping, optimisticWrite noRetry, writer call sites
     .concat(await require('./role-headcount-delete-check.js').run())   // N-586: deleteRoleHeadcount - cascade, placement refusal, part-way failure + retry
     .concat(await require('./schema-write-only-check.js').run())   // N-587: Schema Check known write-only columns - expected, Missing if deleted, legacy still Unexpected
+    .concat(await require('./activity-reminder-check.js').run())   // N-604: runActivityReminderClear against stubbed Graph helpers - reads, clears, stale weeks, ghost, never throws
     .concat(await require('./concurrency-check.js').run())   // N-571: If-Match on the wire, ConflictError, writers pass / return eTags, optimisticWrite conflict branch
     .concat(await require('./snapshot-worker-check.js').run());   // N-086.1: the weekly Snapshots worker end to end against the fixture Graph, the Graph shim, failure paths, log hygiene, the workflow file
   clearTimeout(mcpWatchdog);

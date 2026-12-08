@@ -106,6 +106,7 @@ window.APP = {
     const firstPage = getAccessiblePages(_resolvedRole)[0].key;
     if (!handleDeepLink()) navigateTo(firstPage);
     bindDeepLinkListener(handleDeepLink);   // N-465
+    runActivityReminderClear();   // N-604: clears the user's own Activity Reminder from the bell once nothing is missing
   },
   showLogin() {
     document.getElementById('app-shell').style.display = 'none';

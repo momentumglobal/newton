@@ -55,6 +55,7 @@
       renderGhostBanner();
       setTimeout(() => initQuickLinks(role), 0);
       renderNotificationBell();
+      runActivityReminderClear();   // N-604: clears the user's own Activity Reminder from the bell once nothing is missing
 
       // Survey widget — survey respondent roles (N-332, CONFIG.SURVEY_RESPONDENT_ROLES)
       if (isSurveyRespondentRole(role)) {

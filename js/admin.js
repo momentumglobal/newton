@@ -360,6 +360,8 @@ async function buildSnapshotsTab() {
       Writes one row per active project into the <code>Snapshots</code> list for the current week —
       active pipelines, pipelines by stage, avg days open, placements, activity totals and flagged count.
       Running it again in the same week updates the existing rows rather than duplicating them.
+      Newton also writes last week's snapshots automatically every Monday at 09:00 UK time (N-086.1);
+      this button is for ad-hoc and current-week writes.
       Utilisation is not tracked per project — see N-115.
     </p>
     <button class="btn-primary" id="snapshot-btn"${act('writeSnapshotsNow')}>Write Snapshot Now</button>
@@ -370,94 +372,22 @@ async function buildSnapshotsTab() {
     </table>
   `;
 }
+// N-086.1: the write itself is writeSnapshotsForWeek() (api-snapshots.js), shared with the weekly worker.
+// This is the button: current week, progress text, status line.
 async function writeSnapshotsNow() {
   const btn    = document.getElementById('snapshot-btn');
   const status = document.getElementById('snapshot-status');
   status.style.display = 'none';
   setButtonLoading(btn, 'Loading data…');
   try {
-    
-    // Same-week 6-day offset, not a month-boundary crossing — safe local
-    // Date arithmetic, same pattern getWeekEnding() itself already uses.
-    const weekEnding    = getWeekEnding();
-    // N-090: UTC throughout. weekEnding is a 'YYYY-MM-DD' day string, and
-    // weekStart is compared as one against spDateIn(pl.OfferAcceptedDate)
-    // below — so derive it without ever touching a local getter.
-    // spDateOut → spDateIn is a deliberate round-trip: Date → canonical
-    // SharePoint string → safe day string. localDayISO() would be WRONG here:
-    // ws is UTC-midnight, and local getters would shift it under BST.
-    const weekStartDate = utcDateOnly(weekEnding);
-    weekStartDate.setUTCDate(weekStartDate.getUTCDate() - 6);
-    const weekStart = spDateIn(spDateOut(weekStartDate));
-
-    const [activeProjects, allRoles, allActivity, allPlacements, existing, stageRows, allHeadcount] = await Promise.all([
-      getProjects(true), getAllRoles(), getWeeklyActivity(null, null), getPlacements(null), getItems('Snapshots'),
-      getRoleStageHistory(), getAllHeadcount(),
-    ]);
-    // N-333: no row for the internal project — computeHealthTrend (cc-pages.js)
-    // sums every stored row, so skipping at write time keeps the trend client-only.
-    // N-362: likewise for no-dashboard projects (isKpiExcludedProject).
-    const projects = activeProjects.filter(p => !isKpiExcludedProject(p));
-    // N-274: the flag's stuck rule needs each role's Stage history.
-    const stageHistory = groupStageHistoryByRole(stageRows);
-    // N-309 (S-8): AvgDaysOpen is measured on open headcount. Filled is
-    // derived from ALL placements, never the snapshot week. No .catch on the
-    // headcount read: a stored metric must not silently fall back.
-    const fillMap = headcountFillMap(allPlacements);
-
-    for (let i = 0; i < projects.length; i++) {
-      const p = projects[i];
-      setButtonLoading(btn, `Writing ${i + 1} of ${projects.length}…`);
-
-      const roles   = allRoles.filter(r => String(r.ProjectIDLookupId) === String(p.id));
-      const roleIds = new Set(roles.map(r => String(r.id)));
-
-      const weekActivity = allActivity.filter(a =>
-        String(a.ProjectIDLookupId) === String(p.id) &&
-        a.WeekEndingDate && spDateIn(a.WeekEndingDate) === weekEnding);
-
-      // Full history, not week-windowed — isRoleFlagged() needs a role's
-      // entire activity to evaluate correctly (N-114; see computeSnapshotMetrics).
-      const roleActivityForFlagging = allActivity.filter(a =>
-        roleIds.has(String(a.RoleIDLookupId)));
-
-      const weekPlacements = allPlacements.filter(pl => {
-        const rid = String(pl.RoleIDLookupId || pl.RoleID || '');
-        if (!roleIds.has(rid) || !pl.OfferAcceptedDate) return false;
-        const d = spDateIn(pl.OfferAcceptedDate);
-        return d >= weekStart && d <= weekEnding;
-      });
-
-      // By RoleID, not ProjectID — immune to headcount/project drift.
-      const headcount = allHeadcount.filter(hc => roleIds.has(String(hc.RoleID)));
-      const metrics = computeSnapshotMetrics(roles, weekActivity, weekPlacements, roleActivityForFlagging, stageHistory, { headcount, fillMap });
-
-      const fields = {
-        Title:              `${p.CustomerName || 'Project ' + p.id} — wk ending ${weekEnding}`,
-        ProjectIDLookupId:  parseInt(p.id),
-        WeekEndingDate:     isoDate(weekEnding),
-        OpenRoles:          metrics.openRoles,
-        RolesByStage:       JSON.stringify(metrics.rolesByStage),
-        AvgDaysOpen:        metrics.avgDaysOpen,
-        PlacementsInPeriod: metrics.placementsInPeriod,
-        ActivityTotals:     JSON.stringify(metrics.activityTotals),
-        FlaggedCount:       metrics.flaggedCount,
-        Utilisation:        null,
-        CreatedAt:          new Date().toISOString(),
-      };
-
-      const match = existing.find(s =>
-        String(s.ProjectIDLookupId) === String(p.id) &&
-        s.WeekEndingDate && spDateIn(s.WeekEndingDate) === weekEnding);
-
-      if (match) await updateItem('Snapshots', match.id, fields);
-      else       await createItem('Snapshots', fields);
-    }
+    const res = await writeSnapshotsForWeek(getWeekEnding(), {
+      onProgress: p => { if (p.phase === 'write') setButtonLoading(btn, `Writing ${p.index} of ${p.total}…`); },
+    });
 
     clearButtonLoading(btn);
     status.classList.add('form-status--ok');
     status.classList.remove('form-status--error');
-    status.textContent   = `Wrote snapshots for ${projects.length} project${projects.length === 1 ? '' : 's'} (week ending ${weekEnding}).`;
+    status.textContent   = `Wrote snapshots for ${res.written} project${res.written === 1 ? '' : 's'} (week ending ${res.weekEnding}).`;
     status.style.display = 'block';
     await renderAdminTab('snapshots');
   } catch (e) {

@@ -840,7 +840,7 @@ function buildAnomalyAckFields({ checkType, subjectKey, signature, note }, email
 
 // ── Role flag helpers (shared by cc-pages.js, buildScorecardCards,
 //    mobile-scorecards.js, index.html and computeSnapshotMetrics) ──
-// Snapshots contract list (N-086's flow mirrors it) — values deliberately
+// Snapshots contract list (read by computeSnapshotMetrics; no flow mirrors it any more, N-086.1) — values deliberately
 // left as-is (N-305): 'Placed' is legacy/dead; 'Closed' is live since N-306
 // and 'Hired' is kept as its pre-migration value — harmless, because the
 // pinned assertion intersects with ROLE_STAGES. Over real stage values
@@ -1296,10 +1296,12 @@ function buildProjectScorecards({ customers, roles, projectMap, activity52, plac
 // CONTRACT: openRoles / avgDaysOpen MUST derive from ACTIVE_STAGES, not
 // any other "active stage" list in the codebase (dashboards use
 // utils.js:isOpenPipelineStage(), which is pinned set-equal to this list
-// over CONFIG.ROLE_STAGES (N-305) — do not swap it in here). N-086's
-// flow reimplements this same "open role" definition and cannot read this
-// file, so this function is the one place the contract is authoritative
-// from — keep it that way.
+// over CONFIG.ROLE_STAGES (N-305) — do not swap it in here). N-086.1: the
+// Admin "Write Snapshot Now" button and the weekly GitHub Actions worker
+// both reach this function through writeSnapshotsForWeek() (api-snapshots.js
+// -> snapshotRowForProject(), snapshots-logic.js). No other implementation of
+// this definition may exist (N-086's Power Automate flow was one, and was
+// dropped for it) — keep it that way.
 //
 // RolesByStage deliberately excludes 'Closed' (pre-N-306: 'Hired') and
 // 'Cancelled' (N-111) —

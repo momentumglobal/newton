@@ -31,7 +31,7 @@ var INTERNAL_KPI_CONSUMERS = [
   { file: 'cc-pages.js',                 fn: '_ccHealthCardsHTML',             call: 'scorecardCustomers' },   // N-391
   { file: 'analytics.js',                fn: 'scorecardCustomers',             call: 'isKpiExcludedProject' }, // N-391
   { file: 'home-banner.js',              fn: 'refreshCCBanner',                call: 'excludeInternalProjectData' },
-  { file: 'admin.js',                    fn: 'writeSnapshotsNow',              call: 'isKpiExcludedProject' },
+  { file: 'api-snapshots.js',            fn: 'writeSnapshotsForWeek',         call: 'isKpiExcludedProject' },   // N-086.1 (was admin.js writeSnapshotsNow)
   { file: 'api-orgchart.js',             fn: 'getProjectsByCSD',               call: 'isInternalProject' },
   { file: 'org-chart.js',                fn: 'showPlaceholderForm',            call: 'isInternalProject' },
 ];

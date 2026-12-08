@@ -28,7 +28,7 @@ var GRAPH_CRUD_NAMES = ['getItems', 'getItem', 'createItem', 'updateItem', 'dele
 // Per-file direct Graph CRUD call counts (R3-1 baseline, 18 Nov 2026). Lower an entry
 // (or delete it at 0) in the same change that moves calls into an api-*.js file.
 var GRAPH_CRUD_BASELINE = {
-  'admin.js': 19,
+  'admin.js': 16,   // N-086.1: the Snapshots write loop moved to api-snapshots.js (was 19)
   'briefing-pack.js': 1,
   'cc-pages.js': 4,
   'checklists.js': 1,

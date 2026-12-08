@@ -115,6 +115,8 @@ const SOURCE_FILES = [
   path.join(JS_DIR, 'list-controls.js'),
   path.join(JS_DIR, 'pages-model.js'),
   path.join(JS_DIR, 'analytics.js'),
+  path.join(JS_DIR, 'snapshots-logic.js'),   // N-086.1: pure weekly Snapshots row rules (declarations only; calls utils.js / analytics.js at run time)
+  path.join(JS_DIR, 'api-snapshots.js'),     // N-086.1: writeSnapshotsForWeek (declarations only; Graph calls run only when called)
   path.join(JS_DIR, 'sla-targets.js'),      // N-473: SLA targets / editor helpers; loads before sla-engine.js and rejection-engine.js
   path.join(JS_DIR, 'sla-engine.js'),       // N-473: SLA calc engine, panel model, roll-up
   path.join(JS_DIR, 'rejection-engine.js'), // N-473: Rejection Intelligence engine and view model
@@ -251,6 +253,7 @@ const SOURCE_FILES = [
   path.join(TESTS_DIR, 'assert-onboarding-team.js'),    // N-502
   path.join(TESTS_DIR, 'assert-onboarding-reminders.js'), // N-503
   path.join(TESTS_DIR, 'assert-long-functions.js'),     // N-477
+  path.join(TESTS_DIR, 'assert-snapshots.js'),          // N-086.1 (pure parts + source guards; the worker, its shim and the workflow are tests/snapshot-worker-check.js)
 ];
 // N-259: starter-folder-logic.js (pure) loads straight after checklist-logic.js, which it calls.
 // N-361: project-team.js (pure) loads straight after permissions.js; assert-project-team.js is the last assertion file.
@@ -325,6 +328,7 @@ sandbox.REPO_FILES = {
   mcpReadme: _readIfExists(path.join(ROOT_DIR, 'mcp', 'README.md')),
   mcpServerCore: _readIfExists(path.join(ROOT_DIR, 'mcp', 'bootstrap', 'server-core.js')),
   mcpLoader: _readIfExists(path.join(ROOT_DIR, 'mcp', 'bootstrap', 'loader.js')),   // N-547: GUIDE_FILES must match MCP_GUIDE_FILES
+  snapshotWorker: _readIfExists(path.join(ROOT_DIR, 'tools', 'snapshot-worker.js')),   // N-086.1: assert-snapshots.js checks it holds no metric logic
 };
 
 // N-393: lint-mcp.js / assert-mcp.js scan the Newton for Claude tools file's source text.
@@ -428,7 +432,8 @@ const mcpWatchdog = setTimeout(() => {
     .concat(await require('./placement-clash-check.js').run())   // N-582: createPlacement / updatePlacement clash mapping, optimisticWrite noRetry, writer call sites
     .concat(await require('./role-headcount-delete-check.js').run())   // N-586: deleteRoleHeadcount - cascade, placement refusal, part-way failure + retry
     .concat(await require('./schema-write-only-check.js').run())   // N-587: Schema Check known write-only columns - expected, Missing if deleted, legacy still Unexpected
-    .concat(await require('./concurrency-check.js').run());   // N-571: If-Match on the wire, ConflictError, writers pass / return eTags, optimisticWrite conflict branch
+    .concat(await require('./concurrency-check.js').run())   // N-571: If-Match on the wire, ConflictError, writers pass / return eTags, optimisticWrite conflict branch
+    .concat(await require('./snapshot-worker-check.js').run());   // N-086.1: the weekly Snapshots worker end to end against the fixture Graph, the Graph shim, failure paths, log hygiene, the workflow file
   clearTimeout(mcpWatchdog);
   for (const c of mcpChecks) {
     if (c.ok) {

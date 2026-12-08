@@ -1,0 +1,60 @@
+name: Weekly Snapshots (N-086.1)
+
+# Writes one Snapshots row per active project for the week that has just ended, every Monday at 09:00
+# UK time. The write is js/api-snapshots.js writeSnapshotsForWeek() - the same function the Admin
+# "Write Snapshot Now" button calls - run by tools/snapshot-worker.js. No second implementation.
+#
+# cron is UTC only: 09:00 UK is 08:00 UTC in BST and 09:00 UTC in GMT. Both lines fire; the first step
+# lets only the run whose London hour is 09 continue. Re-running is safe: rows are updated, not added.
+#
+# This repo is public, so these logs are public: the worker logs the week, counts and project ids only.
+# Failure emails go to whoever last edited the schedule lines below. GitHub disables scheduled workflows
+# after 60 days without repo activity and sends no email when it does (see the N-086.1 build guide).
+on:
+  schedule:
+    - cron: '0 8 * * 1'
+    - cron: '0 9 * * 1'
+  workflow_dispatch:
+    inputs:
+      week_ending:
+        description: 'Optional week ending (a Sunday, YYYY-MM-DD). Blank = the Sunday just gone.'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: snapshots-weekly
+  cancel-in-progress: false
+
+jobs:
+  write-snapshots:
+    runs-on: ubuntu-latest
+    env:
+      TZ: Europe/London
+    steps:
+      - name: Only the 09:00 London run continues (scheduled runs)
+        id: gate
+        run: |
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "$(date +%H)" != "09" ]; then
+            echo "London hour is $(date +%H), not 09: the other cron line handles this week."
+            echo "go=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Checkout
+        if: steps.gate.outputs.go == 'true'
+        uses: actions/checkout@v5
+      - name: Setup Node
+        if: steps.gate.outputs.go == 'true'
+        uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - name: Write snapshots
+        if: steps.gate.outputs.go == 'true'
+        env:
+          NEWTON_WORKER_CLIENT_ID: ${{ vars.NEWTON_WORKER_CLIENT_ID }}
+          NEWTON_WORKER_CLIENT_SECRET: ${{ secrets.NEWTON_WORKER_CLIENT_SECRET }}
+          WEEK_ENDING: ${{ github.event.inputs.week_ending }}
+        run: node tools/snapshot-worker.js

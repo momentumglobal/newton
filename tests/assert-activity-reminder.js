@@ -234,13 +234,59 @@ ASSERTIONS.push(
       _assertEqual(calls(ALL_SOURCES['home.js']), 1, 'AC14 home.js starts it once');
       _assertEqual(Object.keys(ALL_SOURCES).filter(k => !['api-activity-reminder.js', 'app.js', 'home.js'].includes(k) && calls(ALL_SOURCES[k]) > 0), [], 'AC14 no other caller');
       const strip = s => (typeof _vendorStripJsComments === 'function' ? [].concat(_vendorStripJsComments(s)).join('\n') : s);   // lint-vendor.js loads first under run.js
-      const api = strip(ALL_SOURCES['api-activity-reminder.js']);
+      // N-605 baseline shift (deliberate): the file now also holds writeActivityRemindersForWeek, the worker's create. N-604 AC15
+      // ("nothing here writes a Notifications row") becomes: the page runner still only clears, the writer only creates, and no
+      // page-side file calls the writer.
+      const apiAll = strip(ALL_SOURCES['api-activity-reminder.js']);
+      const cut = apiAll.indexOf('async function writeActivityRemindersForWeek');
+      _assertEqual(cut > 0, true, 'AC15 the writer is declared after the runner');
+      const api = apiAll.slice(0, cut), writer = apiAll.slice(cut);
       _assertEqual(/createItem\s*\(|fireNotification\s*\(|deleteItem\s*\(/.test(api), false, 'AC15 the runner creates and deletes nothing');
       _assertEqual((api.match(/updateItem\s*\(/g) || []).length, 1, 'AC15 its only write is the one clearing update');
       _assertEqual(/Status:\s*'cleared'/.test(api), true, 'AC15 which sets Status to cleared');
+      _assertEqual((writer.match(/createItem\s*\(/g) || []).length, 1, 'N-605 AC10 the writer has exactly one create');
+      _assertEqual(/createItem\('Notifications'/.test(writer), true, 'N-605 AC10 into Notifications');
+      _assertEqual(/updateItem\s*\(|deleteItem\s*\(|fireNotification\s*\(/.test(writer), false, 'N-605 AC10 the writer edits, clears and deletes nothing');
+      _assertEqual(/activityReminderPlan\s*\(/.test(writer), true, 'N-605 AC9 the writer takes who and what from activityReminderPlan');
+      const callers = Object.keys(ALL_SOURCES).filter(k => k !== 'api-activity-reminder.js' && /\bwriteActivityRemindersForWeek\b/.test(ALL_SOURCES[k]));
+      _assertEqual(callers, [], 'N-605 AC10 no page file, shell script or other module references the writer');
+      if (typeof REPO_FILES !== 'undefined' && REPO_FILES.reminderWorker !== undefined) {
+        _assertEqual(/writeActivityRemindersForWeek\(/.test(REPO_FILES.reminderWorker), true, 'N-605 tools/reminder-worker.js is the one caller');
+      }
       const pure = strip(ALL_SOURCES['activity-reminder.js']), pureCfg = strip(ALL_SOURCES['activity-reminder-config.js']);
       _assertEqual(/createItem\s*\(|fireNotification\s*\(|updateItem\s*\(|getItems\s*\(/.test(pure), false, 'AC14 the logic file touches no Graph helper');
       _assertEqual(/document\.|window\.|localStorage|sessionStorage/.test(pure + pureCfg), false, 'AC14 pure files use no DOM or storage');
+    },
+  }
+);
+
+ASSERTIONS.push(
+  {
+    name: 'N-605 AC13 the skipped week (AR-D12): activityReminderWeekSkipped, the SKIP_WEEKS config and its load check; the plan never reads it',
+    fn: function () {
+      _assertEqual(CONFIG.ACTIVITY_REMINDER.SKIP_WEEKS, ['2027-01-03'], 'AC13 the week of Fri 1 Jan 2027');
+      _assertEqual(activityReminderWeekSkipped('2027-01-03'), true, 'AC13 3 Jan 2027 is skipped');
+      ['2026-12-27', '2027-01-10', '2026-12-13', '2027-01-02', '', null, undefined].forEach(w =>
+        _assertEqual(activityReminderWeekSkipped(w), false, 'AC13 not skipped: ' + w));
+      const good = CONFIG.ACTIVITY_REMINDER;
+      const bad = list => Object.assign({}, good, { SKIP_WEEKS: list });
+      const throws = (cfg, label) => {
+        let t = null; try { activityReminderConfigCheck(cfg); } catch (e) { t = e; }
+        _assertEqual(!!t, true, 'AC13 throws: ' + label);
+      };
+      _assertEqual(activityReminderConfigCheck(bad([])), true, 'AC13 an empty list is fine');
+      _assertEqual(activityReminderConfigCheck(bad(['2026-12-27', '2027-01-03'])), true, 'AC13 two sorted Sundays are fine');
+      throws(bad(['2027-01-01']), 'a Friday');
+      throws(bad(['2027-02-30']), 'a day that does not exist');
+      throws(bad(['03/01/2027']), 'a malformed day');
+      throws(bad(['2027-01-03', '2026-12-27']), 'unsorted');
+      throws(bad(['2027-01-03', '2027-01-03']), 'duplicated');
+      throws(bad('2027-01-03'), 'a string, not a list');
+      throws(bad(undefined), 'no list');
+      // The plan decides for any week it is given: only the worker's default-week path honours the skip list.
+      const p = activityReminderPlan({ roles: [_artRole(1, 'Sourcing', _ART_A)], weekRows: [], week: '2027-01-03' });
+      _assertEqual(p.send.length, 1, 'AC13 the plan still plans a skipped week when it is asked to');
+      _assertEqual(p.send[0].body, 'You have 1 role with no activity logged for week 53 (w/e 3 Jan).', 'AC13 and says week 53');
     },
   }
 );

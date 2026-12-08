@@ -27,11 +27,15 @@ CONFIG.ACTIVITY_REMINDER = {
   MONTHS: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
   LINK: 'reporting.html#activity',
   TONE: 'attention',
+  // Week-ending Sundays the Friday worker sends nothing for (AR-D12, N-605): nobody is working the week of Fri 1 Jan 2027.
+  // Sorted, unique, Sundays only (the check below). A worker run that names the week by hand bypasses this list.
+  SKIP_WEEKS: ['2027-01-03'],
   STALE_WEEKS: 1,
 };
 
-// Throws on a broken block: a band stage that is not a role stage, an inverted band, text without its count, a bad
-// stale window. Run at load, like slaEngineConfigCheck. Returns true.
+// Throws on a broken block: a band stage that is not a role stage, an inverted band, text without its count, a skip week that
+// is not a Sunday (or is unsorted or repeated), a bad stale window. Run at load, like slaEngineConfigCheck, so it calls
+// addDaysISO / sundayOnOrAfterISO (utils.js), which every shell and the worker load first. Returns true.
 function activityReminderConfigCheck(cfg = CONFIG.ACTIVITY_REMINDER) {
   const stages = CONFIG.ROLE_STAGES;
   const band = CONFIG.SLA && CONFIG.SLA.ENGINE && CONFIG.SLA.ENGINE.activeWeekBand;
@@ -52,6 +56,11 @@ function activityReminderConfigCheck(cfg = CONFIG.ACTIVITY_REMINDER) {
     throw new Error('ACTIVITY_REMINDER: MONTHS must be 12 non-empty month names');
   }
   if (!cfg.LINK || !cfg.TONE) throw new Error('ACTIVITY_REMINDER: LINK and TONE are required');
+  const skip = cfg.SKIP_WEEKS;
+  if (!Array.isArray(skip) || !skip.every((d, i) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && addDaysISO(d, 0) === d &&
+      sundayOnOrAfterISO(d) === d && (i === 0 || skip[i - 1] < d))) {
+    throw new Error('ACTIVITY_REMINDER.SKIP_WEEKS must be a sorted list of unique Sundays (YYYY-MM-DD)');
+  }
   if (!Number.isInteger(cfg.STALE_WEEKS) || cfg.STALE_WEEKS < 0) throw new Error('ACTIVITY_REMINDER.STALE_WEEKS must be an integer >= 0');
   return true;
 }

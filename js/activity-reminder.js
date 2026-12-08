@@ -51,6 +51,12 @@ function activityReminderBody(n, week) {
     .replace(/\{date\}/g, () => label.date);
 }
 
+// True when the Friday worker sends nothing for this week-ending Sunday (CONFIG.ACTIVITY_REMINDER.SKIP_WEEKS, AR-D12). The
+// plan never reads it: only the worker's default-week path does, so an explicit week always plans.
+function activityReminderWeekSkipped(week) {
+  return (CONFIG.ACTIVITY_REMINDER.SKIP_WEEKS || []).includes(String(week === undefined || week === null ? '' : week));
+}
+
 // The week (a Sunday, 'YYYY-MM-DD') a reminder key is for, or null when the key is not one of ours or does not parse.
 function activityReminderWeekOfKey(key) {
   const R = CONFIG.ACTIVITY_REMINDER;

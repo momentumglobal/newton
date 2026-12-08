@@ -123,6 +123,17 @@ ASSERTIONS.push(
         const w = REPO_FILES.snapshotWorker;
         _assertEqual(/ACTIVE_STAGES|computeSnapshotMetrics|isRoleFlagged|RolesByStage/.test(w.replace(/^\s*\/\/.*$/gm, '')), false, 'the worker holds no metric or stage logic');
       }
+      // N-605: the shared core and the reminder worker hold no metric, stage or reminder logic either.
+      const bare = s => s.replace(/^\s*\/\/.*$/gm, '');
+      if (typeof REPO_FILES !== 'undefined' && REPO_FILES.workerCore !== undefined) {
+        _assertEqual(REPO_FILES.workerCore.length > 0, true, 'tools/worker-core.js exists');
+        _assertEqual(/ACTIVE_STAGES|computeSnapshotMetrics|isRoleFlagged|RolesByStage|activityReminder|ROLE_STAGES/.test(bare(REPO_FILES.workerCore)), false, 'the shared core holds no metric, stage or reminder logic');
+      }
+      if (typeof REPO_FILES !== 'undefined' && REPO_FILES.reminderWorker !== undefined) {
+        _assertEqual(REPO_FILES.reminderWorker.length > 0, true, 'tools/reminder-worker.js exists');
+        const r = bare(REPO_FILES.reminderWorker);
+        _assertEqual(/ACTIVE_STAGES|ROLE_STAGES|activityReminderPlan|activityReminderBody|activityReminderStages|activityReminderKey|computeSnapshotMetrics|isRoleFlagged|TalentPartner|\.Stage\b|You have/.test(r), false, 'the reminder worker holds no stage, plan, key or row-text logic');
+      }
       _assertEqual(/N-086\.1/.test(ALL_SOURCES['analytics.js']), true, 'the analytics.js CONTRACT note names N-086.1');
     },
   },

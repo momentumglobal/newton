@@ -332,6 +332,8 @@ sandbox.REPO_FILES = {
   mcpReadme: _readIfExists(path.join(ROOT_DIR, 'mcp', 'README.md')),
   mcpServerCore: _readIfExists(path.join(ROOT_DIR, 'mcp', 'bootstrap', 'server-core.js')),
   mcpLoader: _readIfExists(path.join(ROOT_DIR, 'mcp', 'bootstrap', 'loader.js')),   // N-547: GUIDE_FILES must match MCP_GUIDE_FILES
+  workerCore: _readIfExists(path.join(ROOT_DIR, 'tools', 'worker-core.js')),   // N-605: assert-snapshots.js checks the shared core holds no row logic
+  reminderWorker: _readIfExists(path.join(ROOT_DIR, 'tools', 'reminder-worker.js')),   // N-605: ...nor does the Friday reminder worker; assert-activity-reminder.js checks it is the writer's only caller
   snapshotWorker: _readIfExists(path.join(ROOT_DIR, 'tools', 'snapshot-worker.js')),   // N-086.1: assert-snapshots.js checks it holds no metric logic
 };
 
@@ -438,7 +440,8 @@ const mcpWatchdog = setTimeout(() => {
     .concat(await require('./schema-write-only-check.js').run())   // N-587: Schema Check known write-only columns - expected, Missing if deleted, legacy still Unexpected
     .concat(await require('./activity-reminder-check.js').run())   // N-604: runActivityReminderClear against stubbed Graph helpers - reads, clears, stale weeks, ghost, never throws
     .concat(await require('./concurrency-check.js').run())   // N-571: If-Match on the wire, ConflictError, writers pass / return eTags, optimisticWrite conflict branch
-    .concat(await require('./snapshot-worker-check.js').run());   // N-086.1: the weekly Snapshots worker end to end against the fixture Graph, the Graph shim, failure paths, log hygiene, the workflow file
+    .concat(await require('./snapshot-worker-check.js').run())   // N-086.1: the weekly Snapshots worker end to end against the fixture Graph, the Graph shim, failure paths, log hygiene, the workflow file
+    .concat(await require('./reminder-worker-check.js').run());   // N-605: the Friday reminder worker end to end against the fixture Graph, its shim, the skipped week, dry run, failure paths, log hygiene, the workflow file
   clearTimeout(mcpWatchdog);
   for (const c of mcpChecks) {
     if (c.ok) {

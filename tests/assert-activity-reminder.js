@@ -2,7 +2,7 @@
 // (activity-reminder.js), CONFIG.ACTIVITY_REMINDER and its load check, and source guards for the page wiring.
 // Loads after tests/assert-onboarding-reminders.js. The Graph runner (api-activity-reminder.js) is async, so it is
 // tests/activity-reminder-check.js. Source guards skip under tests/index.html, where ALL_SOURCES / ALL_HTML are not defined.
-// Spec: specs/N-604.md.
+// Spec: specs/N-604.md (and its Addendum 1: the week in the body, AC16-AC19).
 
 const _ART_WEEK = '2026-12-13';          // a Sunday; the Friday it is sent is 2026-12-11
 const _ART_A = 'ann@mg.test', _ART_B = 'ben@mg.test', _ART_C = 'cat@mg.test';
@@ -92,11 +92,13 @@ ASSERTIONS.push(
       const p = _artPlan(roles);
       _assertEqual(p.send.map(s => [s.email, s.n]), [[_ART_A, 2], [_ART_B, 1]], 'AC8 one item each, n = missing roles');
       _assertEqual(_artFor(p, _ART_A).roleIds, ['2', '10'], 'AC8 role ids ascending (numeric, not text)');
-      _assertEqual(_artFor(p, _ART_A).body, 'You have 2 roles with no activity logged for this week.', 'AC8 plural text');
-      _assertEqual(_artFor(p, _ART_B).body, 'You have 1 role with no activity logged for this week.', 'AC8 singular text');
+      _assertEqual(_artFor(p, _ART_A).body, 'You have 2 roles with no activity logged for week 50 (w/e 13 Dec).', 'AC8 plural text');
+      _assertEqual(_artFor(p, _ART_B).body, 'You have 1 role with no activity logged for week 50 (w/e 13 Dec).', 'AC8 singular text');
       p.send.forEach(s => _assertEqual(/Secret|Customer|Engineer|@|Role \d/.test(s.body), false, 'AC8 no record data in the body'));
-      _assertEqual(activityReminderBody(1), CONFIG.ACTIVITY_REMINDER.TEXT.one, 'AC8 body(1) is TEXT.one');
-      _assertEqual(activityReminderBody(7), 'You have 7 roles with no activity logged for this week.', 'AC8 body(7)');
+      _assertEqual(activityReminderBody(1, _ART_WEEK), 'You have 1 role with no activity logged for week 50 (w/e 13 Dec).', 'AC8 body(1) is TEXT.one filled');
+      _assertEqual(activityReminderBody(7, _ART_WEEK), 'You have 7 roles with no activity logged for week 50 (w/e 13 Dec).', 'AC8 body(7)');
+      _assertEqual(activityReminderBody(3, '2026-12-11'), null, 'AC8 body: a Friday is not a week-ending Sunday');
+      _assertEqual(activityReminderBody(3), null, 'AC8 body: no week');
       p.send.forEach(s => _assertEqual([s.type, s.link, s.tone], ['activityReminder', 'reporting.html#activity', 'attention'], 'AC8 type, link and tone come from CONFIG'));
     },
   },
@@ -126,6 +128,7 @@ ASSERTIONS.push(
       _assertEqual(_artPlan(roles, rows, { email: 'nobody@mg.test' }), { send: [], keep: [] }, 'AC10 unknown email');
       _assertEqual(JSON.stringify([roles, rows]), before, 'AC10 inputs not mutated');
       _assertEqual(activityReminderPlan({ roles: roles, weekRows: rows }), { send: [], keep: [] }, 'AC10 no week: nothing');
+      ['2026-12-11', 'soon', '2026-02-30'].forEach(w => _assertEqual(activityReminderPlan({ roles: roles, weekRows: rows, week: w }), { send: [], keep: [] }, 'AC10 not a Sunday day string: nothing (' + w + ')'));
       _assertEqual(activityReminderPlan(), { send: [], keep: [] }, 'AC10 no options: nothing');
       _assertEqual(activityReminderPlan({ roles: null, weekRows: null, week: _ART_WEEK }), { send: [], keep: [] }, 'AC10 null lists');
     },
@@ -154,6 +157,12 @@ ASSERTIONS.push(
       throws(bad({ TEXT: { many: 'You have {n}' } }), 'TEXT.one missing');
       throws(bad({ STALE_WEEKS: -1 }), 'negative STALE_WEEKS');
       throws(bad({ STALE_WEEKS: 1.5 }), 'fractional STALE_WEEKS');
+      throws(bad({ TEXT: { one: 'You have 1 role for week {week}.', many: 'You have {n} roles for week {week} (w/e {date}).' } }), 'TEXT.one without {date}');
+      throws(bad({ TEXT: { one: 'You have 1 role (w/e {date}).', many: 'You have {n} roles for week {week} (w/e {date}).' } }), 'TEXT.one without {week}');
+      throws(bad({ TEXT: { one: 'You have 1 role for week {week} (w/e {date}).', many: 'You have {n} roles for week {week}.' } }), 'TEXT.many without {date}');
+      throws(bad({ MONTHS: good.MONTHS.slice(0, 11) }), 'MONTHS with 11 names');
+      throws(bad({ MONTHS: good.MONTHS.map((m, i) => i === 8 ? '' : m) }), 'MONTHS with an empty name');
+      throws(bad({ MONTHS: undefined }), 'no MONTHS');
       throws(bad({ TYPE: '' }), 'no TYPE');
       throws(bad({ LINK: '' }), 'no LINK');
       throws(null, 'no block');
@@ -165,6 +174,42 @@ ASSERTIONS.push(
         throws(good, 'an inverted band');
       } finally { CONFIG.SLA.ENGINE.activeWeekBand = band; }
       _assertEqual(activityReminderConfigCheck(), true, 'AC13 restored');
+    },
+  },
+  {
+    name: 'N-604 AC16 the week label: ISO week number (independent check) and a fixed-month date; null unless a Sunday day string',
+    fn: function () {
+      _assertEqual(activityReminderWeekLabel('2026-12-13'), { num: 50, date: '13 Dec' }, 'AC16 the example');
+      _assertEqual(activityReminderWeekLabel('2026-09-06'), { num: 36, date: '6 Sep' }, 'AC16 no leading zero, Sep not Sept');
+      _assertEqual(activityReminderWeekLabel('2026-12-27'), { num: 52, date: '27 Dec' }, 'AC16 week 52');
+      _assertEqual(activityReminderWeekLabel('2027-01-03'), { num: 53, date: '3 Jan' }, 'AC16 week 53 across the year end');
+      // The ISO week number by independent UTC maths (Thursday rule), for every Sunday of 2026 and 2027.
+      const isoWeek = (y, m, d) => {
+        const t = new Date(Date.UTC(y, m - 1, d)); t.setUTCDate(t.getUTCDate() + 4 - (t.getUTCDay() || 7));
+        return Math.ceil((((t - Date.UTC(t.getUTCFullYear(), 0, 1)) / 86400000) + 1) / 7);
+      };
+      let day = '2026-01-04', count = 0;
+      while (day < '2028-01-01') {
+        const [y, m, d] = day.split('-').map(Number);
+        const l = activityReminderWeekLabel(day);
+        _assertEqual(l.num, isoWeek(y, m, d), 'AC16 week number for ' + day);
+        _assertEqual(l.date, d + ' ' + CONFIG.ACTIVITY_REMINDER.MONTHS[m - 1], 'AC16 date for ' + day);
+        day = addDaysISO(day, 7); count++;
+      }
+      _assertEqual(count, 104, 'AC16 every Sunday of 2026 and 2027 was checked');
+      ['2026-12-11', '2026-12-14', '2026-12-13T00:00:00Z', '2026-02-29', '13 Dec 2026', '', null, undefined, 50].forEach(w => _assertEqual(activityReminderWeekLabel(w), null, 'AC16 null for ' + JSON.stringify(w)));
+      _assertEqual(CONFIG.ACTIVITY_REMINDER.MONTHS.length, 12, 'AC16 twelve months');
+    },
+  },
+  {
+    name: 'N-604 AC19 the body names the week and holds nothing from a record, whatever the clock or timezone',
+    fn: function () {
+      const p = _artPlan([_artRole(1, 'Sourcing', _ART_A, { Title: 'Secret Customer Lead Engineer' })]);
+      _assertEqual(p.send[0].body, 'You have 1 role with no activity logged for week 50 (w/e 13 Dec).', 'AC19 the example text');
+      _assertEqual(/this week|\{|\}|undefined|null|NaN/.test(p.send[0].body), false, 'AC19 no "this week", no unfilled token');
+      _assertEqual(p.send[0].key.endsWith(':' + _ART_WEEK), true, 'AC19 the key still carries the Sunday');
+      // The same Sunday gives the same text however the plan is asked (worker: everyone; client: one person).
+      _assertEqual(_artPlan([_artRole(1, 'Sourcing', _ART_A)], [], { email: _ART_A }).send[0].body, p.send[0].body, 'AC19 filtered and unfiltered agree');
     },
   },
   {

@@ -8,18 +8,23 @@
 // fixed text plus a count: never a role, project, name or email (AR decision, Chris, 8 Dec 2026).
 //   KEY_PREFIX / TYPE   TriggerKey = <KEY_PREFIX>:<TYPE>:<lower email>:<week ending Sunday>. TYPE is the Notifications
 //                       TriggerType; the Power Automate condition in N-606 matches it exactly (case-sensitive).
-//   TEXT                the fixed body; {n} = the number of roles with no activity logged.
+//   TEXT                the fixed body. {n} = the number of roles with no activity logged, {week} = the ISO week number,
+//                       {date} = the week-ending Sunday as '13 Dec' (N-604 addendum 1: the body names the week, not "this week").
+//   MONTHS              the month names {date} uses. Fixed here, not toLocaleDateString: the browser and the GitHub runner must
+//                       build the identical body (ICU differs, e.g. Sep / Sept).
 //   LINK                the bell row's DeepLink (the Log Activity page). The Teams card button target is N-606's.
 //   STALE_WEEKS         a reminder for a week more than this many weeks before the current one is cleared on the next
-//                       page load even if roles are still missing, so the bell never fills with old Fridays.
+//                       page load even if roles are still missing, so the bell never fills with old Fridays. (A reminder is also
+//                       cleared as soon as a newer week's reminder is in the bell, whatever this says: api-activity-reminder.js.)
 
 CONFIG.ACTIVITY_REMINDER = {
   KEY_PREFIX: 'ar',
   TYPE: 'activityReminder',
   TEXT: {
-    one:  'You have 1 role with no activity logged for this week.',
-    many: 'You have {n} roles with no activity logged for this week.',
+    one:  'You have 1 role with no activity logged for week {week} (w/e {date}).',
+    many: 'You have {n} roles with no activity logged for week {week} (w/e {date}).',
   },
+  MONTHS: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
   LINK: 'reporting.html#activity',
   TONE: 'attention',
   STALE_WEEKS: 1,
@@ -39,6 +44,12 @@ function activityReminderConfigCheck(cfg = CONFIG.ACTIVITY_REMINDER) {
   if (!cfg.KEY_PREFIX || !cfg.TYPE) throw new Error('ACTIVITY_REMINDER: KEY_PREFIX and TYPE are required');
   if (!cfg.TEXT || typeof cfg.TEXT.one !== 'string' || typeof cfg.TEXT.many !== 'string' || !cfg.TEXT.many.includes('{n}')) {
     throw new Error('ACTIVITY_REMINDER: TEXT.one and TEXT.many are required, and TEXT.many needs {n}');
+  }
+  if (![cfg.TEXT.one, cfg.TEXT.many].every(t => t.includes('{week}') && t.includes('{date}'))) {
+    throw new Error('ACTIVITY_REMINDER: TEXT.one and TEXT.many each need {week} and {date}');
+  }
+  if (!Array.isArray(cfg.MONTHS) || cfg.MONTHS.length !== 12 || !cfg.MONTHS.every(m => typeof m === 'string' && m)) {
+    throw new Error('ACTIVITY_REMINDER: MONTHS must be 12 non-empty month names');
   }
   if (!cfg.LINK || !cfg.TONE) throw new Error('ACTIVITY_REMINDER: LINK and TONE are required');
   if (!Number.isInteger(cfg.STALE_WEEKS) || cfg.STALE_WEEKS < 0) throw new Error('ACTIVITY_REMINDER.STALE_WEEKS must be an integer >= 0');

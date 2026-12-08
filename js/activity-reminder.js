@@ -1,7 +1,8 @@
 // js/activity-reminder.js — N-604 (AR-1, epic N-603 "Activity Reminder"): pure rules for the Friday weekly-activity reminder.
 //
 // No DOM, no network, nothing runs at load. Depends on config.js and activity-reminder-config.js (CONFIG.ACTIVITY_REMINDER,
-// CONFIG.SLA.ENGINE.activeWeekBand, CONFIG.ROLE_STAGES), api.js (tpList) and utils.js (spDateIn, addDaysISO, sundayOnOrAfterISO),
+// CONFIG.SLA.ENGINE.activeWeekBand, CONFIG.ROLE_STAGES), api.js (tpList) and utils.js (spDateIn, addDaysISO, sundayOnOrAfterISO,
+// getISOWeek),
 // all called at run time only. Loaded on reporting.html and index.html after activity-reminder-config.js, and by the Friday
 // worker (N-605), which passes the same plain arrays. Reads, writes and clearing live in api-activity-reminder.js; this file
 // only decides who is missing what. Pattern: pdp-reminders.js, onboarding-reminders.js.
@@ -10,7 +11,7 @@
 //   * a role is in scope while its Stage is in the SLA active-week band (Sourcing -> Final Interview), AR-D1;
 //   * a role-week is logged when ANY WeeklyActivity row exists for it, from any owner, all zeros included (AR-D2);
 //   * every owner of a missing role is reminded; a role with no owner is skipped; no other exclusions (AR-D4);
-//   * one digest per Talent Partner per week, a count in fixed text (the Notifications list is readable by everyone).
+//   * one digest per Talent Partner per week, a count and the week in fixed text (the Notifications list is readable by everyone).
 
 // The role stages a reminder is for: the SLA active-week band over CONFIG.ROLE_STAGES. Derived, never typed (lint-stage-arrays).
 // Deliberately not sla-engine.js slaStageBand, which would put that file on index.html and in the worker; a test pins the two equal.
@@ -28,10 +29,26 @@ function activityReminderKey(email, week) {
   return R.KEY_PREFIX + ':' + R.TYPE + ':' + _arEmail(email) + ':' + week;
 }
 
-// Fixed wording from CONFIG plus a count. Nothing from a record ever reaches the text.
-function activityReminderBody(n) {
+// The week a reminder is for, as it reads in the body: { num: ISO week number, date: '13 Dec' }, or null unless `week` is a real
+// Sunday day string. The number is getISOWeek(day), the same call weeklyFields makes for WeekNumber, so it always equals the
+// week the TP sees on the bulk grid. The month comes from CONFIG.ACTIVITY_REMINDER.MONTHS, not toLocaleDateString (ICU differs
+// between a browser and the GitHub runner), built from the day string's own parts (no UTC or BST shift).
+function activityReminderWeekLabel(week) {
+  const s = String(week === undefined || week === null ? '' : week);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || addDaysISO(s, 0) !== s || sundayOnOrAfterISO(s) !== s) return null;
+  return { num: getISOWeek(s), date: Number(s.slice(8, 10)) + ' ' + CONFIG.ACTIVITY_REMINDER.MONTHS[Number(s.slice(5, 7)) - 1] };
+}
+
+// Fixed wording from CONFIG plus a count and the week. Nothing from a record ever reaches the text. null when `week` is not a
+// Sunday day string. Replacer functions, so a `$` in a future text can never act as a replace pattern.
+function activityReminderBody(n, week) {
+  const label = activityReminderWeekLabel(week);
+  if (!label) return null;
   const T = CONFIG.ACTIVITY_REMINDER.TEXT;
-  return n === 1 ? T.one : T.many.replace('{n}', String(n));
+  return (n === 1 ? T.one : T.many)
+    .replace(/\{n\}/g, () => String(n))
+    .replace(/\{week\}/g, () => String(label.num))
+    .replace(/\{date\}/g, () => label.date);
 }
 
 // The week (a Sunday, 'YYYY-MM-DD') a reminder key is for, or null when the key is not one of ours or does not parse.
@@ -51,7 +68,8 @@ function activityReminderWeekOfKey(key) {
 //   opts: { roles, weekRows, week, email }
 //     roles     Roles rows (id, Stage, TalentPartner; TalentPartner may hold 'a@x.com;b@x.com')
 //     weekRows  WeeklyActivity rows for that week (read names: RoleIDLookupId or RoleID, WeekEndingDate)
-//     week      the Sunday the reminder is for, 'YYYY-MM-DD' (never read from the clock)
+//     week      the Sunday the reminder is for, 'YYYY-MM-DD' (never read from the clock); anything that is not a Sunday
+//               day string gives { send: [], keep: [] }
 //     email     optional: only this Talent Partner's item (the client); omitted = everyone (the worker)
 //   -> { send: [{ email, type, n, key, body, link, tone, roleIds }], keep: [key] }
 // Items are sorted by email and roleIds ascending, so the same input always gives the same output. roleIds is for tests and
@@ -60,7 +78,7 @@ function activityReminderPlan(opts) {
   const o = opts || {};
   const R = CONFIG.ACTIVITY_REMINDER;
   const none = { send: [], keep: [] };
-  if (!o.week) return none;
+  if (!o.week || !activityReminderWeekLabel(o.week)) return none;
   const only = _arEmail(o.email);
   const stages = activityReminderStages();
   const logged = new Set();
@@ -85,7 +103,7 @@ function activityReminderPlan(opts) {
     const roleIds = byTp.get(email).sort(byId);
     return {
       email, type: R.TYPE, n: roleIds.length, key: activityReminderKey(email, o.week),
-      body: activityReminderBody(roleIds.length), link: R.LINK, tone: R.TONE, roleIds,
+      body: activityReminderBody(roleIds.length, o.week), link: R.LINK, tone: R.TONE, roleIds,
     };
   });
   return { send, keep: send.map(s => s.key) };

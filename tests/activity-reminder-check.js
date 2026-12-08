@@ -5,8 +5,9 @@
 //
 // Each check builds a fresh vm context holding the REAL js/config.js, utils.js, headcount.js, graph-client.js, api.js,
 // activity-reminder-config.js, activity-reminder.js and api-activity-reminder.js, with the Graph reads and the one clearing
-// write replaced by an in-memory Notifications list. "Today" is Monday 2026-12-14, so this week's Sunday is 2026-12-20 and the
-// oldest week still checked (STALE_WEEKS = 1) is 2026-12-13. Nothing touches a network.
+// write replaced by an in-memory Notifications list. "Today" is Monday 2026-12-14 unless a check sets opts.today, so this week's
+// Sunday is 2026-12-20 and the oldest week still checked (STALE_WEEKS = 1) is 2026-12-13. Nothing touches a network.
+// Addendum 1 (8 Dec 2026): only the newest reminder stays; an earlier week's reminder is cleared with no read for it (AC17).
 //
 // run() resolves [{ name, ok, message }].
 'use strict';
@@ -30,7 +31,7 @@ function note(id, email, key, extra) {
 const role = (id, stage, tp) => ({ id: String(id), Stage: stage, TalentPartner: tp });
 const act = (roleId, week) => ({ RoleIDLookupId: String(roleId), WeekEndingDate: week + 'T00:00:00Z' });
 
-// opts: { notes, roles, weekRows: { week: [rows] }, email, ghost, notesThrows, rolesThrows }
+// opts: { notes, roles, weekRows: { week: [rows] }, email, today, ghost, notesThrows, rolesThrows }
 function makeCtx(opts = {}) {
   const log = { reads: [], roleReads: 0, weekReads: [], updates: [], bells: 0, ghostGate: 0 };
   const sb = { console: { log() {}, warn() {}, error() {}, debug() {}, info() {} }, navigator: { userAgent: 'test-agent' }, setTimeout, clearTimeout };
@@ -39,7 +40,7 @@ function makeCtx(opts = {}) {
   ['config.js', 'utils.js', 'headcount.js', 'graph-client.js', 'api.js', 'activity-reminder-config.js', 'activity-reminder.js', 'api-activity-reminder.js'].forEach(load);
   const notes = (opts.notes || []).map(n => Object.assign({}, n));
   Object.assign(sb, {
-    localDayISO: () => '2026-12-14',
+    localDayISO: () => opts.today || '2026-12-14',
     getCurrentUser: () => ({ email: opts.email === undefined ? 'Ann@MG.test' : opts.email }),
     getGhostUser: () => !!opts.ghost,
     _ensureGhostGate: async () => { log.ghostGate++; },
@@ -113,15 +114,46 @@ async function run() {
     eq([edge.__log.updates, edge.__log.weekReads], [[], [WK]], 'the previous week is evaluated, and still missing');
   });
 
-  await check('AC12 two weeks: only the one with nothing missing is cleared; roles are read once', async () => {
+  await check('AC17 two weeks: the older reminder is superseded and cleared with no read for it; the newest is judged on its own', async () => {
     const W2 = '2026-12-20';
-    const sb = makeCtx({
-      notes: [note(1, ME, KEY(ME, WK)), note(2, ME, KEY(ME, W2))], roles: [role(1, 'Sourcing', ME)],
+    const still = makeCtx({
+      today: '2026-12-18', notes: [note(1, ME, KEY(ME, WK)), note(2, ME, KEY(ME, W2))], roles: [role(1, 'Sourcing', ME)],
       weekRows: { [WK]: [act(1, WK)], [W2]: [] },
     });
+    await still.runActivityReminderClear();
+    eq(still.__log.updates.map(u => u[1]), ['1'], 'the 13 Dec row cleared, the 20 Dec row kept while a role is missing');
+    eq([still.__log.roleReads, still.__log.weekReads], [1, [W2]], 'one roles read; only the newest week read');
+    eq(still.__notes.map(n => n.Status), ['cleared', 'active'], 'statuses');
+    const done = makeCtx({
+      today: '2026-12-18', notes: [note(1, ME, KEY(ME, WK)), note(2, ME, KEY(ME, W2))], roles: [role(1, 'Sourcing', ME)],
+      weekRows: { [W2]: [act(1, W2)] },
+    });
+    await done.runActivityReminderClear();
+    eq(done.__log.updates.map(u => u[1]).sort(), ['1', '2'], 'both cleared when the newest has nothing missing');
+    eq(done.__log.bells, 1, 'bell once');
+  });
+
+  await check('AC17 with no newer reminder the old one stays through the Sunday and goes from the Monday after (STALE_WEEKS 1)', async () => {
+    for (const today of ['2026-12-14', '2026-12-18', '2026-12-20']) {
+      const sb = makeCtx({ today, notes: [note(1, ME, KEY(ME, WK))], roles: [role(1, 'Sourcing', ME)], weekRows: {} });
+      await sb.runActivityReminderClear();
+      eq([today, sb.__log.updates], [today, []], 'still shown on ' + today);
+    }
+    const mon = makeCtx({ today: '2026-12-21', notes: [note(1, ME, KEY(ME, WK))], roles: [role(1, 'Sourcing', ME)], weekRows: {} });
+    await mon.runActivityReminderClear();
+    eq(mon.__log.updates.map(u => u[1]), ['1'], 'cleared on the first page load from Monday 21 Dec');
+    eq([mon.__log.roleReads, mon.__log.weekReads], [0, []], 'with no reads');
+  });
+
+  await check('AC17 a key that does not parse is never the newest; another person\'s newer reminder supersedes nothing', async () => {
+    const sb = makeCtx({
+      today: '2026-12-18',
+      notes: [note(1, ME, KEY(ME, WK)), note(2, ME, 'ar:activityReminder:ann@mg.test:nonsense'), note(3, OTHER, KEY(OTHER, '2026-12-20'))],
+      roles: [role(1, 'Sourcing', ME)], weekRows: { [WK]: [] },
+    });
     await sb.runActivityReminderClear();
-    eq(sb.__log.updates.map(u => u[1]), ['1'], 'week 1 cleared, week 2 kept');
-    eq([sb.__log.roleReads, sb.__log.weekReads.sort()], [1, [WK, W2]], 'one roles read, each week read once');
+    eq(sb.__log.updates, [], 'the 13 Dec row is the newest parsed row and is still missing: kept');
+    eq(sb.__notes.map(n => n.Status), ['active', 'active', 'active'], 'nothing else touched');
   });
 
   await check('AC12 a key that does not parse is left alone; so are other types and other people\'s rows', async () => {

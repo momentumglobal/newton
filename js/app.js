@@ -1,12 +1,13 @@
-// ── Mobile auto-detect redirect ───────────────────────────────────────
-// Redirect to mobile view if on a small screen OR if this session is
-// running inside the mobile app (flag set by mobile.html), unless the user
-// has explicitly opted out via "Switch to desktop view".
+// ── Mobile redirect (admin only, N-591) ───────────────────────────────
+// Mobile is for the Admin role only. This early check can only use the
+// newton_mobile flag (set by mobile.html; mobile-app.js clears it for a
+// non-admin). The small-screen check needs the role, so it runs in
+// APP.init once the role is resolved. "Switch to desktop view" opts out.
 (function () {
   var optedOut = sessionStorage.getItem('newton_force_desktop');
   var isApp    = false;
   try { isApp = localStorage.getItem('newton_mobile') === '1'; } catch (e) {}
-  if (!optedOut && (window.innerWidth < 768 || isApp)) {
+  if (!optedOut && isApp) {
     window.location.replace('mobile.html');
   }
 })();
@@ -89,13 +90,18 @@ window.APP = {
     const user = getCurrentUser();
     // Resolve full role from SharePoint on login — stored in _resolvedRole for the session
   _resolvedRole = await getEffectiveRole(user.email);
+    // N-591: a small screen goes to mobile.html for an admin only.
+    if (_resolvedRole === 'admin' && window.innerWidth < 768 && !sessionStorage.getItem('newton_force_desktop')) {
+      window.location.replace('mobile.html');
+      return;
+    }
     if (freshLogin && !window.location.hash) {   // N-374: a restored #link must not be sent Home
-      // If this session is the mobile app, return to mobile.html after the
-      // login round-trip instead of the desktop home.
+      // If this session is the mobile app (admin only), return to mobile.html
+      // after the login round-trip instead of the desktop home.
       var isAppLogin = false;
       try { isAppLogin = localStorage.getItem('newton_mobile') === '1'; } catch (e) {}
       var optedOutLogin = sessionStorage.getItem('newton_force_desktop');
-      window.location.href = (isAppLogin && !optedOutLogin) ? 'mobile.html' : 'index.html';
+      window.location.href = (_resolvedRole === 'admin' && isAppLogin && !optedOutLogin) ? 'mobile.html' : 'index.html';
       return;
     }
     document.getElementById('app-shell').style.display = 'flex';

@@ -503,11 +503,6 @@ ASSERTIONS.push(
         ['coe-plan.js', 'async function coeDeletePlan(', 'deleteCoEPlanRow('],
         ['coe-plan.js', 'async function coeSaveLink(', 'linkCoEPlanRow('],
         ['coe-plan.js', 'async function coeSubmitCreateFromRow(', 'createHeadcount('],
-        ['mobile-pages.js', 'async function mobileSaveStage(', 'updateRoleWithHistory('],
-        ['mobile-pages.js', 'async function mobileSubmitActivity(', 'createWeeklyActivity('],
-        ['mobile-pages.js', 'async function mobileSubmitPlacement(', 'createPlacement('],
-        ['mobile-reporting-ext.js', 'async function mobileSubmitRejection(', "createItem('RejectedOffers'"],
-        ['mobile-roleform.js', 'async function mobileSubmitAddRole(', "createItem('Roles'"],
       ];
       const bad = [];
       sites.forEach(([file, sig, write]) => {

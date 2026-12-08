@@ -54,13 +54,7 @@ var INLINE_STYLE_BASELINE = {
   'js/lci-summary.js': 8,
   'js/list-controls.js': 1,
   'js/market-report.js': 11,
-  'js/mobile-analytics.js': 3,
   'js/mobile-app.js': 1,
-  'js/mobile-pages.js': 1,
-  'js/mobile-reporting-ext.js': 5,
-  'js/mobile-roleform.js': 1,
-  'js/mobile-sales.js': 1,
-  'js/mobile-scorecards.js': 3,
   'js/org-chart.js': 7,
   'js/os-admin.js': 20,
   'js/people-dashboard.js': 22,
@@ -75,7 +69,7 @@ var INLINE_STYLE_BASELINE = {
   'js/sales-pages.js': 6,
   'js/survey-app.js': 1,
   'js/utils.js': 2,
-  'mobile.html': 7
+  'mobile.html': 4
 };
 
 var _IS_ATTR_RE = /(^|[^\w.$-])style\s*=\s*(?:["'`\\]|\$\{)/gi;

@@ -100,15 +100,13 @@ ASSERTIONS.push(
     },
   },
   {
-    name: 'N-568 source guards: the form and mobile check for an existing week before they write; the Claude commit refuses on a clash; the form edits through updateWeeklyActivity',
+    name: 'N-568 source guards: the form checks for an existing week before they write; the Claude commit refuses on a clash; the form edits through updateWeeklyActivity',
     fn: function () {
       if (typeof ALL_SOURCES === 'undefined') _skip('Source scan needs filesystem access — runs under node tests/run.js.');
       const body = (src, sig) => { const i = src.indexOf(sig); return i < 0 ? '' : src.slice(i, src.indexOf('\n}\n', i)); };
       const form = body(ALL_SOURCES['forms-weekly.js'], 'async function submitWeeklyForm(');
       _assertEqual(form.indexOf('_weeklyExistingFor(') > -1 && form.indexOf('_weeklyExistingFor(') < form.indexOf('updateWeeklyActivity(') && form.indexOf('_weeklyExistingFor(') < form.indexOf('optimisticWrite('), true, 'form: pre-check before both writes');
       _assertEqual(/updateItem\(/.test(form), false, 'form: no raw update');
-      const mob = body(ALL_SOURCES['mobile-pages.js'], 'async function mobileSubmitActivity(');
-      _assertEqual(mob.indexOf('mobileWeekAlreadyLogged(') > -1 && mob.indexOf('mobileWeekAlreadyLogged(') < mob.indexOf('optimisticWrite('), true, 'mobile: pre-check before optimisticWrite (whose apply closes the sheet)');
       const mcp = typeof MCP_SOURCES !== 'undefined' ? MCP_SOURCES['newton-write-tools.js'] : '';
       _assertEqual(/onClash: 'refuse'/.test(mcp) && /err2\.duplicate \? MCP_WEEKLY_CLASH/.test(mcp), true, 'Claude commit refuses a clash with its own reason');
       _assertEqual(ALL_SOURCES['bulk-activity.js'].includes('saveWeeklyRow({ existingId: row.existingId, fields, ifMatch: row.etag })'), true, 'bulk grid keeps the default (update) on a clash');

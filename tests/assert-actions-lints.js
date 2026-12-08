@@ -302,7 +302,6 @@ ASSERTIONS.push(
       }
       _assertEqual(lintActNames(ALL_SOURCES, ALL_HTML), [], 'the live sources are clean');
       [
-        ['mobile-sales.js', "mobilePageError(e.message, ['mobileRetrySalesForecast'])", "mobilePageError(e.message, ['mobileRetrySalesForcast'])", 'mobileRetrySalesForcast'],
         ['lci-pages.js', "retryAct: ['renderLCIModelsPage']", "retryAct: ['renderLCIModelsPge']", 'renderLCIModelsPge'],
         ['pages.js', "actionAct: canAdd ? ['showAddRoleForm'] : null", "actionAct: canAdd ? ['showAddRoleFrm'] : null", 'showAddRoleFrm'],
       ].forEach(([file, from, to, bad]) => {
@@ -506,7 +505,7 @@ ASSERTIONS.push(
   },
   // ---- N-302f (SEC-12b step 2): mobile app --------------------------------
   {
-    name: 'N-302f: the mobile app is fully converted (empty ratchet, registered actions, bottom-nav whitelist, Retry actions)',
+    name: 'N-302f: the mobile app is fully converted (empty ratchet, registered actions, Retry actions)',
     fn: function () {
       if (typeof ALL_SOURCES === 'undefined' || typeof ALL_HTML === 'undefined') {
         _skip('Source scan needs filesystem access — runs under node tests/run.js, not in the browser runner.');
@@ -520,19 +519,7 @@ ASSERTIONS.push(
       const regs = readActionRegistrations(ALL_SOURCES, ALL_HTML).registered;
       const owners = {
         'js/auth.js': ['signIn'],
-        'js/mobile-app.js': ['mobileSignOut', 'mobileBack', 'mobileToggleSwitcher', 'mobileSwitcherGo', 'mobileForceDesktop',
-          'mobileCloseSheet', 'mobileNav', 'mobileNavItem', 'mobileOpenModule', 'mobileOpenAddRoleSheet',
-          'mobileOpenActivitySheet', 'mobileOpenPlacementSheet', 'mobileOpenRejectionSheet'],
-        'js/mobile-pages.js': ['mobileSelectRole', 'mobileSelectStage', 'mobileSaveStage', 'mobileLoadRolesForActivity',
-          'mobileSubmitActivity', 'mobileLoadHeadcountForPlacement', 'mobilePlacementHeadcountChanged', 'mobileSubmitPlacement',
-          'mobileRetryRoleDetail', 'mobileRetryStageUpdate', 'mobileRetryActivityForm', 'mobileRetryPlacementForm'],
-        'js/mobile-reporting-ext.js': ['mobileRoleSearch', 'mobileRoleStageFilter', 'mobileSubmitRejection',
-          'mobileRetryReportingSummary', 'mobileRetryRolesFiltered', 'mobileRetryRejectionForm'],
-        'js/mobile-roleform.js': ['mobileLoadTPsForRole', 'mobileRoleCurrency', 'mobileRoleAutoTarget', 'mobileSubmitAddRole'],
-        'js/mobile-sales.js': ['mobileSalesForecastForm', '_msfTypeChange', 'mobileSaveForecast', 'mobileRetrySalesForecast'],
-        'js/mobile-scorecards.js': ['mScGo', 'mScPrev', 'mScNext', 'mobileRetryScorecards'],
-        'js/mobile-analytics.js': ['mobileApplyAnalyticsFilters', 'mobileRetryPlacementAnalytics'],
-        'js/mobile-people.js': ['mobileRetryPeopleDashboard'],
+        'js/mobile-app.js': ['mobileSignOut', 'mobileBack', 'mobileForceDesktop', 'mobileCloseSheet', 'mobileNav'],
       };
       Object.keys(owners).forEach(file => owners[file].forEach(n => _assertEqual(regs[n], [file], n + ' is registered by ' + file)));
       // N-344: signOut() is declared once, by auth.js. Mobile's keeps-localStorage variant is mobileSignOut().
@@ -540,21 +527,13 @@ ASSERTIONS.push(
       _assertEqual(Object.keys(ALL_SOURCES).filter(f => _declares(f, 'signOut')), ['auth.js'], 'signOut() is declared by auth.js only');
       _assertEqual(_declares('mobile-app.js', 'mobileSignOut'), true, 'mobile-app.js declares mobileSignOut()');
       _assertEqual(/^\s*function\s+signOut\s*\(/m.test('function signOut() {}\n'), true, 'control: the declaration pattern matches a real declaration');
-      // Bottom nav: a `sheet` key is looked up in a fixed map, never called by name.
-      const appCode = _vendorStripJsComments(ALL_SOURCES['mobile-app.js']).join('\n');
-      const navSheets = (appCode.match(/\bsheet:\s*'(\w+)'/g) || []).map(s => /'(\w+)'/.exec(s)[1]);
-      _assertEqual(navSheets, ['mobileOpenActivitySheet', 'mobileOpenPlacementSheet', 'mobileOpenRejectionSheet'], 'MOBILE_NAV has three sheet items');
-      const whitelist = /const MOBILE_NAV_SHEETS = \{([\s\S]*?)\n\};/.exec(appCode);
-      _assertEqual(!!whitelist, true, 'MOBILE_NAV_SHEETS is declared');
-      navSheets.forEach(s => _assertEqual(new RegExp('(^|\\s)' + s + '\\s*:').test(whitelist[1]), true, 'MOBILE_NAV_SHEETS has an opener for ' + s));
-      _assertEqual(/\$\{\s*it\.sheet\s*\}\s*\(/.test(appCode), false, 'the bottom nav no longer builds a call from the sheet name');
-      // Every mobilePageError() Retry name is checked by lintActNames (N-321); this guard proves the scan still has eleven calls to read.
+      // Every mobilePageError() Retry name is checked by lintActNames (N-321); the N-591 retirement left no screen file calling it, so the scan reads none until a new screen does (N-592+ raises this count).
       let retries = 0;
       Object.keys(ALL_SOURCES).filter(f => /^mobile-/.test(f) && f !== 'mobile-app.js').forEach(f => {
         const code = _vendorStripJsComments(ALL_SOURCES[f]).join('\n');
         retries += (code.match(/(^|[^\w.$])mobilePageError\s*\(/g) || []).length;
       });
-      _assertEqual(retries, 11, 'eleven mobilePageError() calls (each Retry name is checked by lintActNames, N-321)');
+      _assertEqual(retries, 0, 'no screen file calls mobilePageError() yet (each Retry name is checked by lintActNames, N-321)');
     },
   },
   {

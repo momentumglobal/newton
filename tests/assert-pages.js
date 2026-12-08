@@ -6,14 +6,11 @@
 ASSERTIONS.push(
   // ---- N-322: mobile Sales forecast form ----------------------------------
   {
-    name: 'N-322: mobile Sales form - Edit finds the forecast by string id, and .is-hidden is defined for mobile.html',
+    name: 'N-322: .is-hidden is defined for mobile.html',
     fn: function () {
       if (typeof ALL_SOURCES === 'undefined' || typeof ALL_HTML === 'undefined' || typeof ALL_CSS === 'undefined') {
         _skip('Source scan needs filesystem access — runs under node tests/run.js, not in the browser runner.');
       }
-      const code = _vendorStripJsComments(ALL_SOURCES['mobile-sales.js']).join('\n');
-      _assertEqual(/\bx\.id\s*===\s*editId\b/.test(code), false, 'no strict x.id === editId (ids are strings, the card passes a Number)');
-      _assertEqual(code.indexOf('String(x.id) === String(editId)') !== -1, true, 'the forecast lookup compares String(x.id) === String(editId)');
       // mobile.html does not load css/style.css, so it needs its own .is-hidden rule
       // (in css/mobile.css since N-324 moved its <style> block to a file).
       const styles = ALL_CSS['mobile.css'] || '';

@@ -117,8 +117,8 @@ function lintMobileTokenMirror(mobileCss, styleCss) {
 
 // Allow-list: the only places mobile still writes loading / "m-empty" text by hand.
 var MOBILE_TEXT_ALLOW = [
-  /<option value="">Loading…<\/option>/,           // select loaders (mobile-pages.js x2)
-  /class="m-tp-note">Loading\.\.\.<\/span>/,             // inline team-box loader (mobile-roleform.js)
+  /<option value="">Loading…<\/option>/,           // select loaders (retired with the mobile views, N-591)
+  /class="m-tp-note">Loading\.\.\.<\/span>/,             // inline team-box loader (retired with the mobile views, N-591)
   /class="m-empty">Error: \$\{e\.message\}/,             // unescaped error site, left as is (N-418 decision 8)
   /m-empty m-empty--error/,                              // mobilePageError()
 ];

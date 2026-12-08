@@ -53,7 +53,6 @@
         const hits = Object.keys(ALL_SOURCES).filter(f => ALL_SOURCES[f].indexOf('Took another opportunity') > -1);
         _assertEqual(hits, ['config.js'], 'AC2 the reason literal lives only in config.js');
         _assertEqual(/CONFIG\.REJECTION_REASONS\s*\n?\s*\.map\(/.test(ALL_SOURCES['forms.js']), true, 'AC2 rejection form options from config');
-        _assertEqual(/const M_REJECT_REASONS = CONFIG\.REJECTION_REASONS;/.test(ALL_SOURCES['mobile-reporting-ext.js']), true, 'AC2 mobile alias');
         const dp = ALL_SOURCES['dashboard-project-panels.js'];
         const i = dp.indexOf('function renderRejectionPanel(');
         const fnSrc = dp.slice(i, dp.indexOf('\n}\n', i));

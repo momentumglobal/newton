@@ -1558,26 +1558,17 @@ const CONFIG = {
     // the whole module, all models.
     { key: 'sales',     name: 'Sales & Consulting', icon: 'trending-up', desc: 'LCI Modeling, Sales Pipeline & Revenue Tracking', homeOrder: 3,  href: 'sales.html',            live: true, roles: ['admin','leadership','sales','delivery_manager'] },
     { key: 'command',   name: 'Command Centre',   icon: 'monitor',      href: 'command-centre.html',   live: true, roles: ['admin','leadership'] },
-    // N-551 (AMCP-7): Newton for Claude install page for every role that can use the tools. Dropdown only: no desc / homeOrder, so no home tile; not in mobile-app.js's MOBILE_MODULES (Windows desktop only).
+    // N-551 (AMCP-7): Newton for Claude install page for every role that can use the tools. Dropdown only: no desc / homeOrder, so no home tile; not on mobile (Windows desktop only).
     { key: 'claude',    name: 'Newton for Claude', icon: 'download',     href: 'newton-for-claude.html', live: true, roles: ['admin','leadership','delivery_manager','talent_partner'] },
     // N-451 (MM-1): My Momentum — the personal area. Listed in the dropdown for every role, no home-grid tile (no desc / homeOrder).
     { key: 'myMomentum', name: 'My Momentum',      icon: 'user-check',  href: 'my-momentum.html',      live: true, roles: ['admin','leadership','people_ops','sales','delivery_manager','talent_partner','staff'] },
   ],
 
-  // N-285. Mobile-only narrowing of a module's OS_MODULES roles, applied by
-  // mobileGetAccessibleModules() (mobile-home.js). Sales lists delivery
-  // managers in OS_MODULES for the desktop LCI Cost Models page, but mobile's
-  // only Sales view is Sales Forecast, which DMs may not read on desktop
-  // (sales-router.js) and cannot read in SharePoint after the Tier 2 lock.
-  MOBILE_MODULE_ROLES: {
-    sales: ['admin', 'leadership'],
-  },
-
   // N-451 (MM-1): My Momentum. TABS is the single registry — display order = landing order. A tab shows
   // only when `live` (its page exists; each later task flips its own flag in the diff that adds the page)
   // and relevant to the person (js/my-momentum-logic.js). My Team shows for the PDP signal (Development), for
   // anyone with reports and for ALL_STAFF_ROLES (MM-D8, Team Scorecards; N-453). Desktop only in v1:
-  // the module is deliberately not in mobile-home.js's MOBILE_MODULES.
+  // the module is deliberately not on mobile (mobile is admin-only, N-591).
   MY_MOMENTUM: {
     TABS: [
       { key: 'myHistory',     label: 'My History',     live: true  },   // N-451 shell, N-455 content
@@ -1815,9 +1806,8 @@ const CONFIG = {
   // Command Bar cross-module badge labels for a module that has Command Bar
   // entries but is NOT in OS_MODULES (N-246). Admin deliberately stays out
   // of OS_MODULES — that array is the single source of truth for the
-  // desktop module switcher AND the mobile launcher/switcher, and
-  // admin.html has no mobile view and isn't meant to appear in either
-  // switcher. This gives _cmdBarModuleName() a real label ("Admin") instead
+  // desktop module switcher, and admin.html is not meant to appear in
+  // that switcher. This gives _cmdBarModuleName() a real label ("Admin") instead
   // of falling back to the raw key.
   COMMAND_BAR_EXTRA_MODULES: [
     { key: 'admin', name: 'Admin' },

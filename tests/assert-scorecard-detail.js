@@ -154,7 +154,7 @@ ASSERTIONS.push(
     },
   },
   {
-    name: 'N-454 AC11/AC12 sources: the read is one request shared with getHistoricalPlacements, mobile is untouched, the detail is My Scorecard only, no hex or inline style in the new CSS',
+    name: 'N-454 AC11/AC12 sources: the read is one request shared with getHistoricalPlacements, the detail is My Scorecard only, no hex or inline style in the new CSS',
     fn: function () {
       // getHistoricalPlacementRows is the SAME read getHistoricalPlacements makes (one cache entry).
       const saved = getItems; const calls = [];
@@ -167,8 +167,6 @@ ASSERTIONS.push(
         _assertEqual(/^fields\/OfferAcceptedDate ge '\d{4}-\d{2}-\d{2}'$/.test(pl[0]), true, 'default window is the one-year OfferAcceptedDate bound');
       } finally { getItems = saved; }
       if (typeof ALL_SOURCES === 'undefined' || typeof ALL_CSS === 'undefined') _skip('needs ALL_SOURCES / ALL_CSS (tests/run.js)');
-      const mob = ALL_SOURCES['mobile-scorecards.js'];
-      _assertEqual(/buildScorecardTrend|listScorecardRoles|listScorecardHires|placementsRaw/.test(mob), false, 'mobile-scorecards.js does not use the detail');
       const sc = ALL_SOURCES['my-momentum-scorecard.js'].replace(/\r/g, '');   // the repo files are CRLF
       _assertEqual(/ctx\.kind === 'own' \? _mmScDetailHtml\(/.test(sc), true, 'the detail is appended for My Scorecard only');
       _assertEqual(/_mmScDetailHtml/.test(sc.replace(/function _mmScDetailHtml[\s\S]*?\n}\n/, '').replace(/ctx\.kind === 'own' \? _mmScDetailHtml\(/, '')), false, 'and nowhere else (Team Scorecards never calls it)');

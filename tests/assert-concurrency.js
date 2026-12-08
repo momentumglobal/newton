@@ -88,7 +88,6 @@ ASSERTIONS.push(
        ['forms-placement.js', '_placementFollowUp(roleId, { closeOnly })'], ['bulk-activity.js', '_bulkReloadConflicts']].forEach(([f, reload]) =>
         _assertEqual(ALL_SOURCES[f].includes('conflictToast(') && ALL_SOURCES[f].includes(reload), true, f + ' conflict -> conflictToast with Reload = ' + reload));
       _assertEqual(/onReload: \(\) => renderRolesPage\(_rolesFilter\)/.test(ALL_SOURCES['pages.js']), true, 'Roles page Reload');
-      _assertEqual(/CONFIG\.CONCURRENCY\.reloadLabel, onClick: \(\) => mobileNav\('stage-update', false\)/.test(ALL_SOURCES['mobile-pages.js']), true, 'mobile Reload re-renders the stage screen');
     },
   },
   {

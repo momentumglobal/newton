@@ -17,7 +17,7 @@ Newton is a static web application hosted on GitHub Pages, with Microsoft Azure 
 | My Momentum | `my-momentum.html` | All roles (home greeting card, sidebar name block, Command Bar). Tabs show only when relevant: My History (join date, projects completed, total hires and your project record), My Details (everyone with a People row; Admin / People Ops also pick other people; restricted `PeopleDetails` list, N-456), My Scorecard (you have activity), My Development, and My Team (Development from the PDP gate; Team Scorecards for line managers and Admin / Leadership / People Ops; scorecards moved from People in N-453). User guide: `my-momentum-user-guide.html` |
 | MG Command Centre | `command-centre.html` | Admin, Leadership |
 | Newton OS Admin | `admin.html` | Admin only |
-| Mobile App (PWA) | `mobile.html` | Admin, Delivery Manager, Talent Partner |
+| Mobile App (PWA) | `mobile.html` | Admin only |
 
 ## Development & Performance (PDP)
 

@@ -366,7 +366,7 @@
       </table>
 
       <h3>Mobile shell &amp; navigation</h3>
-      <p class="section-intro">After login the app lands on a <strong>Home launcher</strong> — a role-aware grid of modules. A top-bar <strong>module switcher</strong> dropdown moves between modules; each module has its own bottom-nav tabs. Both are driven by <code>CONFIG.OS_MODULES</code> (single source of truth) filtered through <code>MOBILE_MODULES</code> — a module appears only if it has a built mobile view and the user's role allows it. Command Centre is intentionally excluded from mobile.</p>
+      <p class="section-intro">Mobile is <strong>Admin only</strong> (N-591, Director Mobile epic N-590 &rarr; N-602). Anyone else who signs in on <code>mobile.html</code> sees an &ldquo;Admin only&rdquo; screen with a button to open Newton on desktop, and the <code>newton_mobile</code> flag is cleared for them. An Admin lands on a placeholder until the Today screen ships (N-593). The Talent Partner and Delivery Manager views, the Home launcher and the module switcher were retired in N-591; the PWA shell, login, service worker and the generic bottom sheet, toast, back-stack and pull-to-refresh stay. <code>app.js</code> sends a small screen (under 768px) or a device with the <code>newton_mobile</code> flag to <code>mobile.html</code> for an Admin only.</p>
 
       <h3>Look, dark mode and empty states (N-418)</h3>
       <p class="section-intro">Mobile uses the same finished look as desktop. <span class="file-tag">css/mobile.css</span> starts with a token block copied from <span class="file-tag">css/style.css</span> (palette, status set, elevation, radius, motion) and a <code>[data-theme="dark"]</code> block; rules read tokens only &mdash; no colour literals, and every <code>var(--x)</code> used by mobile CSS, JS or HTML must be defined there. To add a token, copy its line from <code>style.css</code>; <code>tests/lint-mobile-tokens.js</code> fails if the copy drifts. Dark mode follows the phone's setting through <code>js/theme-init.js</code>; a theme chosen with the desktop toggle (the shared <code>newton_theme</code> key) wins. There is no toggle on mobile. The top bar and login screen are navy in both themes. Page-level loading shows a skeleton (<code>skeletonPanel()</code> / <code>skeletonList()</code> / <code>dashboardSkeleton()</code> from <code>ui-kit.js</code>); a page or panel with nothing to show calls <code>mobileEmptyState(message, { icon, compact })</code> in <code>mobile-app.js</code> (icon + message, no buttons, inline SVG because mobile loads no icon library). RAG and KPI colour is a class (<code>.m-sc-val--green</code>, <code>.m-an-dot--amber</code>, <code>.m-kpi--warn</code>) on the single status set, never an inline colour.</p>
@@ -374,32 +374,14 @@
       <h3>Mobile JavaScript</h3>
       <table>
         <tr><th>File</th><th>Responsibility</th></tr>
-        <tr><td><span class="file-tag">mobile-app.js</span></td><td>Shell controller: auth/init, module registry (<code>MOBILE_MODULES</code>), per-module bottom nav (<code>MOBILE_NAV</code>), routing, module switcher, back-stack.</td></tr>
-        <tr><td><span class="file-tag">mobile-home.js</span></td><td>Home launcher — role-aware module grid. <code>CONFIG.MOBILE_MODULE_ROLES</code> narrows a module's roles on mobile only (Sales &amp; Consulting is admin + leadership; N-285).</td></tr>
-        <tr><td><span class="file-tag">mobile-pages.js</span></td><td>Reporting views: roles list, role detail, stage update, weekly activity, placement forms.</td></tr>
-        <tr><td><span class="file-tag">mobile-roleform.js</span></td><td>Reporting "Add Role" form (role-aware; identical write payload to the desktop role form).</td></tr>
-        <tr><td><span class="file-tag">mobile-reporting-ext.js</span></td><td>Reporting expansion: Summary view (KPIs + pipelines-by-stage), client-side search/stage filter on the roles list, Log Rejection form.</td></tr>
-        <tr><td><span class="file-tag">mobile-people.js</span></td><td>People dashboard — 4 KPI tiles (read-only), reusing the desktop calculations.</td></tr>
-        <tr><td><span class="file-tag">mobile-scorecards.js</span></td><td>Mobile Scorecards — reuses <code>computeVelocityScore</code> from analytics.js. TP sees their own card; DM/Admin get a swipe carousel (dots + counter). Still project-scoped; it is separate from the desktop My Scorecard / Team Scorecards (N-453).</td></tr>
-        <tr><td><span class="file-tag">mobile-sales.js</span></td><td>Sales Forecast list with add/edit (write-enabled; identical payload to desktop). Admin/Leadership only.</td></tr>
-        <tr><td><span class="file-tag">mobile-analytics.js</span></td><td>Market Analytics — condensed Placement Analytics (Summary + Funnel Drop-off tiles, filter by location / functional area). Read-only; reuses <code>computeRoleFunnel</code> and <code>computeTTFPrediction</code> (N-269 — loads <code>getAllRoles()</code> for the open roles).</td></tr>
-      </table>
-
-      <h3>Module coverage on mobile</h3>
-      <table>
-        <tr><th>Module</th><th>Mobile scope</th><th>Write?</th></tr>
-        <tr><td>Reporting</td><td>Summary, roles list (search/filter), role detail, stage update, weekly activity, placement, add role, log rejection</td><td>Yes</td></tr>
-        <tr><td>People</td><td>Dashboard KPI tiles + Scorecards</td><td>Read-only</td></tr>
-        <tr><td>Sales</td><td>Sales Forecast list + add/edit</td><td>Yes</td></tr>
-        <tr><td>Market Analytics</td><td>Placement Analytics (Summary + Funnel Drop-off)</td><td>Read-only</td></tr>
-        <tr><td>Command Centre</td><td>Excluded from mobile</td><td>—</td></tr>
+        <tr><td><span class="file-tag">mobile-app.js</span></td><td>Shell controller: auth/init, the Admin-only gate (N-591), the placeholder screen, back-stack, bottom sheet, toast, empty state and pull-to-refresh. Each Director Mobile screen task adds its renderer here and its own file.</td></tr>
       </table>
 
       <h3>Access</h3>
-      <p class="section-intro">Mobile access is restricted to Talent Partners, Delivery Managers and Admins. Per-module visibility follows the same <code>CONFIG.OS_MODULES</code> roles as desktop — e.g. a Talent Partner does not see Sales &amp; Consulting but does see Market Analytics; Scorecards are role-scoped (TP sees own, DM sees their projects' TPs, Admin sees all).</p>
+      <p class="section-intro">Admin only (<code>getEffectiveRole</code> returns <code>admin</code>). Leadership, Delivery Managers, Talent Partners, People Ops and staff use Newton on desktop. Command Centre is not on mobile.</p>
 
-      <h3>Adding a module to mobile</h3>
-      <p class="section-intro">Mirror the desktop convention: create a <code>mobile-&lt;module&gt;.js</code> renderer that reuses the existing data/calculation functions, add the module key to <code>MOBILE_MODULES</code>, add a <code>MOBILE_NAV</code> entry and default view, route its views in <code>mobileRenderView()</code>, and load the script in <code>mobile.html</code>. No Flutter rebuild is ever required — the installed PWA picks up changes on next load.</p>
+      <h3>Adding a screen to mobile</h3>
+      <p class="section-intro">Director Mobile screens (Today, Risk, Team, Prep, Actions) are added by the N-592 &rarr; N-601 tasks: a renderer that reuses the existing calculation functions, a case in <code>mobileRenderView</code>, its actions registered with <code>registerActions</code>, and its script tag in <code>mobile.html</code>.</p>
     </div>
 
     <div class="section" id="sec-files" style="display:none">
@@ -1013,17 +995,9 @@ js/diag-buffer.js &rarr; js/frame-guard.js &rarr; js/theme-init.js &rarr; js/ven
 <span class="code-comment">&lt;!-- shared prefix: config.js &hellip; api-headcount.js --&gt;</span>
 <span class="code-comment">&lt;!-- then --&gt;</span>
 <span class="code-key">analytics.js</span>  <span class="code-comment">&larr; pure functions &mdash; load before the module's app file (and before <code>cc-pages.js</code> / <code>os-admin.js</code>, which call them)</span>
-<span class="code-key">report-logic.js</span>  <span class="code-comment">&larr; N-554: the long-open thresholds mobile-reporting-ext.js reads</span>
+<span class="code-key">report-logic.js</span>  <span class="code-comment">&larr; N-554: the long-open thresholds (read by the dashboards and the Claude report tools)</span>
 <span class="code-key">mobile-flag.js</span>  <span class="code-comment">&larr; synchronous, like the other head scripts</span>
 <span class="code-key">mobile-app.js</span>
-<span class="code-key">mobile-pages.js</span>
-<span class="code-key">mobile-home.js</span>
-<span class="code-key">mobile-people.js</span>
-<span class="code-key">mobile-roleform.js</span>
-<span class="code-key">mobile-scorecards.js</span>
-<span class="code-key">mobile-sales.js</span>
-<span class="code-key">mobile-analytics.js</span>
-<span class="code-key">mobile-reporting-ext.js</span>
 <span class="code-key">sw-register.js</span>
       </div>
 
@@ -1812,6 +1786,16 @@ js/diag-buffer.js &rarr; js/frame-guard.js &rarr; js/theme-init.js &rarr; js/ven
     <div class="section" id="sec-changelog" style="display:none">
       <div class="section-title">Changelog</div>
             <p class="section-intro">Significant changes shipped to the live repo.</p>
+
+      <div class="changelog-entry">
+        <div class="changelog-date">December 2026</div>
+        <div class="changelog-title">Director Mobile: Admin-only gate, TP/DM views retired (N-591)</div>
+        <ul>
+          <li>Newton mobile is now for the Admin role only (epic N-590 &rarr; N-602). Anyone else on <code>mobile.html</code> sees an &ldquo;Admin only&rdquo; screen; an Admin lands on a placeholder until Today ships (N-593).</li>
+          <li>Retired: the Talent Partner / Delivery Manager mobile views (<code>mobile-pages.js</code>, <code>mobile-roleform.js</code>, <code>mobile-reporting-ext.js</code>, <code>mobile-people.js</code>, <code>mobile-scorecards.js</code>, <code>mobile-sales.js</code>, <code>mobile-analytics.js</code>), the Home launcher (<code>mobile-home.js</code>), the module switcher, the <code>MOBILE_*</code> registries and <code>CONFIG.MOBILE_MODULE_ROLES</code>. The PWA shell, <code>sw.js</code>, icons and login are unchanged; <code>css/mobile.css</code> is untouched until N-592 / N-602.</li>
+          <li><code>app.js</code>: the small-screen and <code>newton_mobile</code> redirects to <code>mobile.html</code> now apply to Admins only; Talent Partners and Delivery Managers on a phone stay on the desktop pages.</li>
+        </ul>
+      </div>
 
       <div class="changelog-entry">
         <div class="changelog-date">December 2026</div>

@@ -98,7 +98,7 @@ ASSERTIONS.push(
     },
   },
   {
-    name: 'N-451 AC1/AC12 shell: my-momentum.html script order, no inline script, no analytics, not in the mobile launcher',
+    name: 'N-451 AC1/AC12 shell: my-momentum.html script order, no inline script, no analytics, not on mobile',
     fn: function () {
       if (typeof ALL_HTML === 'undefined' || typeof ALL_SOURCES === 'undefined') _skip('needs ALL_HTML / ALL_SOURCES (tests/run.js)');
       const html = ALL_HTML['my-momentum.html'];
@@ -117,7 +117,7 @@ ASSERTIONS.push(
       _assertEqual(srcs.includes('analytics.js') && srcs.indexOf('analytics.js') < srcs.indexOf('my-momentum-logic.js'), true, 'N-453 analytics.js is loaded here, before the My Momentum files (the scorecard maths)');
       ['analytics-pages.js', 'pdp-setup.js', 'pdp-calibrate-ui.js'].forEach(f => _assertEqual(srcs.includes(f), false, f + ' is not loaded here (analytics-pages.js is retired by N-453; PDP Setup stays in People)'));
       _assertEqual(html.includes('id="breadcrumb-bar"') && html.includes('id="main-content"') && html.includes('id="sidebar"'), true, 'shell markup');
-      _assertEqual(ALL_SOURCES['mobile-home.js'].includes('myMomentum') || ALL_SOURCES['mobile-app.js'].includes('myMomentum'), false, 'AC7 not in the mobile launcher');
+      _assertEqual(ALL_SOURCES['mobile-app.js'].includes('myMomentum'), false, 'AC7 not on mobile');
     },
   },
   {

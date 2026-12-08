@@ -1,6 +1,7 @@
+````
 // tests/placement-clash-check.js - N-582 (R4-6e / S-1): Node-side checks of the Placements unique HeadcountID:
 // createPlacement / updatePlacement clash mapping, optimisticWrite's noRetry for the clash, and the three
-// writer call sites (forms-placement.js create + edit, mobile-pages.js). Run by tests/run.js after
+// writer call sites (forms-placement.js create + edit). Run by tests/run.js after
 // tests/wa-keys-check.js, in the same totals and exit code. They need async and stubs, so the synchronous
 // ASSERTIONS list cannot hold them; the pure parts (placementClashError, the integrity check) are in
 // tests/assert-headcount.js.
@@ -170,15 +171,13 @@ async function run() {
     eq([okRun.fail, okRun.nav, okRun.freed, okRun.follow], [[], 1, 1, 1], 'success still navigates and frees the old headcount');
   });
 
-  await check('AC9/10 call sites: no raw Placements create/update outside api-headcount.js; the mobile commit goes through createPlacement', async () => {
+  await check('AC9/10 call sites: no raw Placements create/update outside api-headcount.js', async () => {
     const bad = [];
     fs.readdirSync(JS).filter(f => f.endsWith('.js') && f !== 'api-headcount.js').forEach(f => {
       const src = strip(fs.readFileSync(path.join(JS, f), 'utf8'));
       if (/(createItem|updateItem)\(\s*['"]Placements['"]/.test(src)) bad.push(f);
     });
     eq(bad, [], 'raw Placements writes outside api-headcount.js');
-    const mobile = strip(fs.readFileSync(path.join(JS, 'mobile-pages.js'), 'utf8'));
-    ok(/commit:\s*\(\)\s*=>\s*createPlacement\(fields\)/.test(mobile), 'mobileSubmitPlacement commits through createPlacement');
   });
 
   return results;

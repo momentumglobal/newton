@@ -333,13 +333,13 @@ ASSERTIONS.push(
     },
   },
   {
-    name: 'N-554 AC2: no long-open threshold literal in the dashboards, mobile or the Claude report tools; the one source is js/report-logic.js',
+    name: 'N-554 AC2: no long-open threshold literal in the dashboards or the Claude report tools; the one source is js/report-logic.js',
     fn: function () {
       if (typeof ALL_SOURCES === 'undefined') _skip('needs ALL_SOURCES (tests/run.js)');
       const rl = ALL_SOURCES['report-logic.js'];
       _assertEqual((rl.match(/const LONG_OPEN_DAYS = 30;/g) || []).length, 1, 'LONG_OPEN_DAYS declared once');
       _assertEqual((rl.match(/const LONG_OPEN_ALERT_DAYS = 45;/g) || []).length, 1, 'LONG_OPEN_ALERT_DAYS declared once');
-      ['dashboard-project-panels.js', 'dashboard-company.js', 'mobile-reporting-ext.js'].forEach(function (f) {
+      ['dashboard-project-panels.js', 'dashboard-company.js'].forEach(function (f) {
         const s = ALL_SOURCES[f].replace(/\/\/.*$/gm, '');
         _assertEqual(/(>=\s*(30|45)\b|openSince,\s*30\))/.test(s), false, f + ': no 30 / 45 threshold literal');
         _assertEqual(/LONG_OPEN_/.test(s), true, f + ' uses the constants');

@@ -36,7 +36,7 @@ var SHARED_FILE_FUNCTION_BASELINE = {
   'utils.js': 79,
 };
 
-var CONFIG_KEY_BASELINE = 109;   // N-571: + CONCURRENCY (read by graph-client.js, ui-kit.js, mobile-pages.js, bulk-activity.js; specs/N-571.md)
+var CONFIG_KEY_BASELINE = 108;   // N-571: + CONCURRENCY (read by graph-client.js, ui-kit.js, bulk-activity.js; specs/N-571.md); N-591: - MOBILE_MODULE_ROLES
 
 function sharedTopLevelFunctions(source) {
   var names = [];

@@ -116,13 +116,12 @@ ASSERTIONS.push(
     },
   },
   {
-    name: 'N-548 AC7 the three UIs build their fields through weeklyFields and keep no copy of the count list or the BST-prone year; bulk save and the form save go through the shared functions',
+    name: 'N-548 AC7 the two UIs build their fields through weeklyFields and keep no copy of the count list or the BST-prone year; bulk save and the form save go through the shared functions',
     fn: function () {
       if (typeof ALL_SOURCES === 'undefined') _skip('needs ALL_SOURCES (tests/run.js)');
-      ['forms-weekly.js', 'bulk-activity.js', 'mobile-pages.js'].forEach(function (f) {
+      ['forms-weekly.js', 'bulk-activity.js'].forEach(function (f) {
         _assertEqual(ALL_SOURCES[f].includes('weeklyFields('), true, f + ' builds fields with weeklyFields');
       });
-      _assertEqual(ALL_SOURCES['mobile-pages.js'].replace(/\/\/.*$/gm, '').includes('getFullYear()'), false, 'mobile-pages.js no longer reads the year off the device clock (BST year bug)');
       _assertEqual(/InterviewTwoPlus/.test(ALL_SOURCES['bulk-activity.js'].replace(/\/\/.*$/gm, '')), false, 'bulk-activity.js keeps no second copy of the write names');
       _assertEqual(ALL_SOURCES['bulk-activity.js'].includes('weeklyRowKey('), true, 'bulk grid keys rows with weeklyRowKey');
       _assertEqual(ALL_SOURCES['forms-weekly.js'].includes('weeklyHiresTrigger('), true, 'the form prompts through weeklyHiresTrigger');

@@ -133,13 +133,14 @@ function _mActGroupHtml(g) {
   return `<div class="m-section-header">${escHtml(g.label)}${g.state === 'ok' ? ` (${g.items.length})` : ''}</div>${body}`;
 }
 
-// The sections of the tab, in order. N-598 / N-599 add the Nudge section here.
+// The sections of the tab, in order. N-598 adds the Nudge templates section (mobile-nudge.js); N-599 adds Send a nudge above it.
 const _MACT_SECTIONS = [
   { key: 'approvals', html: st => {
     const T = CONFIG.APPROVALS.TEXT;
     const empty = st.model.total === 0 && st.model.groups.every(g => g.state === 'ok');
     return `<div class="m-act-title">${escHtml(T.title)}</div>` + (empty ? _mActQuiet(T.allEmpty) : st.model.groups.map(_mActGroupHtml).join(''));
   } },
+  { key: 'nudgeTemplates', html: () => mobileNudgeSectionHtml() },
 ];
 
 function _mActListHtml(st) {
@@ -238,19 +239,27 @@ async function mobileRenderActions(container) {
     st = await _mActEnsure();
   } catch (e) {
     console.warn('Approvals: could not load', e && e.message);
-    if (wrap.isConnected && run === _mActRun) wrap.innerHTML = _mActListError();
+    if (wrap.isConnected && run === _mActRun) _mActListFail(wrap);
     return;
   }
   if (!wrap.isConnected || run !== _mActRun) return;
-  if (st.model.state !== 'ok') { wrap.innerHTML = _mActListError(); return; }
+  if (st.model.state !== 'ok') { _mActListFail(wrap); return; }
   st.listEl = wrap;
   _mActPaintList(st);
+  mobileNudgeKick();
+}
+
+// The Approvals read failed: its error, then the templates section (its own read, so it still works).
+function _mActListFail(wrap) {
+  wrap.innerHTML = _mActListError() + mobileNudgeSectionHtml();
+  mobileNudgeKick();
 }
 
 // Pull-to-refresh: drop the read cache and the loaded state, read again.
 async function mobileRefreshActions(container) {
   dropTodayCaches();
   _mActReset();
+  mobileNudgeReset();
   return mobileRenderActions(container);
 }
 

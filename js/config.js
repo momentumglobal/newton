@@ -145,6 +145,9 @@ const CONFIG = {
     // N-427 (TPL-D1): create, edit and delete Briefing Pack / Report TEMPLATES. Admin only —
     // Leadership deliberately not listed. Anyone with library access can USE a template.
     templatesManage:       ['admin'],
+    // N-598 (MOB-8, MOB-D7): create, edit and switch off Director Mobile nudge templates. Admin only; the list itself is locked to
+    // Newton Admins in SharePoint (NudgeTemplates, RESTRICTED_LISTS).
+    nudgeTemplatesEdit:    ['admin'],
     // N-435 (PDP-3, PDP-D1): every PDP record, the Data Health PDP access check and re-point,
     // and later the framework / template editors and the cycle engine. Leadership deliberately
     // NOT listed: Leadership sees aggregate completion only (pdpAggregate, consumed by N-441).
@@ -674,6 +677,8 @@ const CONFIG = {
     BusinessGoalUpdates: [
       'Title', 'GoalID', 'UpdateText', 'RagAtUpdate', 'StatusAtUpdate', 'AuthorEmail', 'AuthorName',
     ],
+    // N-598 (MOB-8): nudge templates. Title = the template name, Body = the message with {placeholders}, IsActive = shown in the send picker.
+    NudgeTemplates: ['Title', 'Body', 'IsActive'],
     // N-094 (F-2b): this list had no entry at all, so it stayed on
     // fields($select=*). These are the complete read set across js/ —
     // 'Yeare' is deliberately absent: FIELD_ALIASES registers it, but no
@@ -870,6 +875,9 @@ const CONFIG = {
     'BusinessGoals',
     'BusinessActions',
     'BusinessGoalUpdates',
+    // N-598 (MOB-8): Director Mobile nudge templates. Locked to Newton Admins; a 403 for anyone else means "no rows". An Admin 403 is a
+    // misconfiguration: getNudgeTemplates() reports it via wasListDenied(), never as zero rows.
+    'NudgeTemplates',
   ],
 
   // N-285. Shown on the Command Centre Utilisation / Revenue tiles when the

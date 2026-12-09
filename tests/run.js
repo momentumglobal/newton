@@ -117,6 +117,8 @@ const SOURCE_FILES = [
   path.join(JS_DIR, 'prep-config.js'),       // N-596: CONFIG.PREP (declarations only; extends CONFIG)
   path.join(JS_DIR, 'prep-logic.js'),        // N-596: Prep tab rules (pure; declarations only; after team-logic.js and weekly-activity-logic.js)
   path.join(JS_DIR, 'approvals-config.js'),  // N-597: CONFIG.APPROVALS (declarations only; extends CONFIG)
+  path.join(JS_DIR, 'nudge-config.js'),      // N-598: CONFIG.NUDGE (declarations only; extends CONFIG)
+  path.join(JS_DIR, 'nudge-logic.js'),       // N-598: nudge template rules (pure; declarations only; after team-logic.js and activity-reminder.js)
   path.join(JS_DIR, 'approvals-logic.js'),   // N-597: Approvals inbox rules (pure; declarations only; calls the PDP / onboarding rules at call time)
   path.join(JS_DIR, 'diag-retention.js'),   // N-564: Diagnostics retention rules (pure; declarations only; straight before api-admin.js)
   path.join(JS_DIR, 'list-growth.js'),   // N-565: list growth telemetry rules (pure; declarations only; before api-admin.js)
@@ -262,6 +264,7 @@ const SOURCE_FILES = [
   path.join(TESTS_DIR, 'assert-team.js'),            // N-595 (after assert-risk.js)
   path.join(TESTS_DIR, 'assert-prep.js'),            // N-596 (after assert-team.js)
   path.join(TESTS_DIR, 'assert-approvals.js'),       // N-597 (after assert-prep.js)
+  path.join(TESTS_DIR, 'assert-nudge.js'),           // N-598 (after assert-approvals.js)
   path.join(TESTS_DIR, 'assert-drift-duplicates.js'),   // N-478
   path.join(TESTS_DIR, 'assert-my-momentum.js'),     // N-451
   path.join(TESTS_DIR, 'assert-scorecard.js'),       // N-453

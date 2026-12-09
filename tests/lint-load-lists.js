@@ -52,6 +52,7 @@ var LOAD_LISTS_SHELL_ONLY = [
   'js/api-home.js',
   'js/api-market-report.js',
   'js/api-misc.js',
+  'js/api-nudge.js',        // N-598: the nudge template reads and the one write (Graph calls run only when a function is called); the rules are unit-loaded as nudge-logic.js
   'js/api-onboarding.js',
   'js/api-orgchart.js',
   'js/api-people-forms.js',
@@ -102,6 +103,7 @@ var LOAD_LISTS_SHELL_ONLY = [
   'js/mobile-actions.js',   // N-597: the Actions tab, Approvals inbox (DOM); its rules are unit-loaded as approvals-logic.js
   'js/mobile-app.js',
   'js/mobile-flag.js',
+  'js/mobile-nudge.js',     // N-598: the Nudge templates section and editor (DOM); its rules are unit-loaded as nudge-logic.js
   'js/mobile-prep.js',      // N-596: the Prep tab (DOM); its rules are unit-loaded as prep-logic.js
   'js/mobile-risk.js',      // N-594: the Risk screen (DOM); its rules are unit-loaded as risk-logic.js
   'js/mobile-team.js',      // N-595: the Team screen (DOM); its rules are unit-loaded as team-logic.js

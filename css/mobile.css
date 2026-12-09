@@ -546,6 +546,26 @@
     .m-act-cancel { margin-top: var(--sp-4); }
     .m-act-cancel:disabled { opacity: 0.5; cursor: default; }
 
+    /* -- Actions tab: Nudge templates (N-598) -- */
+    .m-nudge-new { margin-bottom: var(--sp-4); }
+    .m-nudge-off { opacity: 0.6; }
+    .m-nudge-first { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .m-nudge-body { min-height: 120px; resize: vertical; }
+    .m-nudge-chips-label { font-size: 12px; color: var(--text-muted); margin: var(--sp-4) 0 var(--sp-2); }
+    .m-nudge-chips { display: flex; flex-wrap: wrap; gap: var(--sp-4); }
+    .m-nudge-chip {
+      font-size: 13px;
+      color: var(--text-heading);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--r-lg);
+      padding: var(--sp-4) var(--sp-6);
+    }
+    .m-nudge-chip:active { box-shadow: var(--elev-raised); }
+    .m-nudge-preview { display: block; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; color: var(--text-heading); }
+    .m-nudge-toggle { display: flex; align-items: center; gap: var(--sp-4); font-size: 14px; color: var(--text-heading); }
+    .m-nudge-actions { margin-bottom: var(--sp-6); }
+
     /* -- Role detail -- */
     .m-detail-panel {
       background: var(--surface);

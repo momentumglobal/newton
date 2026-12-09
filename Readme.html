@@ -392,6 +392,10 @@
         <tr><td><span class="file-tag">prep-logic.js</span></td><td>The Prep tab rules (N-596): <code>prepSections</code>, <code>prepOneToOne</code>, <code>prepRecentActivity</code>, <code>prepStageMoves</code>, <code>prepGoalsBlock</code>. Pure and DOM-free; the scorecard, onboarding and open-role blocks are the Team person detail unchanged.</td></tr>
         <tr><td><span class="file-tag">api-prep.js</span></td><td>The Prep read (N-596): <code>getPrepGoals</code>, a person&rsquo;s PDP goals through the Team Development tracker reader (<code>null</code> on failure). Weekly activity and stage history come from the Team core read.</td></tr>
         <tr><td><span class="file-tag">mobile-prep.js</span></td><td>The Prep tab (N-596): <code>mobileRenderPrep</code> / <code>mobileRefreshPrep</code>, the 1:1 one-pager and <code>mobilePrepOpen</code>. Registers <code>mobilePrepOpen</code>, <code>mobilePrepMore</code> and <code>mobilePrepRetry</code>; shares Team&rsquo;s loaded state and section helpers.</td></tr>
+        <tr><td><span class="file-tag">approvals-config.js</span></td><td><code>CONFIG.APPROVALS</code> (N-597): the Approvals inbox groups (PDP, Onboarding), the detail caps (5 goals, 5 actions), the sign-off labels, the confirm copy and all screen text. Declarations only.</td></tr>
+        <tr><td><span class="file-tag">approvals-logic.js</span></td><td>The Approvals inbox rules (N-597): <code>approvalsPdpItems</code>, <code>approvalsOnboardingItems</code>, <code>approvalsModel</code>, <code>approvalsBriefingRows</code>, <code>approvalsPdpDetail</code>, <code>approvalsOnboardingDetail</code>. Pure and DOM-free; &ldquo;can sign&rdquo; is the existing PDP and onboarding access rules, not a second copy.</td></tr>
+        <tr><td><span class="file-tag">api-approvals.js</span></td><td>The Approvals reads and the one write path (N-597): <code>getApprovalsInputs</code> (PDP and onboarding settle separately, <code>null</code> per failed half), <code>loadApprovalPdp</code> and <code>signApproval</code>, which calls the desktop sign-off functions unchanged. Also feeds the Today sign-off line.</td></tr>
+        <tr><td><span class="file-tag">mobile-actions.js</span></td><td>The Actions tab (N-597): <code>mobileRenderActions</code> / <code>mobileRefreshActions</code>, the item detail and the two-step sign-off. Registers <code>mobileApprovalOpen</code>, <code>mobileApprovalAsk</code>, <code>mobileApprovalCancel</code>, <code>mobileApprovalConfirm</code> and <code>mobileApprovalsRetry</code>.</td></tr>
       </table>
 
       <h3>Today briefing</h3>
@@ -402,6 +406,9 @@
 
       <h3>Prep tab</h3>
       <p class="section-intro">Prep (N-596) is the pre-meeting tab: three sections, 1:1, Project and Board. 1:1 lists the same people as Team, in the same order; tap a row (or &ldquo;Open 1:1 prep&rdquo; on a Team person) for a one-page read with five blocks: scorecard, PDP goals (open goals and the next meeting), onboarding, open roles with flag reasons, and recent activity (the last four weeks of weekly activity, the week in progress first, plus stage changes on the person&rsquo;s open roles). A week with no weekly row reads &ldquo;No activity logged&rdquo;, not zero; a Delivery Manager has no weekly activity, so that part is a note. The scorecard, onboarding and open-role blocks are the Team person detail, not a second calculation. Nothing is written and nothing is copied or printed. Project (N-609) and Board (N-610) show placeholder rows until they ship. Prep shares Team&rsquo;s loaded data, so opening it after Team costs no extra read; goals load after the first paint.</p>
+
+      <h3>Actions tab</h3>
+      <p class="section-intro">Actions (N-597) opens on the Approvals inbox: only what you can sign now, in two groups. PDP lists Held, unsigned meetings where you are the line manager or the CSD, oldest first; Onboarding lists each plan with a sign-off waiting for you (role-play, Day-30 review or countersign). Tap an item to read it (PDP: goals and actions; onboarding: the plan&rsquo;s sign-offs), then Sign off, then Confirm. The Confirm step is the desktop wording and the sign-off is the desktop write, so the record and the access rules are identical; there is no withdraw on mobile. A group that cannot be read says so instead of showing zero; in preview or Ghost Mode nothing is signable. Today&rsquo;s sign-off line now counts the same items as this inbox, so a person with two signable meetings counts twice. Pull to refresh re-reads both groups.</p>
 
       <h3>Risk screen</h3>
       <p class="section-intro">Risk (N-594) lists, in order: rejection insight (portfolio strip, benchmark loaded lazily, money figures for Admin), ongoing SLA breaches, flagged roles, then one card per project. Cards are per project id, so two projects of one customer are two cards (the desktop views group by customer). A flagged role on a project with no card is labelled &ldquo;Other project&rdquo; and is not tappable. Today&rsquo;s SLA and flagged lines open the matching section; a single-project breach line opens that project. All numbers come from the existing engines (<code>slaProjectResults</code>, <code>roleFlagReasons</code>, <code>rejectionIntelSummary</code>); a failed read shows &ldquo;unavailable&rdquo;, never zero.</p>
@@ -1026,7 +1033,7 @@ js/diag-buffer.js &rarr; js/frame-guard.js &rarr; js/theme-init.js &rarr; js/ven
 <span class="code-key">analytics.js</span>  <span class="code-comment">&larr; pure functions &mdash; load before the module's app file (and before <code>cc-pages.js</code> / <code>os-admin.js</code>, which call them)</span>
 <span class="code-key">report-logic.js</span>  <span class="code-comment">&larr; N-554: the long-open thresholds (read by the dashboards and the Claude report tools)</span>
 <span class="code-comment">&lt;!-- mobile.html only (N-593): --&gt;</span>
-<span class="code-key">sla-targets.js</span> &rarr; <span class="code-key">sla-engine.js</span> &rarr; <span class="code-key">api-sla.js</span> &rarr; <span class="code-key">bizgoals-config.js</span> &rarr; <span class="code-key">bizgoals-data.js</span> &rarr; <span class="code-key">bizgoals-track.js</span> &rarr; <span class="code-key">api-bizgoals.js</span> &rarr; <span class="code-key">briefing-config.js</span> &rarr; <span class="code-key">briefing-logic.js</span> &rarr; <span class="code-key">api-today.js</span> &rarr; <span class="code-key">risk-config.js</span> &rarr; <span class="code-key">risk-logic.js</span> &rarr; <span class="code-key">api-risk.js</span> &rarr; <span class="code-key">team-config.js</span> &rarr; <span class="code-key">team-logic.js</span> &rarr; <span class="code-key">api-team.js</span> &rarr; <span class="code-key">prep-config.js</span> &rarr; <span class="code-key">prep-logic.js</span> &rarr; <span class="code-key">api-prep.js</span>
+<span class="code-key">sla-targets.js</span> &rarr; <span class="code-key">sla-engine.js</span> &rarr; <span class="code-key">api-sla.js</span> &rarr; <span class="code-key">bizgoals-config.js</span> &rarr; <span class="code-key">bizgoals-data.js</span> &rarr; <span class="code-key">bizgoals-track.js</span> &rarr; <span class="code-key">api-bizgoals.js</span> &rarr; <span class="code-key">briefing-config.js</span> &rarr; <span class="code-key">briefing-logic.js</span> &rarr; <span class="code-key">api-today.js</span> &rarr; <span class="code-key">risk-config.js</span> &rarr; <span class="code-key">risk-logic.js</span> &rarr; <span class="code-key">api-risk.js</span> &rarr; <span class="code-key">team-config.js</span> &rarr; <span class="code-key">team-logic.js</span> &rarr; <span class="code-key">api-team.js</span> &rarr; <span class="code-key">prep-config.js</span> &rarr; <span class="code-key">prep-logic.js</span> &rarr; <span class="code-key">api-prep.js</span> &rarr; <span class="code-key">approvals-config.js</span> &rarr; <span class="code-key">approvals-logic.js</span> &rarr; <span class="code-key">api-approvals.js</span>
 <span class="code-key">mobile-flag.js</span>  <span class="code-comment">&larr; synchronous, like the other head scripts</span>
 <span class="code-key">mobile-shell-logic.js</span>
 <span class="code-key">mobile-app.js</span>
@@ -1034,6 +1041,7 @@ js/diag-buffer.js &rarr; js/frame-guard.js &rarr; js/theme-init.js &rarr; js/ven
 <span class="code-key">mobile-risk.js</span>
 <span class="code-key">mobile-team.js</span>
 <span class="code-key">mobile-prep.js</span>
+<span class="code-key">mobile-actions.js</span>
 <span class="code-key">sw-register.js</span>
       </div>
 
@@ -1822,6 +1830,16 @@ js/diag-buffer.js &rarr; js/frame-guard.js &rarr; js/theme-init.js &rarr; js/ven
     <div class="section" id="sec-changelog" style="display:none">
       <div class="section-title">Changelog</div>
             <p class="section-intro">Significant changes shipped to the live repo.</p>
+
+      <div class="changelog-entry">
+        <div class="changelog-date">December 2026</div>
+        <div class="changelog-title">Director Mobile: Actions tab, Approvals inbox (N-597)</div>
+        <ul>
+          <li>Actions is live with the Approvals inbox: the PDP meetings and onboarding sign-offs you can sign now, opened, read and signed on your phone with one Confirm step. It uses the desktop sign-off functions unchanged.</li>
+          <li>The Today sign-off line now uses the same list, so its count matches the inbox. It no longer counts people you cannot sign for, and a person with two signable meetings counts twice.</li>
+          <li>New <code>approvals-config.js</code>, <code>approvals-logic.js</code>, <code>api-approvals.js</code>, <code>mobile-actions.js</code>. No SharePoint change.</li>
+        </ul>
+      </div>
 
       <div class="changelog-entry">
         <div class="changelog-date">December 2026</div>

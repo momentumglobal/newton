@@ -2,7 +2,7 @@
 //
 // Its own file because it reaches the PDP status reader (loadJoinerGoalSetting, api-pdp.js): api-onboarding.js is loaded by reporting.html and
 // admin.html, which do not load the PDP files (N-479 closure). my-momentum.html, after api-pdp.js and api-onboarding.js; mobile.html loads it lazily, after the first paint, for the
-// Today sign-off line (N-593); never Newton for Claude or the Command Bar.
+// Today sign-off line (N-593) and the Actions tab (N-597); never Newton for Claude or the Command Bar.
 
 // The line manager's and CSD's page (ONB-D72) and its writes. Rights come from the plan's relations (onbTeamPlans / onbSignoffRights), never
 // from the role alone: Leadership and People Ops see nothing here unless they are the joiner's line manager or CSD (ONB-D9). Every write re-reads

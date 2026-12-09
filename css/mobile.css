@@ -495,6 +495,57 @@
     /* -- Prep tab (N-596) -- */
     .m-prep-group { font-size: 13px; font-weight: 600; color: var(--text-muted); margin: var(--sp-6) 0 var(--sp-4); }
 
+    /* -- Actions tab: Approvals inbox (N-597) -- */
+    .m-act-title { font-size: 18px; font-weight: 600; color: var(--text-heading); margin-bottom: var(--sp-4); }
+    .m-act-row {
+      display: flex;
+      align-items: center;
+      gap: var(--sp-6);
+      width: 100%;
+      min-height: 44px;
+      padding: var(--sp-6) var(--sp-6);
+      margin-bottom: var(--sp-4);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--r-lg);
+      box-shadow: var(--elev-card);
+      font-family: inherit;
+      font-size: 15px;
+      color: var(--text-heading);
+      text-align: left;
+      cursor: pointer;
+      transition: box-shadow var(--dur-base) var(--ease-standard);
+    }
+    .m-act-row:active { box-shadow: var(--elev-raised); }
+    .m-act-main { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    .m-act-name { display: block; font-weight: 600; }
+    .m-act-level { margin-left: var(--sp-4); font-size: 12px; font-weight: 400; color: var(--text-muted); }
+    .m-act-meta { display: block; font-size: 13px; color: var(--text-muted); margin-top: var(--sp-2); }
+    .m-act-chips { display: flex; flex-wrap: wrap; gap: var(--sp-4); margin-top: var(--sp-4); }
+    .m-act-chip { font-size: 12px; color: var(--text-heading); white-space: nowrap; }
+    .m-act-chip .m-an-dot { margin-right: var(--sp-2); }
+    .m-act-chev { flex: none; width: 18px; height: 18px; fill: none; stroke: var(--text-faint); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .m-act-empty { font-size: 13px; color: var(--text-muted); margin: 0 0 var(--sp-4); }
+    .m-act-head { margin-bottom: var(--sp-4); }
+    .m-act-head-name { font-size: 18px; font-weight: 600; color: var(--text-heading); overflow-wrap: anywhere; }
+    .m-act-card {
+      display: flex;
+      align-items: center;
+      gap: var(--sp-6);
+      padding: var(--sp-6);
+      margin-bottom: var(--sp-4);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--r-lg);
+      box-shadow: var(--elev-card);
+    }
+    .m-act-fact { font-size: 14px; color: var(--text-heading); margin-bottom: var(--sp-4); overflow-wrap: anywhere; }
+    .m-act-sign { margin-bottom: var(--sp-6); }
+    .m-act-confirm { margin-bottom: var(--sp-6); }
+    .m-act-note { font-size: 14px; color: var(--text-heading); margin: 0 0 var(--sp-4); overflow-wrap: anywhere; }
+    .m-act-cancel { margin-top: var(--sp-4); }
+    .m-act-cancel:disabled { opacity: 0.5; cursor: default; }
+
     /* -- Role detail -- */
     .m-detail-panel {
       background: var(--surface);

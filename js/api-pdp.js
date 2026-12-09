@@ -7,7 +7,7 @@
 // (a goal or action recorded in an open meeting).
 // N-479: the Off / Pilot / On switch, the access report / re-point and the update writers moved to
 // api-pdp-core.js (loaded on every PDP shell, before this file); this file loads on people.html and
-// my-momentum.html, and lazily on mobile.html for the Today sign-off line (N-593), and calls them from there.
+// my-momentum.html, and lazily on mobile.html for the Today sign-off line (N-593) and the Actions tab (N-597), and calls them from there.
 
 // The signed-in user's PDP identity: my People row, line manager, CSD, direct reports and CSD
 // tree. Ghost-aware exactly like getEffectiveRole(): an admin's Ghost Mode resolves as the
@@ -448,7 +448,7 @@ async function loadTeamDevelopment(year, view) {
   const meetings = pdpVisibleItems(await getPdpMeetings(null, y), who.role, who.email);
   const v = scope.views.includes(view) ? view : scope.default;
   const rows = pdpTeamRows({ people, identity, meetings, view: v, myEmail: who.email, role: who.role, today: new Date() });
-  return { gate, year: y, years, view: v, views: scope.views, rows, totals: pdpTeamTotals(rows), readOnly: gate.state !== 'live' || who.ghost };
+  return { gate, year: y, years, view: v, views: scope.views, rows, totals: pdpTeamTotals(rows), readOnly: gate.state !== 'live' || who.ghost, viewer: { email: who.email, role: who.role } };
 }
 
 // The run-meeting view model for one meeting the user may see.

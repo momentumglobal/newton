@@ -524,6 +524,7 @@ ASSERTIONS.push(
         'js/mobile-risk.js': ['mobileRiskProjectOpen', 'mobileRiskMore', 'mobileRiskRetry'],   // N-594
         'js/mobile-team.js': ['mobileTeamPersonOpen', 'mobileTeamMore', 'mobileTeamRetry'],   // N-595
         'js/mobile-prep.js': ['mobilePrepOpen', 'mobilePrepMore', 'mobilePrepRetry'],   // N-596
+        'js/mobile-actions.js': ['mobileApprovalOpen', 'mobileApprovalAsk', 'mobileApprovalCancel', 'mobileApprovalConfirm', 'mobileApprovalsRetry'],   // N-597
       };
       Object.keys(owners).forEach(file => owners[file].forEach(n => _assertEqual(regs[n], [file], n + ' is registered by ' + file)));
       // N-344: signOut() is declared once, by auth.js. Mobile's keeps-localStorage variant is mobileSignOut().
@@ -531,13 +532,13 @@ ASSERTIONS.push(
       _assertEqual(Object.keys(ALL_SOURCES).filter(f => _declares(f, 'signOut')), ['auth.js'], 'signOut() is declared by auth.js only');
       _assertEqual(_declares('mobile-app.js', 'mobileSignOut'), true, 'mobile-app.js declares mobileSignOut()');
       _assertEqual(/^\s*function\s+signOut\s*\(/m.test('function signOut() {}\n'), true, 'control: the declaration pattern matches a real declaration');
-      // Every mobilePageError() Retry name is checked by lintActNames (N-321); the N-591 retirement left no screen file calling it; mobile-today.js (N-593) was the first new one; mobile-risk.js (N-594) adds two (list and detail); mobile-team.js (N-595) adds two more; mobile-prep.js (N-596) adds two (list and one-pager).
+      // Every mobilePageError() Retry name is checked by lintActNames (N-321); the N-591 retirement left no screen file calling it; mobile-today.js (N-593) was the first new one; mobile-risk.js (N-594) adds two (list and detail); mobile-team.js (N-595) adds two more; mobile-prep.js (N-596) adds two (list and one-pager); mobile-actions.js (N-597) adds two (list and detail).
       let retries = 0;
       Object.keys(ALL_SOURCES).filter(f => /^mobile-/.test(f) && f !== 'mobile-app.js').forEach(f => {
         const code = _vendorStripJsComments(ALL_SOURCES[f]).join('\n');
         retries += (code.match(/(^|[^\w.$])mobilePageError\s*\(/g) || []).length;
       });
-      _assertEqual(retries, 7, 'seven mobilePageError() calls in screen files: mobile-today.js (N-593), mobile-risk.js list + detail (N-594), mobile-team.js list + detail (N-595) and mobile-prep.js list + one-pager (N-596); each Retry name is checked by lintActNames, N-321');
+      _assertEqual(retries, 9, 'nine mobilePageError() calls in screen files: mobile-today.js (N-593), mobile-risk.js list + detail (N-594), mobile-team.js list + detail (N-595) mobile-prep.js list + one-pager (N-596) and mobile-actions.js list + detail (N-597); each Retry name is checked by lintActNames, N-321');
     },
   },
   {

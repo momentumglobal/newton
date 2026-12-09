@@ -45,6 +45,7 @@ var LOAD_LISTS_SHELL_ONLY = [
   'js/admin-overview.js',   // N-584: page renderer (DOM); its logic is unit-loaded as admin-overview-logic.js
   'js/admin-page.js',
   'js/admin.js',
+  'js/api-approvals.js',    // N-597: the Approvals reads and sign-off dispatcher (Graph calls run only when a function is called); the rules are unit-loaded as approvals-logic.js
   'js/api-briefing.js',
   'js/api-checklists.js',
   'js/api-coe.js',
@@ -98,6 +99,7 @@ var LOAD_LISTS_SHELL_ONLY = [
   'js/lci-report.js',
   'js/lci-sections.js',
   'js/lci-summary.js',
+  'js/mobile-actions.js',   // N-597: the Actions tab, Approvals inbox (DOM); its rules are unit-loaded as approvals-logic.js
   'js/mobile-app.js',
   'js/mobile-flag.js',
   'js/mobile-prep.js',      // N-596: the Prep tab (DOM); its rules are unit-loaded as prep-logic.js

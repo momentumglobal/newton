@@ -12,6 +12,11 @@ function _mTeamReset() {
   _mTeamLoad = null;
 }
 
+// N-597: a sign-off was given in the Actions tab. Drops the loaded state (Prep shares it) so the PDP and onboarding chips read again.
+function mobileTeamStale() {
+  _mTeamReset();
+}
+
 function _mTeamFresh() {
   return !!_mTeamState && (Date.now() - _mTeamState.loadedAt) < CONFIG.TEAM.STATE_MAX_MINUTES * 60000;
 }

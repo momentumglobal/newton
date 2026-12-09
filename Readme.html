@@ -380,10 +380,17 @@
         <tr><td><span class="file-tag">briefing-logic.js</span></td><td>The Today briefing rules (N-593): <code>buildBriefing</code>, <code>briefingNextVisit</code> and one function per line. Pure, DOM-free and declarations only, so the N-600 digest worker can load it. Composes the existing engines (<code>slaProjectResults</code>, <code>tallyRoleFlags</code>, <code>bizgoalsTrackerModel</code>, <code>peopleStartingBetween</code>); it holds no metric of its own.</td></tr>
         <tr><td><span class="file-tag">api-today.js</span></td><td>The Today reads (N-593): <code>getTodayReads</code> (portfolio inputs, People, goals, actions; each slot settles alone and a failure is <code>null</code>, never an empty list), <code>getTodaySignoffs</code> and <code>dropTodayCaches</code>. Composition only.</td></tr>
         <tr><td><span class="file-tag">mobile-today.js</span></td><td>The Today screen (N-593): <code>mobileRenderToday</code> / <code>mobileRefreshToday</code>, the visit baseline in <code>localStorage</code> and the lazy sign-off bundle loader. Registers <code>mobileTodayOpen</code> and <code>mobileTodayRetry</code>.</td></tr>
+        <tr><td><span class="file-tag">risk-config.js</span></td><td><code>CONFIG.RISK</code> (N-594): the Risk screen's section order and copy, row caps, state lifetime and the lazy rejection bundle. Declarations only.</td></tr>
+        <tr><td><span class="file-tag">risk-logic.js</span></td><td>The Risk screen rules (N-594): <code>riskModel</code>, <code>riskProjectDetail</code>, <code>riskRejectionStrip</code>, <code>riskProjectStrip</code>. Pure and DOM-free; composes the SLA, flag and rejection engines.</td></tr>
+        <tr><td><span class="file-tag">api-risk.js</span></td><td>The Risk reads (N-594): <code>getRiskCore</code> (portfolio inputs; a failure is <code>null</code>) and <code>getRiskRejection</code> (rejection summary and benchmark, loaded lazily).</td></tr>
+        <tr><td><span class="file-tag">mobile-risk.js</span></td><td>The Risk screen (N-594): <code>mobileRenderRisk</code> / <code>mobileRefreshRisk</code>, the project drill-down and <code>mobileRiskOpen</code>. Registers <code>mobileRiskProjectOpen</code>, <code>mobileRiskMore</code> and <code>mobileRiskRetry</code>.</td></tr>
       </table>
 
       <h3>Today briefing</h3>
       <p class="section-intro">Today shows what changed &ldquo;since you last opened&rdquo; on this device. A visit starts on the first Today render after 120 minutes without one; its baseline is the previous visit&rsquo;s start (24 hours ago when there is none, never more than 7 days back) and is held for the whole visit, so pull-to-refresh and folding never move it. Only timestamps are stored (<code>newton_briefing_seen:&lt;email&gt;</code>). Lines: sign-offs awaiting you, overdue goals and actions, ongoing and new SLA breaches, flagged roles (current state), offers and rejections since the baseline, joiners this week. A line with nothing to report is folded into one quiet footer, and a failed read shows &ldquo;unavailable&rdquo;, never zero. The sign-off scripts (PDP and onboarding team views) load after the first paint. The Data Health row is a separate task.</p>
+
+      <h3>Risk screen</h3>
+      <p class="section-intro">Risk (N-594) lists, in order: rejection insight (portfolio strip, benchmark loaded lazily, money figures for Admin), ongoing SLA breaches, flagged roles, then one card per project. Cards are per project id, so two projects of one customer are two cards (the desktop views group by customer). A flagged role on a project with no card is labelled &ldquo;Other project&rdquo; and is not tappable. Today&rsquo;s SLA and flagged lines open the matching section; a single-project breach line opens that project. All numbers come from the existing engines (<code>slaProjectResults</code>, <code>roleFlagReasons</code>, <code>rejectionIntelSummary</code>); a failed read shows &ldquo;unavailable&rdquo;, never zero.</p>
 
       <h3>Access</h3>
       <p class="section-intro">Admin only (<code>getEffectiveRole</code> returns <code>admin</code>). Leadership, Delivery Managers, Talent Partners, People Ops and staff use Newton on desktop. Command Centre is not on mobile.</p>
@@ -1005,11 +1012,12 @@ js/diag-buffer.js &rarr; js/frame-guard.js &rarr; js/theme-init.js &rarr; js/ven
 <span class="code-key">analytics.js</span>  <span class="code-comment">&larr; pure functions &mdash; load before the module's app file (and before <code>cc-pages.js</code> / <code>os-admin.js</code>, which call them)</span>
 <span class="code-key">report-logic.js</span>  <span class="code-comment">&larr; N-554: the long-open thresholds (read by the dashboards and the Claude report tools)</span>
 <span class="code-comment">&lt;!-- mobile.html only (N-593): --&gt;</span>
-<span class="code-key">sla-targets.js</span> &rarr; <span class="code-key">sla-engine.js</span> &rarr; <span class="code-key">api-sla.js</span> &rarr; <span class="code-key">bizgoals-config.js</span> &rarr; <span class="code-key">bizgoals-data.js</span> &rarr; <span class="code-key">bizgoals-track.js</span> &rarr; <span class="code-key">api-bizgoals.js</span> &rarr; <span class="code-key">briefing-config.js</span> &rarr; <span class="code-key">briefing-logic.js</span> &rarr; <span class="code-key">api-today.js</span>
+<span class="code-key">sla-targets.js</span> &rarr; <span class="code-key">sla-engine.js</span> &rarr; <span class="code-key">api-sla.js</span> &rarr; <span class="code-key">bizgoals-config.js</span> &rarr; <span class="code-key">bizgoals-data.js</span> &rarr; <span class="code-key">bizgoals-track.js</span> &rarr; <span class="code-key">api-bizgoals.js</span> &rarr; <span class="code-key">briefing-config.js</span> &rarr; <span class="code-key">briefing-logic.js</span> &rarr; <span class="code-key">api-today.js</span> &rarr; <span class="code-key">risk-config.js</span> &rarr; <span class="code-key">risk-logic.js</span> &rarr; <span class="code-key">api-risk.js</span>
 <span class="code-key">mobile-flag.js</span>  <span class="code-comment">&larr; synchronous, like the other head scripts</span>
 <span class="code-key">mobile-shell-logic.js</span>
 <span class="code-key">mobile-app.js</span>
 <span class="code-key">mobile-today.js</span>
+<span class="code-key">mobile-risk.js</span>
 <span class="code-key">sw-register.js</span>
       </div>
 
@@ -1798,6 +1806,15 @@ js/diag-buffer.js &rarr; js/frame-guard.js &rarr; js/theme-init.js &rarr; js/ven
     <div class="section" id="sec-changelog" style="display:none">
       <div class="section-title">Changelog</div>
             <p class="section-intro">Significant changes shipped to the live repo.</p>
+
+      <div class="changelog-entry">
+        <div class="changelog-date">December 2026</div>
+        <div class="changelog-title">Director Mobile: Risk screen (N-594)</div>
+        <ul>
+          <li>Risk is live: rejection insight, ongoing SLA breaches, flagged roles and a card per project with a drill-down. Today&rsquo;s SLA and flagged lines now open Risk.</li>
+          <li>New <code>risk-config.js</code>, <code>risk-logic.js</code>, <code>api-risk.js</code>, <code>mobile-risk.js</code>. <code>projectHealthCounts</code> takes an optional <code>today</code>; <code>mobileLoadBundle</code> moved into <code>mobile-app.js</code>.</li>
+        </ul>
+      </div>
 
       <div class="changelog-entry">
         <div class="changelog-date">December 2026</div>

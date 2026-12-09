@@ -1458,10 +1458,11 @@ function computeProjectHealthRAG(roles, activity, stageHistory) {
 
 // Project Health tile counts: open roles (not in ACTIVE_STAGES), flagged, behind pace.
 // N-274: behind-pace is information only — never part of "flagged". N-309: behind is
-// measured from each pipeline's oldest open headcount (openSince).
-function projectHealthCounts(roles, activity, stageHistory, openSince) {
+// measured from each pipeline's oldest open headcount (openSince). `today` is optional (N-594: the Risk screen and its tests
+// inject it; omitted = now, as before).
+function projectHealthCounts(roles, activity, stageHistory, openSince, today) {
   const open = roles.filter(r => !ACTIVE_STAGES.includes(r.Stage));
-  const t = tallyRoleFlags(open, activity, stageHistory, undefined, { openSince });
+  const t = tallyRoleFlags(open, activity, stageHistory, today, { openSince });
   return { open: open.length, flagged: t.flagged, behind: t.behind };
 }
 

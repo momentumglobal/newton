@@ -1,6 +1,6 @@
 // js/mobile-today.js — Director Mobile Today screen (N-593 / MOB-3)
 // The DOM side of the briefing. The rules are briefing-logic.js (buildBriefing), the reads api-today.js, the copy and orders
-// CONFIG.BRIEFING. This file draws, keeps the visit baseline, and loads the two lazy script bundles. mobile-shell-logic.js already
+// CONFIG.BRIEFING. This file draws, keeps the visit baseline, and asks mobileLoadBundle (mobile-app.js) for the lazy sign-off bundle. mobile-shell-logic.js already
 // names mobileRenderToday / mobileRefreshToday; each fills the container it is handed. The baseline is device-local
 // (localStorage, timestamps only) and falls back to an in-page copy when storage is blocked.
 
@@ -48,7 +48,9 @@ function _mTodayLineHtml(line) {
   let body = escHtml(line.text);
   if (line.state === 'pending') body = escHtml(line.label + ' · ' + T.pending);
   const sub = line.caption ? `<span class="m-today-caption">${escHtml(line.caption)}</span>` : '';
-  const spec = ['mobileTodayOpen', line.tab];
+  // N-594: a line with a `focus` lands on that section of its tab; a single-project line opens that project.
+  const one = line.detail && line.detail.ids && line.detail.ids.length === 1 ? String(line.detail.ids[0]) : '';
+  const spec = line.focus ? ['mobileTodayOpen', line.tab, line.focus, one] : ['mobileTodayOpen', line.tab];
   const off = line.state === 'pending' ? ' disabled' : '';
   return `<button class="m-today-line${quiet ? ' m-today-line--quiet' : ''}"${act(...spec)}${off}>` +
     `<span class="m-an-dot m-an-dot--${dot}" aria-hidden="true"></span>` +
@@ -77,22 +79,10 @@ function _mTodayPaint() {
   st.container.innerHTML = _mTodayHeader(st.visit.baseline) + _mTodayBodyHtml(b);
 }
 
-// Injects each script of a bundle in order, skipping any already on the page. Fixed same-origin paths only (script-src 'self').
-function _mTodayLoadBundle(files) {
-  return files.reduce((chain, src) => chain.then(() => new Promise((resolve, reject) => {
-    if (document.querySelector('script[src="' + src + '"]')) { resolve(); return; }
-    const s = document.createElement('script');
-    s.src = src;
-    s.onload = () => resolve();
-    s.onerror = () => reject(new Error('Could not load ' + src));
-    document.head.appendChild(s);
-  })), Promise.resolve());
-}
-
 async function _mTodayLoadSignoffs(run) {
   let signoffs = null;
   try {
-    await _mTodayLoadBundle(CONFIG.BRIEFING.BUNDLES.signoffs);
+    await mobileLoadBundle(CONFIG.BRIEFING.BUNDLES.signoffs);
     signoffs = await getTodaySignoffs();
   } catch (e) {
     console.warn('Today: sign-offs unavailable', e && e.message);
@@ -125,7 +115,13 @@ async function mobileRefreshToday(container) {
   return mobileRenderToday(container);
 }
 
-function mobileTodayOpen(tabKey) { mobileNav(tabKey); }
+// A tap on a line. Cancels any paint still in flight for Today (the sign-off bundle can land after the tap and would otherwise
+// repaint Today over the tab just opened). Risk takes the optional section / project (N-594); every other tab opens at its root.
+function mobileTodayOpen(tabKey, focus, id) {
+  _mTodayRun++;
+  if (tabKey === 'risk' && typeof mobileRiskOpen === 'function') { mobileRiskOpen(focus || '', id || ''); return; }
+  mobileNav(tabKey);
+}
 
 function mobileTodayRetry() { return mobileRenderToday(document.getElementById('m-main')); }
 

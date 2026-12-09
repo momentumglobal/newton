@@ -399,6 +399,52 @@
     .m-today-chev { flex: none; width: 18px; height: 18px; fill: none; stroke: var(--text-faint); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
     .m-today-clear { font-size: 13px; color: var(--text-muted); margin: var(--sp-6) 0 0; }
 
+    /* -- Risk screen (N-594) -- */
+    .m-risk-row {
+      display: flex;
+      align-items: center;
+      gap: var(--sp-6);
+      width: 100%;
+      min-height: 44px;
+      padding: var(--sp-6) var(--sp-6);
+      margin-bottom: var(--sp-4);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--r-lg);
+      box-shadow: var(--elev-card);
+      font-family: inherit;
+      font-size: 15px;
+      color: var(--text-heading);
+      text-align: left;
+      cursor: pointer;
+      transition: box-shadow var(--dur-base) var(--ease-standard);
+    }
+    .m-risk-row:active { box-shadow: var(--elev-raised); }
+    .m-risk-row--static { cursor: default; }
+    .m-risk-row--static:active { box-shadow: var(--elev-card); }
+    .m-risk-row--quiet { color: var(--text-muted); }
+    .m-risk-main { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    .m-risk-title { display: block; font-weight: 600; }
+    .m-risk-meta { display: block; font-size: 13px; color: var(--text-muted); margin-top: var(--sp-2); }
+    .m-risk-rag { white-space: nowrap; }
+    .m-risk-rag .m-an-dot { margin-right: var(--sp-2); }
+    .m-risk-chev { flex: none; width: 18px; height: 18px; fill: none; stroke: var(--text-faint); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .m-risk-empty { font-size: 13px; color: var(--text-muted); margin: 0 0 var(--sp-4); }
+    .m-risk-more { width: 100%; margin-bottom: var(--sp-4); }
+    .m-risk-strip {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--r-lg);
+      box-shadow: var(--elev-card);
+      padding: var(--sp-6);
+      margin-bottom: var(--sp-4);
+    }
+    .m-risk-strip-head { font-weight: 600; color: var(--text-heading); }
+    .m-risk-fact { font-size: 14px; color: var(--text-heading); margin-top: var(--sp-4); overflow-wrap: anywhere; }
+    .m-risk-fact--muted { color: var(--text-muted); }
+    .m-risk-head { margin-bottom: var(--sp-4); }
+    .m-risk-head-name { font-size: 18px; font-weight: 600; color: var(--text-heading); overflow-wrap: anywhere; }
+
     /* -- Role detail -- */
     .m-detail-panel {
       background: var(--surface);

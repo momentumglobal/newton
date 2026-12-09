@@ -50,7 +50,7 @@ function _briefingBase(key, extra) {
   const def = _briefingDef(key);
   return Object.assign({
     key, group: def.group, tab: def.tab, label: def.label, severity: def.severity,
-    state: 'ok', text: '', count: 0, newCount: 0, caption: def.caption || '', detail: { kind: def.detail.kind, ids: [] },
+    state: 'ok', text: '', count: 0, newCount: 0, caption: def.caption || '', focus: def.focus || '', detail: { kind: def.detail.kind, ids: [] },
   }, extra || {});
 }
 

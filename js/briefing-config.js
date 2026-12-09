@@ -11,7 +11,8 @@
 //   WEEK_STARTS_ON  0 = Sunday ... 1 = Monday: the "this week" of the Joiners line.
 //   GROUPS     the four groups, in draw order.
 //   LINES      one row per briefing line, in draw order inside its group. `tab` is the MOBILE_SCREENS key a tap opens;
-//              `detail.kind` is what that screen's drill-down will read (nothing consumes it before N-594/595/597).
+//              `detail.kind` is what that screen's drill-down will read (nothing consumes it before N-594/595/597);
+//              `focus` (N-594) is the section of the target tab a tap lands on (Risk: 'sla', 'flagged').
 //              Templates: {n} count, {new} newly counted, {stuck} / {conversion} flag reasons, {names} up to TOP_N names.
 //   PARTS      the two halves of the Offers and rejections line.
 //   BUNDLES    scripts mobile-today.js injects after the first paint, in order, each skipped when already on the page. Fixed
@@ -52,12 +53,12 @@ CONFIG.BRIEFING = {
       one: '1 overdue goal or action', many: '{n} overdue goals and actions',
       newTail: ' · {new} newly overdue' },
     { key: 'slaBreaches', group: 'risk', tab: 'risk', label: 'SLA breaches', severity: 'danger',
-      detail: { kind: 'project' }, names: true,
+      detail: { kind: 'project' }, names: true, focus: 'sla',
       one: '1 ongoing SLA breach', many: '{n} ongoing SLA breaches',
       zeroNew: '{new} new SLA breaches, none ongoing', zeroNewOne: '1 new SLA breach, none ongoing',
       newTail: ' · {new} new' },
     { key: 'flaggedRoles', group: 'risk', tab: 'risk', label: 'Flagged roles', severity: 'warn',
-      detail: { kind: 'flagged' }, caption: 'Current state',
+      detail: { kind: 'flagged' }, caption: 'Current state', focus: 'flagged',
       one: '1 open role flagged ({stuck} stalled in stage, {conversion} low conversion)',
       many: '{n} open roles flagged ({stuck} stalled in stage, {conversion} low conversion)' },
     { key: 'offersRejections', group: 'movement', tab: 'risk', label: 'Offers and rejections', severity: 'info',

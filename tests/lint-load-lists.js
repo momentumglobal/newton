@@ -55,6 +55,7 @@ var LOAD_LISTS_SHELL_ONLY = [
   'js/api-orgchart.js',
   'js/api-people-forms.js',
   'js/api-starter-folders.js',
+  'js/api-risk.js',         // N-594: the Risk reads (Graph calls run only when a function is called); the rules are unit-loaded as risk-logic.js
   'js/api-today.js',        // N-593: the Today reads (Graph calls run only when a function is called); the briefing rules are unit-loaded as briefing-logic.js
   'js/app.js',
   'js/auth.js',
@@ -97,6 +98,7 @@ var LOAD_LISTS_SHELL_ONLY = [
   'js/lci-summary.js',
   'js/mobile-app.js',
   'js/mobile-flag.js',
+  'js/mobile-risk.js',      // N-594: the Risk screen (DOM); its rules are unit-loaded as risk-logic.js
   'js/mobile-today.js',     // N-593: the Today screen (DOM); its rules are unit-loaded as briefing-logic.js
   'js/mr-app.js',
   'js/mr-nav.js',

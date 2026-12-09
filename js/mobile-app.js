@@ -209,6 +209,20 @@ function mobileSkeletonBlock() {
   return skeletonList(6);
 }
 
+// Injects each script of a lazy bundle in order, skipping any already on the page (N-593, moved here from mobile-today.js in N-594 so
+// every screen shares one loader). `files` come from a CONFIG bundle list (CONFIG.BRIEFING.BUNDLES, CONFIG.RISK.BUNDLES): fixed
+// same-origin paths only (script-src 'self'), never built from data. Rejects if a file fails to load.
+function mobileLoadBundle(files) {
+  return files.reduce((chain, src) => chain.then(() => new Promise((resolve, reject) => {
+    if (document.querySelector('script[src="' + src + '"]')) { resolve(); return; }
+    const s = document.createElement('script');
+    s.src = src;
+    s.onload = () => resolve();
+    s.onerror = () => reject(new Error('Could not load ' + src));
+    document.head.appendChild(s);
+  })), Promise.resolve());
+}
+
 // Foldable fold/unfold: re-render only when the layout actually changes. Attached once.
 let _mLayoutWatchAttached = false;
 let _mLayoutTimer = null;

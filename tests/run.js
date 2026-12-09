@@ -56,6 +56,7 @@ const SOURCE_FILES = [
   path.join(JS_DIR, 'project-types.js'),    // N-474: project-type / KPI-exclusion rules (pure)
   path.join(JS_DIR, 'people-logic.js'),     // N-474: People / workforce rules (pure)
   path.join(JS_DIR, 'revenue-logic.js'),    // N-474: assignment revenue maths (pure)
+  path.join(JS_DIR, 'mobile-shell-logic.js'),   // N-592: Director Mobile shell rules (pure; declarations only; mobile.html only)
   path.join(JS_DIR, 'people-views-logic.js'),   // N-477: Deployment Timeline + Assignments tab shaping (pure; calls list-controls.js at run time)
   path.join(JS_DIR, 'ui-kit.js'),
   path.join(JS_DIR, 'template-picker.js'),   // N-478: Use template picker (declarations only; pairSelectModal is stubbed in tests)
@@ -200,6 +201,7 @@ const SOURCE_FILES = [
   path.join(TESTS_DIR, 'assert-checklists.js'),
   path.join(TESTS_DIR, 'assert-roles-people.js'),
   path.join(TESTS_DIR, 'assert-list-ui.js'),
+  path.join(TESTS_DIR, 'assert-mobile-shell.js'),   // N-592
   path.join(TESTS_DIR, 'assert-pages.js'),
   path.join(TESTS_DIR, 'assert-project-team.js'),
   path.join(TESTS_DIR, 'assert-pdp-identity.js'),   // N-433

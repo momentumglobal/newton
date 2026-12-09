@@ -69,7 +69,7 @@ var INLINE_STYLE_BASELINE = {
   'js/sales-pages.js': 6,
   'js/survey-app.js': 1,
   'js/utils.js': 2,
-  'mobile.html': 4
+  'mobile.html': 3
 };
 
 var _IS_ATTR_RE = /(^|[^\w.$-])style\s*=\s*(?:["'`\\]|\$\{)/gi;

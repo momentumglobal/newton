@@ -54,9 +54,14 @@
       </svg>
     </div>
 
-    <div id="m-main"></div>
+    <!-- N-592: one column + bottom nav on the cover screen; rail + list + detail panes when unfolded -->
+    <div id="m-body">
+      <nav class="m-rail" id="m-rail"></nav>
+      <div id="m-main"></div>
+      <div class="m-detail" id="m-detail"></div>
+    </div>
 
-    <nav class="m-bottom-nav" id="m-bottom-nav" style="display:none"></nav>
+    <nav class="m-bottom-nav" id="m-bottom-nav"></nav>
 
     <div class="m-desktop-link">
       <a data-act="mobileForceDesktop">Switch to desktop view</a>
@@ -105,6 +110,7 @@
        even when the WebView reports a non-mobile width. -->
   <script src="js/mobile-flag.js"></script>
   <!-- Mobile app -->
+  <script src="js/mobile-shell-logic.js" defer></script>
   <script src="js/mobile-app.js" defer></script>
 
   <!-- PWA: register the service worker (makes the site installable) -->

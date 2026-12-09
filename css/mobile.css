@@ -293,12 +293,41 @@
     }
     .m-back-btn:active { background: var(--c-wa-15); border-radius: var(--r-lg); }
 
-    /* -- Main content -- */
+    /* -- Main content (N-592: #m-body holds rail | list pane | detail pane) -- */
+    #m-body { flex: 1; display: flex; flex-direction: column; min-height: 0; }
     #m-main {
       flex: 1;
       padding: 16px;
       padding-bottom: 80px;
     }
+    .m-rail, .m-detail { display: none; }
+
+    /* -- Two-pane (unfolded): set by mobile-app.js from mobileLayoutFor(); the breakpoint lives
+          in mobile-shell-logic.js only. Panes scroll on their own, the top bar and the desktop
+          link stay put. -- */
+    #app-shell.m-two-pane { height: 100dvh; }
+    .m-two-pane #m-body { flex-direction: row; overflow: hidden; }
+    .m-two-pane .m-bottom-nav { display: none; }
+    .m-two-pane .m-rail {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      flex: 0 0 200px;
+      padding: 12px 8px;
+      padding-left: calc(8px + env(safe-area-inset-left));
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      overflow-y: auto;
+    }
+    .m-two-pane #m-main {
+      flex: 0 0 min(40%, 420px);
+      min-width: 300px;
+      padding-bottom: 16px;
+      overflow-y: auto;
+      border-right: 1px solid var(--border);
+    }
+    .m-two-pane .m-detail { display: block; flex: 1; padding: 16px; overflow-y: auto; }
+    .m-detail-empty { padding-top: 24px; }
 
     /* -- Role cards -- */
     .m-role-card {
@@ -496,18 +525,39 @@
       display: flex;
       flex-direction: column;
       align-items: center;
-      padding: 10px 0 8px;
+      padding: 10px 2px 8px;
       cursor: pointer;
       border: none;
       background: none;
       font-family: inherit;
       color: var(--text-muted);
-      font-size: 11px;
+      font-size: 10px;
       gap: 3px;
     }
     .m-nav-item.active { color: var(--text-heading); }
     .m-nav-item:active { background: var(--surface-alt-border); border-radius: var(--r-lg); }
-    .m-nav-item svg { width: 22px; height: 22px; stroke-width: 2; }
+    .m-nav-item svg { width: 20px; height: 20px; stroke-width: 2; }
+    .m-nav-item svg, .m-rail-item svg { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
+
+    /* -- Rail (unfolded, N-592): same five buttons as the bottom nav, labelled -- */
+    .m-rail-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-height: 44px;
+      padding: 10px 12px;
+      border: none;
+      border-radius: var(--r-lg);
+      background: none;
+      font-family: inherit;
+      font-size: 14px;
+      color: var(--text-muted);
+      text-align: left;
+      cursor: pointer;
+    }
+    .m-rail-item.active { background: var(--surface-muted); color: var(--text-heading); font-weight: 600; }
+    .m-rail-item:active { background: var(--surface-alt-border); }
+    .m-rail-item svg { width: 20px; height: 20px; flex-shrink: 0; stroke-width: 2; }
 
     /* -- Desktop override banner -- */
     .m-desktop-link {
@@ -919,10 +969,6 @@
     .m-an-dot--amber { background: var(--status-warn); }
     .m-an-dot--red   { background: var(--status-danger); }
     .m-an-dot--grey  { background: var(--border-neutral); }
-
-    /* -- Phase D: tighten bottom nav for 5 Reporting tabs -- */
-    .m-nav-item { font-size: 10px; padding-left: 2px; padding-right: 2px; }
-    .m-nav-item svg { width: 20px; height: 20px; }
 
     /* -- Bottom sheet (N-199) -- */
     .m-sheet-scrim {

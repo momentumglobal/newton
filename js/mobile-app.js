@@ -2,8 +2,9 @@
 
 let _mobileRole    = null;  // Resolved role for current user
 let _mobileUser    = null;  // { email, name }
-let _mobileView    = 'home';// Current view
-let _mobileHistory = [];    // Simple back-stack (stores view keys)
+let _mobileTab     = 'today'; // Active tab: a MOBILE_SCREENS key (N-592)
+let _mobileDetail  = [];      // Drill-down stack for the active tab: { title, fn, args } (N-592)
+let _mobileLayout  = 'single';// 'single' | 'two-pane', from mobileLayoutFor(innerWidth) (N-592)
 let _mobileSheetOpen = false; // N-199: true while the bottom sheet is open
 let _mToastTimer = null; // N-218d: tracks the active auto-dismiss timer so a
                           // second toast (e.g. an error/Retry toast right
@@ -71,8 +72,9 @@ async function mobileOnSignedIn() {
   // on any view.
   mobileSetupPullToRefresh();
 
-  // Land on the placeholder (N-593 replaces it with Today)
-  mobileNav('home', false);
+  // N-592: re-render when the foldable folds or unfolds, then land on Today.
+  mobileSetupLayoutWatch();
+  mobileRenderShell();
 }
 
 // signIn() comes from auth.js (N-290: the duplicate here was removed).
@@ -85,33 +87,39 @@ function mobileSignOut() {
   msalInstance.logoutRedirect();
 }
 
-// === Navigation ===
+// === Navigation (N-592) ===
+// State is { _mobileTab, _mobileDetail }. Per-tab history: tapping a tab opens its root
+// and clears the drill-down stack; Back only walks within a tab.
 
-// Navigate to a view.
-function mobileNav(view, pushHistory = true) {
+// Open a tab (registered action: act('mobileNav', key)). Unknown key falls back to Today.
+function mobileNav(tabKey) {
   if (_mobileSheetOpen) mobileCloseSheet();
-  if (pushHistory && _mobileView !== view) {
-    _mobileHistory.push(_mobileView);
-  }
-  _mobileView = view;
-  mobileSyncChrome();
-  mobileRenderView();
+  _mobileTab    = mobileScreenFor(tabKey) ? tabKey : 'today';
+  _mobileDetail = [];
+  mobileRenderShell();
+}
+
+// Drill into an item. fn(container, ...args) must fill the container it is handed (never
+// getElementById('m-main')): the same renderer runs in the single column and in the
+// detail pane. Called by screen code, not through data-act.
+function mobileOpenDetail(title, fn, ...args) {
+  if (_mobileSheetOpen) mobileCloseSheet();
+  _mobileDetail = mobileDetailPush(_mobileDetail, { title, fn, args });
+  mobileRenderShell();
 }
 
 function mobileBack() {
   if (_mobileSheetOpen) mobileCloseSheet();
-  if (_mobileHistory.length) {
-    _mobileView = _mobileHistory.pop();
-    mobileSyncChrome();
-    mobileRenderView();
-  }
+  if (!_mobileDetail.length) return;
+  _mobileDetail = mobileDetailPop(_mobileDetail);
+  mobileRenderShell();
 }
 
 // === Bottom sheet (N-199) ===
 // A single-level modal overlay for short data-entry forms (Add Role, Log
 // Activity, Record Placement, Log Rejection) launched from a list or detail
-// view. Opening a sheet never touches _mobileView/_mobileHistory and never
-// calls mobileSyncChrome() — #m-main is left completely untouched, so
+// view. Opening a sheet never touches _mobileTab/_mobileDetail and never
+// calls mobileRenderShell() — #m-main is left completely untouched, so
 // whatever is showing behind the sheet (its scroll position and any
 // already-loaded data) survives the sheet opening and closing unchanged.
 // Dismiss is via the sheet's own close (X) button only — the scrim behind
@@ -133,25 +141,89 @@ function mobileCloseSheet() {
   document.getElementById('m-sheet-body').innerHTML = '';
 }
 
-// Render the current view.
-// One view until N-593; each screen task adds its case here.
-function mobileRenderView() {
-  mobileRenderPlaceholder(document.getElementById('m-main'));
+// === Shell render (N-592) ===
+
+// Re-render the whole shell from state: layout class, both navs, list pane, detail pane,
+// top bar. Safe to call repeatedly; screens re-read from the read cache.
+function mobileRenderShell() {
+  _mobileLayout = mobileLayoutFor(window.innerWidth);
+  const two    = _mobileLayout === 'two-pane';
+  const screen = mobileScreenFor(_mobileTab) || MOBILE_SCREENS[0];
+  const top    = _mobileDetail.length ? _mobileDetail[_mobileDetail.length - 1] : null;
+
+  document.getElementById('app-shell').classList.toggle('m-two-pane', two);
+  document.getElementById('m-bottom-nav').innerHTML = mobileNavButtonsHtml('m-nav-item');
+  document.getElementById('m-rail').innerHTML       = mobileNavButtonsHtml('m-rail-item');
+
+  const main   = document.getElementById('m-main');
+  const detail = document.getElementById('m-detail');
+  if (two) {
+    mobileRenderTab(main, screen);
+    if (top) mobileRenderDetail(detail, top);
+    else detail.innerHTML = '<div class="m-detail-empty">' + mobileEmptyState('Select an item to see details.') + '</div>';
+  } else {
+    detail.innerHTML = '';
+    if (top) mobileRenderDetail(main, top);
+    else mobileRenderTab(main, screen);
+  }
+
+  // The shell owns the top bar: tab label (or the open detail's title on the single column).
+  const singleDetail = !two && !!top;
+  document.getElementById('m-topbar-title').textContent = singleDetail ? top.title : screen.label;
+  document.getElementById('m-topbar-sub').textContent   = 'Momentum Global';
+  document.getElementById('m-back-btn').style.display   = singleDetail ? 'block' : 'none';
 }
 
-// N-591: what an admin sees until N-593 builds Today.
-function mobileRenderPlaceholder(main) {
-  mobileSetTitle('Director Mobile');
-  main.innerHTML = mobileEmptyState('Today, Risk, Team, Prep and Actions are on the way. Use Newton on desktop for now.');
+// Nav buttons for the bottom bar and the rail (same registry, different class).
+function mobileNavButtonsHtml(cls) {
+  return MOBILE_SCREENS.map(s => {
+    const on = s.key === _mobileTab;
+    return `<button class="${cls}${on ? ' active' : ''}"${act('mobileNav', s.key)}${on ? ' aria-current="page"' : ''}>` +
+      `<svg viewBox="0 0 24 24" aria-hidden="true">${s.icon}</svg><span>${escHtml(s.label)}</span></button>`;
+  }).join('');
+}
+
+// A tab's list screen: its renderer when the screen task has shipped, else a placeholder.
+function mobileRenderTab(container, screen) {
+  const fn = window[screen.render];
+  if (typeof fn === 'function') mobileRunRenderer(container, fn, []);
+  else container.innerHTML = mobileEmptyState(mobileComingSoonText(screen));
+}
+
+function mobileRenderDetail(container, entry) {
+  mobileRunRenderer(container, entry.fn, entry.args);
+}
+
+function mobileRunRenderer(container, fn, args) {
+  try {
+    fn(container, ...args);
+  } catch (e) {
+    console.warn('Mobile screen failed:', e && e.message);
+    mobileToast('Could not open this screen');
+  }
+}
+
+// First-paint loader for screens (skeleton shimmer, N-192): screens use this instead of
+// hand-written loading text.
+function mobileSkeletonBlock() {
+  return skeletonList(6);
+}
+
+// Foldable fold/unfold: re-render only when the layout actually changes. Attached once.
+let _mLayoutWatchAttached = false;
+let _mLayoutTimer = null;
+function mobileSetupLayoutWatch() {
+  if (_mLayoutWatchAttached) return;
+  _mLayoutWatchAttached = true;
+  window.addEventListener('resize', () => {
+    clearTimeout(_mLayoutTimer);
+    _mLayoutTimer = setTimeout(() => {
+      if (mobileLayoutFor(window.innerWidth) !== _mobileLayout) mobileRenderShell();
+    }, 150);
+  });
 }
 
 // === Chrome (top bar) ===
-
-// Keep the back button in sync with state: shown whenever there's history.
-function mobileSyncChrome() {
-  const backBtn = document.getElementById('m-back-btn');
-  if (backBtn) backBtn.style.display = _mobileHistory.length ? 'block' : 'none';
-}
 
 function mobileSetTitle(title, sub = 'Momentum Global') {
   // N-199: render functions invoked into an open sheet (Add Role, Log
@@ -159,6 +231,7 @@ function mobileSetTitle(title, sub = 'Momentum Global') {
   // while a sheet is open it must not touch the topbar behind it, which
   // belongs to the view the sheet is overlaying.
   if (_mobileSheetOpen) return;
+  if (_mobileLayout === 'two-pane') return; // N-592: the shell owns the title in two-pane
   document.getElementById('m-topbar-title').textContent = title;
   document.getElementById('m-topbar-sub').textContent   = sub;
 }
@@ -239,13 +312,22 @@ function mobileEmptyState(message, { icon = 'inbox', compact = false } = {}) {
 }
 
 // === Pull-to-refresh (N-200) ===
-// Views that support a downward pull to refresh their data, mapped to the
-// NAME of the async function that clears the read cache and re-fetches.
-// Function names, not references: screen files load after this file, so a
-// direct function reference here would throw ReferenceError
-// before those functions exist. A view not listed shows no indicator and
-// the gesture is a no-op - extending coverage later is a one-line addition.
-const MOBILE_PULL_REFRESH = {};   // N-591: empty until a screen registers (N-592+)
+// Each tab's refresh function is named in MOBILE_SCREENS (mobile-shell-logic.js): an async
+// function that clears the read cache and repaints the list into the container it is given.
+// Names, not references: screen files load after this file. A tab with no such function
+// shows no indicator and the gesture is a no-op. In the single column with a detail open
+// there is nothing to refresh.
+function mobileRefreshName() {
+  if (_mobileLayout === 'single' && _mobileDetail.length) return null;
+  const screen = mobileScreenFor(_mobileTab);
+  return screen && typeof window[screen.refresh] === 'function' ? screen.refresh : null;
+}
+
+// The element whose scroll position decides whether a pull may start: the list pane when
+// the panes scroll internally (two-pane), else the document.
+function mobileScrollEl() {
+  return _mobileLayout === 'two-pane' ? document.getElementById('m-main') : document.scrollingElement;
+}
 
 const MOBILE_PTR_THRESHOLD = 60; // px pulled before release triggers a refresh
 const MOBILE_PTR_MAX       = 90; // px the indicator travels before resisting further pull
@@ -255,7 +337,7 @@ let _mPtrStartY     = 0;
 let _mPtrPulling    = false;
 let _mPtrRefreshing = false;
 
-// Attach once, from mobileOnSignedIn(). Attaching from mobileRenderView()
+// Attach once, from mobileOnSignedIn(). Attaching from mobileRenderShell()
 // (called on every navigation) would stack a new listener per view change
 // and fire one refresh per stacked listener on a single pull - the exact
 // double-fetch this ticket exists to prevent. The _mPtrListenersAttached
@@ -266,15 +348,16 @@ function mobileSetupPullToRefresh() {
 
   document.addEventListener('touchstart', (e) => {
     if (_mPtrRefreshing || _mobileSheetOpen) return;
-    if (!MOBILE_PULL_REFRESH[_mobileView]) return;
-    if (document.scrollingElement.scrollTop > 0) return;
+    if (!mobileRefreshName()) return;
+    if (_mobileLayout === 'two-pane' && !(e.target.closest && e.target.closest('#m-main'))) return;
+    if (mobileScrollEl().scrollTop > 0) return;
     _mPtrStartY = e.touches[0].clientY;
     _mPtrPulling = true;
   }, { passive: true });
 
   document.addEventListener('touchmove', (e) => {
     if (!_mPtrPulling) return;
-    if (document.scrollingElement.scrollTop > 0) { _mobilePtrReset(); return; }
+    if (mobileScrollEl().scrollTop > 0) { _mobilePtrReset(); return; }
     const dy = e.touches[0].clientY - _mPtrStartY;
     if (dy <= 0) { _mobilePtrReset(); return; }
     _mobilePtrShow(Math.min(dy, MOBILE_PTR_MAX));
@@ -309,9 +392,9 @@ function _mobilePtrReset() {
 }
 
 async function _mobilePtrRun() {
-  const fnName = MOBILE_PULL_REFRESH[_mobileView];
+  const fnName = mobileRefreshName();
   const el = document.getElementById('m-ptr');
-  if (!fnName || typeof window[fnName] !== 'function') { _mobilePtrReset(); return; }
+  if (!fnName) { _mobilePtrReset(); return; }
 
   _mPtrRefreshing = true;
   if (el) { el.style.maxHeight = MOBILE_PTR_THRESHOLD + 'px'; el.classList.add('spinning'); }
@@ -319,7 +402,7 @@ async function _mobilePtrRun() {
   // Minimum visible time so a fast response doesn't just flash the spinner.
   const minShow = new Promise(resolve => setTimeout(resolve, 400));
   try {
-    await Promise.all([window[fnName](), minShow]);
+    await Promise.all([window[fnName](document.getElementById('m-main')), minShow]);
   } catch (e) {
     // N-200 QA fix: the finally block below already resets the indicator so
     // it never sticks, but that alone left a failed pull looking identical

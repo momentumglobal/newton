@@ -3,7 +3,7 @@
 // The line manager's and CSD's view of their joiners (ONB-D72): progress, overdue and next steps by owner, "My actions", and the two
 // sign-offs (ONB-D63..D69). Pure: no DOM, no Graph, no network. The reads and writes are getOnboardingTeamView / signOffOnboarding /
 // countersignOnboarding in api-onboarding.js; the markup is onboarding-team-ui.js. Reuses onbPlanModel / onbRelations / onbPlanParties
-// (onboarding-logic.js). my-momentum.html only, straight after onboarding-logic.js; never mobile.html, Newton for Claude or the Command Bar.
+// (onboarding-logic.js). my-momentum.html, straight after onboarding-logic.js; mobile.html loads it lazily for the Today sign-off line (N-593); never Newton for Claude or the Command Bar.
 //
 // Sign-offs: the line manager's role-play and Day-30 sign-offs are OnboardingSignoffs rows (append-only; the latest row per plan and kind
 // wins, a Withdrawn row = unsigned). The CSD countersign is two columns on the plan, written together with Status = Complete.
@@ -217,6 +217,12 @@ function onbTeamActions(rows) {
   return out;
 }
 
+// N-593: an Active row with a sign-off the viewer can give now (or a countersign still to come): the My Team "awaiting" count,
+// one function so the mobile briefing counts the same rows.
+function onbRowAwaitsSignoff(r) {
+  return !!(r.signoff.roleplay.canSign || r.signoff.day30lm.canSign || r.signoff.csd.canSign || (r.show.countersign && r.signoff.day30lm.signed && !r.signoff.csd.signed));
+}
+
 // The whole page model. progressByPlan = { planId: ChecklistProgress rows }; signoffs = OnboardingSignoffs rows; pdpByPerson = { personId: status }.
 // readOnly (Admin preview) strips every right and every tick. Rows: Active first (most overdue, then latest start), Complete last.
 // -> { rows, completed, viewerName, actions, totals: { active, overdue, awaiting } }. Each Active row also carries welcome (onbWelcomeInput, N-516).
@@ -255,7 +261,7 @@ function onbTeamModel({ plans = [], people = [], templates = [], progressByPlan 
     totals: {
       active: active.length,
       overdue: active.reduce((n, r) => n + r.overdue, 0),
-      awaiting: active.filter(r => r.signoff.roleplay.canSign || r.signoff.day30lm.canSign || r.signoff.csd.canSign || (r.show.countersign && r.signoff.day30lm.signed && !r.signoff.csd.signed)).length,
+      awaiting: active.filter(onbRowAwaitsSignoff).length,
     },
   };
 }

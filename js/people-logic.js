@@ -374,8 +374,12 @@ function workforceSegmentation(people, asOf = new Date(), staffType = 'all') {
 // Compares 'YYYY-MM-DD' strings (spDateIn / localDayISO), never a Date built from the SharePoint
 // string (N-087, BST shift). Returns the People rows sorted by start day, then name.
 function peopleJoiners(people, year, month) {
-  const from = localDayISO(new Date(year, month - 1, 1));
-  const to = localDayISO(new Date(year, month, 0));
+  return peopleStartingBetween(people, localDayISO(new Date(year, month - 1, 1)), localDayISO(new Date(year, month, 0)));
+}
+
+// N-593: the same rule over any run of days, from / to inclusive 'YYYY-MM-DD' (the mobile briefing's "this week").
+// peopleJoiners is this with a calendar month's first and last day.
+function peopleStartingBetween(people, from, to) {
   return (people || [])
     .filter(p => {
       if (!p || p.IsActive === false || p.IsPlaceholder || isExternalStaff(p)) return false;

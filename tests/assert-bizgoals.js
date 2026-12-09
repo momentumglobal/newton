@@ -174,7 +174,8 @@ ASSERTIONS.push(
       const at = order.map(f => cc.indexOf(f));
       _assertEqual(at.every(i => i > -1) && at[0] < at[1] && at[1] < at[2], true, 'AC10 command-centre.html loads config, data, api in that order');
       _assertEqual(at[0] > cc.indexOf('js/api-headcount.js') && at[2] < cc.indexOf('js/analytics.js'), true, 'AC10 after api-headcount.js, before analytics.js');
-      Object.keys(ALL_HTML).filter(p => p !== 'command-centre.html').forEach(p =>
+      // N-593: mobile.html also loads the three files, for the Today briefing's overdue count (Goals & Actions stays a Command Centre page).
+      Object.keys(ALL_HTML).filter(p => p !== 'command-centre.html' && p !== 'mobile.html').forEach(p =>
         order.forEach(f => _assertEqual(srcs(ALL_HTML[p]).includes(f), false, 'AC10 ' + p + ' must not load ' + f)));
       Object.keys(ALL_SOURCES).filter(n => /^(api-)?pdp-/.test(n) || n === 'pdp-data.js').forEach(n =>
         _assertEqual(/BIZGOALS|bizgoals|BusinessGoals/.test(ALL_SOURCES[n]), false, 'AC11 ' + n + ' does not reference business goals (BG-D9)'));

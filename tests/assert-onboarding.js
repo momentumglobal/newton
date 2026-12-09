@@ -1285,7 +1285,7 @@ ASSERTIONS.push(
       _assertEqual(at('onboarding-content-config.js') < at('onboarding-standards-config.js') && at('onboarding-standards-config.js') < at('pdp-data.js'), true, 'standards config straight after the content config');
       _assertEqual(at('onboarding-rituals-ui.js') < at('onboarding-expectations-ui.js') && at('onboarding-expectations-ui.js') < at('my-momentum-app.js'), true, 'expectations page after the rituals page, before the app init');
       _assertEqual(at('sla-targets.js') > -1 && at('api-sla.js') > at('api-people.js') && at('api-sla.js') < at('api-onboarding.js'), true, 'sla-targets.js and api-sla.js loaded on my-momentum.html, api-sla after api-people');
-      _assertEqual(ALL_HTML['mobile.html'].includes('onboarding-standards') || ALL_HTML['mobile.html'].includes('api-sla'), false, 'never mobile.html');
+      _assertEqual(ALL_HTML['mobile.html'].includes('onboarding-standards'), false, 'never mobile.html (api-sla.js is the one exception: N-593, the Today briefing\'s portfolio read)');
     },
   },
 );

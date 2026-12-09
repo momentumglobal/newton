@@ -1,8 +1,8 @@
 // js/api-onboarding-team.js — the reads and writes behind My Team > Onboarding (N-502 / ONB-7, epic N-482)
 //
 // Its own file because it reaches the PDP status reader (loadJoinerGoalSetting, api-pdp.js): api-onboarding.js is loaded by reporting.html and
-// admin.html, which do not load the PDP files (N-479 closure). my-momentum.html only, after api-pdp.js and api-onboarding.js; never mobile.html,
-// Newton for Claude or the Command Bar.
+// admin.html, which do not load the PDP files (N-479 closure). my-momentum.html, after api-pdp.js and api-onboarding.js; mobile.html loads it lazily, after the first paint, for the
+// Today sign-off line (N-593); never Newton for Claude or the Command Bar.
 
 // The line manager's and CSD's page (ONB-D72) and its writes. Rights come from the plan's relations (onbTeamPlans / onbSignoffRights), never
 // from the role alone: Leadership and People Ops see nothing here unless they are the joiner's line manager or CSD (ONB-D9). Every write re-reads

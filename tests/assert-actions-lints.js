@@ -520,6 +520,7 @@ ASSERTIONS.push(
       const owners = {
         'js/auth.js': ['signIn'],
         'js/mobile-app.js': ['mobileSignOut', 'mobileBack', 'mobileForceDesktop', 'mobileCloseSheet', 'mobileNav'],
+        'js/mobile-today.js': ['mobileTodayOpen', 'mobileTodayRetry'],   // N-593
       };
       Object.keys(owners).forEach(file => owners[file].forEach(n => _assertEqual(regs[n], [file], n + ' is registered by ' + file)));
       // N-344: signOut() is declared once, by auth.js. Mobile's keeps-localStorage variant is mobileSignOut().
@@ -527,13 +528,13 @@ ASSERTIONS.push(
       _assertEqual(Object.keys(ALL_SOURCES).filter(f => _declares(f, 'signOut')), ['auth.js'], 'signOut() is declared by auth.js only');
       _assertEqual(_declares('mobile-app.js', 'mobileSignOut'), true, 'mobile-app.js declares mobileSignOut()');
       _assertEqual(/^\s*function\s+signOut\s*\(/m.test('function signOut() {}\n'), true, 'control: the declaration pattern matches a real declaration');
-      // Every mobilePageError() Retry name is checked by lintActNames (N-321); the N-591 retirement left no screen file calling it, so the scan reads none until a new screen does (N-592+ raises this count).
+      // Every mobilePageError() Retry name is checked by lintActNames (N-321); the N-591 retirement left no screen file calling it; mobile-today.js (N-593) is the first new one (N-592+ raises this count).
       let retries = 0;
       Object.keys(ALL_SOURCES).filter(f => /^mobile-/.test(f) && f !== 'mobile-app.js').forEach(f => {
         const code = _vendorStripJsComments(ALL_SOURCES[f]).join('\n');
         retries += (code.match(/(^|[^\w.$])mobilePageError\s*\(/g) || []).length;
       });
-      _assertEqual(retries, 0, 'no screen file calls mobilePageError() yet (each Retry name is checked by lintActNames, N-321)');
+      _assertEqual(retries, 1, 'one screen file calls mobilePageError(): mobile-today.js, N-593 (each Retry name is checked by lintActNames, N-321)');
     },
   },
   {
@@ -861,8 +862,8 @@ ASSERTIONS.push(
       if (typeof ALL_SOURCES === 'undefined') _skip('Source scan needs filesystem access — runs under node tests/run.js, not in the browser runner.');
       const code = (src) => _vendorStripJsComments(src).join('\n');
       const filesWithTag = (all) => Object.keys(all).filter(f => /createElement\(\s*['"]script['"]\s*\)/.test(code(all[f]))).sort();
-      _assertEqual(filesWithTag(ALL_SOURCES), ['ui-kit.js'], 'only ui-kit.js creates script elements');
-      _assertEqual(filesWithTag(Object.assign({}, ALL_SOURCES, { 'pages.js': ALL_SOURCES['pages.js'] + "\nconst _s = document.createElement('script');" })), ['pages.js', 'ui-kit.js'], 'mutation: a second loader is flagged');
+      _assertEqual(filesWithTag(ALL_SOURCES), ['mobile-today.js', 'ui-kit.js'], 'only ui-kit.js (vendor scripts) and mobile-today.js (N-593: fixed same-origin Newton bundles, loaded after sign-in) create script elements');
+      _assertEqual(filesWithTag(Object.assign({}, ALL_SOURCES, { 'pages.js': ALL_SOURCES['pages.js'] + "\nconst _s = document.createElement('script');" })), ['mobile-today.js', 'pages.js', 'ui-kit.js'], 'mutation: a second loader is flagged');
       ['_lciLoadExcelJS', '_lciLoadPptxGen', '_sfLoadJSZip', '_lciExcelJsPromise', '_lciPptxPromise', '_sfJSZipPromise'].forEach(n =>
         _assertEqual(Object.keys(ALL_SOURCES).filter(f => ALL_SOURCES[f].indexOf(n) !== -1), [], n + ' is gone'));
     },

@@ -372,6 +372,19 @@ function bizgoalsRolloverPlan(input) {
   return { toYear, items, skipped };
 }
 
+// N-593: the open actions past their DueDate, on goals that are not Carried (any year): the Command Centre tile's rule,
+// now one function so the mobile briefing counts the same rows. -> [{ id, due }] with `due` a 'YYYY-MM-DD' day; day = 'YYYY-MM-DD'.
+function bizgoalsOverdueActions(goals, actions, day) {
+  const byId = new Map((goals || []).map(g => [_bgtrId(g.id), g]));
+  const out = [];
+  (actions || []).forEach(a => {
+    const g = byId.get(_bgtrId(a.GoalID)), due = _bgtrDay(a.DueDate);
+    const done = a.IsDone === true || a.IsDone === 'Yes' || a.IsDone === 1;
+    if (!!g && _bgtrStatus(g) !== CONFIG.BIZGOALS.CARRIED && !done && !!due && due < day) out.push({ id: a.id, due });
+  });
+  return out;
+}
+
 // N-534 (BG-3, BG-D18 to BG-D20): the Command Centre Overview tile. This calendar year's open Annual goals counted by their
 // rolled-up RAG (the page's own roll-up, via bizgoalsTrackerModel), and open actions past their due date across every year
 // (an action on a Carried forward goal, or on a goal that no longer exists, is not counted). rag = the tile colour: worst RAG
@@ -386,12 +399,7 @@ function bizgoalsOverviewTile(input) {
   const top = model.tree.filter(n => _bgtrOpen(n.goal));
   const by = r => top.filter(n => n.rag.rolled === r).length;
   const red = by(B.RAG[0]), amber = by(B.RAG[1]), green = by(B.RAG[2]);
-  const byId = new Map(goals.map(g => [_bgtrId(g.id), g]));
-  const actionsOverdue = actions.filter(a => {
-    const g = byId.get(_bgtrId(a.GoalID)), due = _bgtrDay(a.DueDate);
-    const done = a.IsDone === true || a.IsDone === 'Yes' || a.IsDone === 1;
-    return !!g && _bgtrStatus(g) !== B.CARRIED && !done && !!due && due < day;
-  }).length;
+  const actionsOverdue = bizgoalsOverdueActions(goals, actions, day).length;
   const rag = red ? 'red' : amber ? 'amber' : green ? 'green' : 'grey';
   return { year, rag, red, amber, green, unrated: top.length - red - amber - green, open: top.length, actionsOverdue };
 }

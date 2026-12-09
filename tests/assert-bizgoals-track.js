@@ -197,7 +197,8 @@ ASSERTIONS.push(
       const cc = srcs(ALL_HTML['command-centre.html']);
       _assertEqual(cc.indexOf('js/bizgoals-track.js') === cc.indexOf('js/bizgoals-data.js') + 1, true, 'bizgoals-track.js straight after bizgoals-data.js');
       _assertEqual(cc.indexOf('js/bizgoals-track-ui.js') === cc.indexOf('js/cc-pages.js') + 1 && cc.indexOf('js/bizgoals-track-ui.js') < cc.indexOf('js/cc-claude.js'), true, 'bizgoals-track-ui.js after cc-pages.js, before cc-claude.js');
-      Object.keys(ALL_HTML).filter(p => p !== 'command-centre.html').forEach(p =>
+      // N-593: mobile.html loads bizgoals-track.js (and the three files before it) for the Today briefing's overdue count; nothing else but the Command Centre does.
+      Object.keys(ALL_HTML).filter(p => p !== 'command-centre.html' && p !== 'mobile.html').forEach(p =>
         ['js/bizgoals-track.js', 'js/bizgoals-track-ui.js'].forEach(f => _assertEqual(srcs(ALL_HTML[p]).includes(f), false, p + ' must not load ' + f)));
       ['bizgoals-track.js', 'bizgoals-track-ui.js'].forEach(n => {
         _assertEqual(/\b(getItems|getItem|createItem|updateItem|deleteItem)\(/.test(_bgtSrc(n)), false, n + ' makes no Graph call');

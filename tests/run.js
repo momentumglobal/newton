@@ -119,6 +119,7 @@ const SOURCE_FILES = [
   path.join(JS_DIR, 'approvals-config.js'),  // N-597: CONFIG.APPROVALS (declarations only; extends CONFIG)
   path.join(JS_DIR, 'nudge-config.js'),      // N-598: CONFIG.NUDGE (declarations only; extends CONFIG)
   path.join(JS_DIR, 'nudge-logic.js'),       // N-598: nudge template rules (pure; declarations only; after team-logic.js and activity-reminder.js)
+  path.join(JS_DIR, 'nudge-auth.js'),        // N-599: the Nudge Sender sign-in (second MSAL instance; declarations only, nothing runs at load)
   path.join(JS_DIR, 'approvals-logic.js'),   // N-597: Approvals inbox rules (pure; declarations only; calls the PDP / onboarding rules at call time)
   path.join(JS_DIR, 'diag-retention.js'),   // N-564: Diagnostics retention rules (pure; declarations only; straight before api-admin.js)
   path.join(JS_DIR, 'list-growth.js'),   // N-565: list growth telemetry rules (pure; declarations only; before api-admin.js)
@@ -461,7 +462,8 @@ const mcpWatchdog = setTimeout(() => {
     .concat(await require('./activity-reminder-check.js').run())   // N-604: runActivityReminderClear against stubbed Graph helpers - reads, clears, stale weeks, ghost, never throws
     .concat(await require('./concurrency-check.js').run())   // N-571: If-Match on the wire, ConflictError, writers pass / return eTags, optimisticWrite conflict branch
     .concat(await require('./snapshot-worker-check.js').run())   // N-086.1: the weekly Snapshots worker end to end against the fixture Graph, the Graph shim, failure paths, log hygiene, the workflow file
-    .concat(await require('./reminder-worker-check.js').run());   // N-605: the Friday reminder worker end to end against the fixture Graph, its shim, the skipped week, dry run, failure paths, log hygiene, the workflow file
+    .concat(await require('./reminder-worker-check.js').run())   // N-605: the Friday reminder worker end to end against the fixture Graph, its shim, the skipped week, dry run, failure paths, log hygiene, the workflow file
+    .concat(await require('./nudge-send-check.js').run());   // N-599: sendNudge against stubbed Graph / fetch / token (order, guard, refusals, failure mapping, timeouts, no retry) and the second sign-in
   clearTimeout(mcpWatchdog);
   for (const c of mcpChecks) {
     if (c.ok) {

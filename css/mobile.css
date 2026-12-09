@@ -566,6 +566,13 @@
     .m-nudge-toggle { display: flex; align-items: center; gap: var(--sp-4); font-size: 14px; color: var(--text-heading); }
     .m-nudge-actions { margin-bottom: var(--sp-6); }
 
+    /* -- Actions tab: Send a nudge (N-599) -- */
+    .m-nudge-send-start { margin-bottom: var(--sp-6); }
+    .m-nudge-send-msg { display: block; overflow-wrap: anywhere; font-size: 14px; color: var(--text-heading); margin-bottom: var(--sp-6); }
+    .m-nudge-send-actions { margin-bottom: var(--sp-6); }
+    .m-nudge-send-warn { color: var(--text-heading); }
+    .m-nudge-send-connect { margin-bottom: var(--sp-4); }
+
     /* -- Role detail -- */
     .m-detail-panel {
       background: var(--surface);

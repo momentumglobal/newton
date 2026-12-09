@@ -1,4 +1,5 @@
-// tests/assert-nudge.js — N-598: Director Mobile nudge templates (js/nudge-config.js, js/nudge-logic.js, js/api-nudge.js, js/mobile-nudge.js).
+// tests/assert-nudge.js — N-598 / N-599: Director Mobile nudge templates and the Teams send (js/nudge-config.js, js/nudge-logic.js, js/nudge-auth.js,
+// js/api-nudge.js, js/mobile-nudge.js, js/mobile-nudge-send.js). The N-599 send is tested with a stubbed Graph, fetch and token.
 // Hand-built Team rows in the shape teamModel returns, run through the real activityReminderPlan and activityReminderWeekLabel. Loads AFTER
 // tests/assert-approvals.js and pushes this domain's entries into ASSERTIONS. The source scans need filesystem access (node tests/run.js only).
 
@@ -163,13 +164,156 @@
         _assertEqual(/#[0-9a-fA-F]{3,8}\b/.test(ui + code('nudge-logic.js') + code('api-nudge.js')), false, 'no hex colour');
         _assertEqual(/(^|[^\w.])(60|600)(?![\w])/.test(ui + code('nudge-logic.js') + code('api-nudge.js')), false, 'the limits are CONFIG.NUDGE.LIMITS only');
         _assertEqual(/Delete|delete/.test(ui.replace(/mobileNudge[A-Za-z]*/g, '')), false, 'no delete control');
-        _assertEqual(/Teams|sendChat|ChatMessage|Chat\.Create/.test(ui + code('api-nudge.js') + code('nudge-logic.js')), false, 'no send path (N-599)');
+        _assertEqual(/Teams|sendChat|ChatMessage|Chat\.Create/.test(ui), false, 'the template screen has no send path (sending is mobile-nudge-send.js, N-599)');
         _assertEqual(act.indexOf("key: 'approvals'") < act.indexOf("key: 'nudgeTemplates'") && act.indexOf("key: 'nudgeTemplates'") > 0, true, 'the section follows Approvals');
         _assertEqual(/_mActListFail\(wrap\)/.test(act) && /mobileNudgeKick\(\)/.test(act), true, 'an Approvals failure still draws the templates section and starts its read');
         const m = ui.match(/registerActions\(\{([^}]*)\}\)/);
         const names = m ? m[1].split(',').map(s => s.trim()).filter(Boolean) : [];
         _assertEqual(names.length, 11, 'eleven registered actions');
         names.forEach(n => _assertEqual(new RegExp('function ' + n + '\\(').test(ui), true, n + ' is declared'));
+      },
+    },
+    {
+      name: 'N-599 AC1/AC2 config — NudgeLog restricted, projected, aliased; nudgeSend Admin only; exactly the two chat scopes, and only nudge-config.js names them; Newton loginRequest unchanged',
+      fn: function () {
+        _assertEqual(CONFIG.RESTRICTED_LISTS.includes('NudgeLog') && CONFIG.RESTRICTED_LISTS.length, 19, 'NudgeLog is restricted (nineteen lists)');
+        _assertEqual(CONFIG.LIST_FIELDS.NudgeLog, ['Title', 'RecipientEmail', 'TemplateId', 'TemplateName', 'SentDay', 'SentAt', 'SentBy', 'Message', 'Status', 'Detail'], 'the ten columns');
+        _assertEqual(CONFIG.ROLE_CAPABILITIES.nudgeSend, ['admin'], 'Admin only');
+        _assertEqual(roleCan('admin', 'nudgeSend') && !roleCan('leadership', 'nudgeSend') && !roleCan('delivery_manager', 'nudgeSend'), true, 'roleCan agrees');
+        _assertEqual([CONFIG.NUDGE.LOG_LIST, CONFIG.NUDGE.SEND.SCOPES], ['NudgeLog', ['Chat.Create', 'ChatMessage.Send']], 'list name and scopes are config');
+        _assertEqual(CONFIG.NUDGE.GUARD_STATUSES, ['sending', 'sent', 'unknown'], 'sending and unknown count for the guard, failed does not');
+        if (typeof ALL_SOURCES === 'undefined') return;
+        _assertEqual(/NudgeLog:\s*\{\}/.test(src('graph-client.js')), true, 'FIELD_ALIASES registers the list as {}');
+        const names = Object.keys(ALL_SOURCES).filter(f => /Chat\.Create|ChatMessage\.Send|Chat\.ReadWrite/.test(ALL_SOURCES[f]));
+        _assertEqual(names, ['nudge-config.js'], 'no other js file names a chat scope');
+        _assertEqual(/scopes:\s*\['User\.Read', 'Sites\.Selected', 'Files\.ReadWrite'\]/.test(src('auth.js')) && !/Chat/.test(src('auth.js')), true, 'auth.js loginRequest is unchanged and has no chat scope');
+        _assertEqual(CONFIG.NUDGE.SEND.CLIENT_ID, '93189f28-4f88-4f65-ad46-7e03fc3dbddd', 'the Nudge Sender client ID is the Newton Nudge Sender app (a public identifier, not a secret)');
+      },
+    },
+    {
+      name: 'N-599 AC3 nudgeHtml — escapes everything, lets only the exact <br> tags and newlines through as line breaks',
+      fn: function () {
+        _assertEqual(nudgeHtml('Hi A<br><br>B <BR/> C<br />D\nE'), 'Hi A<br><br>B <br> C<br>D<br>E', '<br> in any of its three forms and a newline are line breaks');
+        _assertEqual(nudgeHtml('<script>x</script> & "q" \'s\''), '&lt;script&gt;x&lt;/script&gt; &amp; &quot;q&quot; &#39;s&#39;', 'script and punctuation are escaped');
+        _assertEqual(nudgeHtml('A<b>bold</b> <br class="x"> <img src=x onerror=y>'), 'A&lt;b&gt;bold&lt;/b&gt; &lt;br class=&quot;x&quot;&gt; &lt;img src=x onerror=y&gt;', 'a name like A<b>, a br with attributes and an img stay text');
+        _assertEqual(nudgeHtml(''), '', 'empty');
+      },
+    },
+    {
+      name: 'N-599 AC4 nudgeGuard — same person + template + day with a sending / sent / unknown row blocks and names the latest time; failed, another template, person or day, and a blank email do not',
+      fn: function () {
+        const day = '2026-12-10', row = (o) => Object.assign({ email: 'tom@x.com', templateId: '5', day, at: '2026-12-10T09:12:00.000Z', status: 'sent' }, o);
+        const g = (log, o) => nudgeGuard(Object.assign({ log, email: 'Tom@X.com', templateId: '5', today: day }, o));
+        _assertEqual(g([row()]), { blocked: true, at: '2026-12-10T09:12:00.000Z' }, 'sent blocks, case-insensitive email');
+        _assertEqual(g([row({ status: 'sending' })]).blocked && g([row({ status: 'unknown' })]).blocked, true, 'sending and unknown block');
+        _assertEqual(g([row({ status: 'failed' })]).blocked, false, 'failed allows an immediate retry');
+        _assertEqual(g([row({ templateId: '6' })]).blocked || g([row({ email: 'sue@x.com' })]).blocked || g([row({ day: '2026-12-09' })]).blocked, false, 'another template, person or day');
+        _assertEqual(g([row({ at: '2026-12-10T08:00:00.000Z' }), row()]).at, '2026-12-10T09:12:00.000Z', 'the latest blocking time');
+        _assertEqual([g([row()], { email: '' }).blocked, nudgeGuard().blocked], [false, false], 'a blank email or no input never blocks');
+      },
+    },
+    {
+      name: 'N-599 AC5/AC6 nudgePickList + payloads + log row — active templates filled or blocked with labels; the two Graph bodies; the log row columns and truncation',
+      fn: function () {
+        const templates = [{ id: '1', name: 'B weekly', body: 'Hi {firstName} {missingRoleCount}', active: true }, { id: '2', name: 'A thanks', body: 'Thanks {firstName}', active: true }, { id: '3', name: 'Off', body: 'x', active: false }];
+        const dm = nudgeContext({ row: Object.assign(TP_ROW(), { group: 'dm', name: 'Dana DM' }), sender: { name: 'Chris Friend' }, missing: plan('2026-12-13'), today: '2026-12-11' });
+        const list = nudgePickList({ templates, ctx: dm });
+        _assertEqual(list.map(t => t.id), ['2', '1'], 'active only, by name');
+        _assertEqual([list[0].text, list[0].blocked, list[1].text, list[1].blocked, list[1].blockedLabels], ['Thanks Dana', [], '', ['missingRoleCount'], ['Roles missing activity']], 'a DM cannot be sent the weekly-activity template, and the reason uses the chip label');
+        _assertEqual(JSON.stringify(templates).includes('Thanks Dana'), false, 'inputs are not mutated');
+        const chat = nudgeChatBody('chris@x.com', "o'neil@x.com");
+        _assertEqual(chat.chatType, 'oneOnOne', 'one-to-one');
+        _assertEqual(chat.members.map(m => [m['@odata.type'], m.roles, m['user@odata.bind']]), [
+          ['#microsoft.graph.aadUserConversationMember', ['owner'], "https://graph.microsoft.com/v1.0/users('chris@x.com')"],
+          ['#microsoft.graph.aadUserConversationMember', ['owner'], "https://graph.microsoft.com/v1.0/users('o''neil@x.com')"]], 'both members owner, UPN bind, a quote doubled');
+        _assertEqual(nudgeMessageBody('<b>x</b>'), { body: { contentType: 'html', content: '<b>x</b>' } }, 'html message body');
+        const f = nudgeLogFields({ email: ' Tom@X.com ', templateId: 5, templateName: 'T', day: '2026-12-10', at: 'AT', by: 'Chris@x.com', text: 'm'.repeat(1600), status: 'sending' });
+        _assertEqual([f.Title, f.RecipientEmail, f.TemplateId, f.SentDay, f.SentBy, f.Status, f.Detail, f.Message.length, f.Message.slice(-1)], ['tom@x.com', 'tom@x.com', '5', '2026-12-10', 'chris@x.com', 'sending', '', CONFIG.NUDGE.LIMITS.MESSAGE, '…'], 'columns, lower-cased emails, the message cut with an ellipsis');
+        _assertEqual(Object.keys(f).sort(), CONFIG.LIST_FIELDS.NudgeLog.slice().sort(), 'exactly the NudgeLog columns');
+        _assertEqual(nudgeClock('2026-12-10T09:12:00.000Z'), '09:12', 'UK clock');
+        _assertEqual(nudgeClock('2026-07-10T09:12:00.000Z'), '10:12', 'BST');
+        _assertEqual(nudgeClock('nonsense'), '', 'bad instant');
+      },
+    },
+    {
+      name: 'N-599 AC8/AC9 nudgeFailure + nudgeIntentValid — status mapping, only a message that may have been delivered is unknown, no names in detail; the intent is fresh, known and Active only',
+      fn: function () {
+        const T = CONFIG.NUDGE.TEXT, F = (e, n) => nudgeFailure(e, n);
+        _assertEqual(F({ stage: 'message', timedOut: true }), { status: 'unknown', text: T.unknownLine, detail: 'timeout' }, 'message timeout is unknown');
+        _assertEqual(F({ stage: 'message', networkError: true }).status, 'unknown', 'message connection lost is unknown');
+        _assertEqual([F({ stage: 'chat', timedOut: true }).status, F({ stage: 'chat', networkError: true }).status], ['failed', 'failed'], 'a chat call that got no answer sent nothing');
+        _assertEqual(F({ stage: 'chat', status: 404, code: 'NotFound' }, 'Tom'), { status: 'failed', text: T.failNoUser.replace('{name}', 'Tom'), detail: '404 NotFound' }, 'chat 404 names the person in the sentence only');
+        _assertEqual(F({ stage: 'chat', status: 400, code: 'BadRequest' }, 'Tom').text.includes('Tom'), true, 'chat 400 too');
+        _assertEqual([F({ stage: 'message', status: 404 }).text, F({ stage: 'message', status: 403 }).text, F({ stage: 'message', status: 401 }).text, F({ stage: 'message', status: 429 }).text, F({ stage: 'chat', status: 503 }).text, F({ stage: 'chat', status: 418 }).text],
+          [T.failGeneric, T.failRefused, T.failNoConnect, T.failBusy, T.failBusy, T.failGeneric], '404 on a message, 403, 401, 429, 5xx, other');
+        _assertEqual(/Tom/.test(F({ stage: 'chat', status: 404, code: 'x' }, 'Tom').detail), false, 'detail never holds a name');
+        const now = 1000000000000, ok = { personId: '7', templateId: '3', at: now - 60000 };
+        const roster = [{ personId: '7' }], tpls = [{ id: '3', active: true }];
+        _assertEqual(nudgeIntentValid(ok, roster, tpls, now), true, 'fresh, known, Active');
+        _assertEqual([nudgeIntentValid(Object.assign({}, ok, { at: now - 11 * 60000 }), roster, tpls, now), nudgeIntentValid(Object.assign({}, ok, { at: now + 5000 }), roster, tpls, now),
+          nudgeIntentValid(ok, [{ personId: '8' }], tpls, now), nudgeIntentValid(ok, roster, [{ id: '3', active: false }], now), nudgeIntentValid(ok, roster, [{ id: '4', active: true }], now),
+          nudgeIntentValid(null, roster, tpls, now), nudgeIntentValid({ personId: 7, templateId: '3', at: now }, roster, tpls, now)], [false, false, false, false, false, false, false],
+          'stale, from the future, unknown person, inactive or unknown template, no intent, wrong types');
+        _assertEqual(nudgeIntentValid(Object.assign({}, ok, { at: now - 10 * 60000 }), roster, tpls, now), true, 'exactly ten minutes old is still fine');
+      },
+    },
+    {
+      name: 'N-599 AC7/AC8 api-nudge.js source — no delete path, no retry loop, one fetch call site, the token header only in the chat helper, nothing sensitive logged, gates in order (the behaviour is in tests/nudge-send-check.js)',
+      fn: function () {
+        if (typeof ALL_SOURCES === 'undefined') _skip('Source scan needs filesystem access — runs under node tests/run.js, not in the browser runner.');
+        const c = code('api-nudge.js');
+        _assertEqual(/deleteItem/.test(c), false, 'no delete path');
+        const post = c.slice(c.indexOf('async function _nudgeGraphPost'), c.indexOf('function _nudgeRefused')).replace(/GRAPH_RETRY\.timeoutMs/g, 'TIMEOUT');
+        _assertEqual(/retry|attempt|\bwhile\s*\(|\bfor\s*\(/i.test(post), false, 'the chat calls have no retry loop (only the timeout setting is read from GRAPH_RETRY)');
+        _assertEqual(/retry|attempt/i.test(c.slice(c.indexOf('async function sendNudge'))), false, 'sendNudge has no retry either');
+        _assertEqual((c.match(/\bfetch\(/g) || []).length, 1, 'one fetch call site, in _nudgeGraphPost');
+        _assertEqual(c.indexOf('Bearer') > c.indexOf('async function _nudgeGraphPost'), true, 'the token header is only built in the chat helper');
+        _assertEqual(/console\.(log|warn|error)\([^)]*(token|Token|body)/.test(c), false, 'a token or a message body is never logged');
+        _assertEqual(c.indexOf('_ensureGhostGate()') < c.indexOf("roleCan(role, 'nudgeSend')") && /getGhostUser\(\)/.test(c), true, 'Ghost Mode is refused before the role gate');
+        const sn = c.slice(c.indexOf('async function sendNudge'));
+        _assertEqual(sn.indexOf('getNudgeLog(') < sn.indexOf('createItem(') && sn.indexOf('createItem(') < sn.indexOf('nudgeAuthToken(') && sn.indexOf('nudgeAuthToken(') < sn.indexOf('_nudgeGraphPost('), true, 'in sendNudge: log read, then the sending row, then the token, then Graph');
+      },
+    },
+    {
+      name: 'N-599 AC10 nudge-auth source — only auth.js and nudge-auth.js build an MSAL instance or handle a redirect; sign-out clears sessionStorage; no localStorage (the behaviour is in tests/nudge-send-check.js)',
+      fn: function () {
+        if (typeof ALL_SOURCES === 'undefined') _skip('Source scan needs filesystem access — runs under node tests/run.js, not in the browser runner.');
+        const all = Object.keys(ALL_SOURCES);
+        _assertEqual(all.filter(f => /new msal\.PublicClientApplication/.test(ALL_SOURCES[f])).sort(), ['auth.js', 'nudge-auth.js'], 'only auth.js and nudge-auth.js build an MSAL instance');
+        _assertEqual(all.filter(f => /handleRedirectPromise/.test(code(f))).sort(), ['auth.js', 'nudge-auth.js'], 'handleRedirectPromise only in those two (nudge-return.js calls nudgeAuthReturn)');
+        _assertEqual(/sessionStorage\.clear\(\)/.test(code('auth.js')) && /sessionStorage\.clear\(\)/.test(code('mobile-app.js')), true, 'both sign-out paths clear sessionStorage, where the Nudge Sender cache and the intent live');
+        _assertEqual(/localStorage/.test(code('nudge-auth.js') + code('mobile-nudge-send.js')), false, 'nothing here uses localStorage');
+        _assertEqual(/acquireTokenRedirect/.test(code('nudge-auth.js').slice(0, code('nudge-auth.js').indexOf('async function nudgeAuthConnect'))), false, 'no redirect is started before nudgeAuthConnect');
+      },
+    },
+    {
+      name: 'N-599 AC9-AC15 screen + wiring source — Send a nudge above templates, Nudge button on Team, resume hook, intent holds ids only, actions registered, no Graph in the DOM file, no hex, page and script order',
+      fn: function () {
+        if (typeof ALL_SOURCES === 'undefined') _skip('Source scan needs filesystem access — runs under node tests/run.js, not in the browser runner.');
+        const ui = code('mobile-nudge-send.js'), act = code('mobile-actions.js');
+        _assertEqual(/createItem|updateItem|deleteItem|getItems|graphRequest|\bfetch\(|Bearer|getToken/.test(ui), false, 'the screen reaches Teams and SharePoint only through api-nudge.js and nudge-auth.js');
+        _assertEqual(/#[0-9a-fA-F]{3,8}\b/.test(ui + code('nudge-auth.js')), false, 'no hex colour');
+        const m = ui.match(/registerActions\(\{([^}]*)\}\)/);
+        const names = m ? m[1].split(',').map(x => x.trim()).filter(Boolean) : [];
+        _assertEqual(names.length, 7, 'seven registered actions');
+        names.forEach(n => _assertEqual(new RegExp('function ' + n + '\\(').test(ui), true, n + ' is declared'));
+        const other = ((code('mobile-nudge.js').match(/registerActions\(\{([^}]*)\}\)/) || [])[1] || '').split(',').map(x => x.trim());
+        _assertEqual(names.filter(n => other.includes(n)), [], 'no action name is registered by both nudge files');
+        _assertEqual(act.indexOf("key: 'approvals'") < act.indexOf("key: 'nudgeSend'") && act.indexOf("key: 'nudgeSend'") < act.indexOf("key: 'nudgeTemplates'"), true, 'Approvals, then Send a nudge, then Nudge templates');
+        _assertEqual(/_mActListError\(\) \+ mobileNudgeSendSectionHtml\(\) \+ mobileNudgeSectionHtml\(\)/.test(act), true, 'an Approvals failure still shows both nudge sections');
+        _assertEqual(/act\('mobileNudgeStart', d\.personId\)/.test(code('mobile-team.js')), true, 'the Nudge button on a Team person');
+        _assertEqual(/typeof mobileNudgeResume === 'function'\) mobileNudgeResume\(\)/.test(code('mobile-app.js')), true, 'the resume hook after sign-in');
+        _assertEqual(/JSON\.stringify\(\{ personId: v\.personId, templateId: v\.templateId, at: Date\.now\(\) \}\)/.test(ui), true, 'the saved intent is person id, template id and a time only');
+        _assertEqual(/mobileNav\('actions'\);\s*mobileOpenDetail/.test(ui) && !/sendNudge\(/.test(ui.slice(ui.indexOf('async function mobileNudgeResume'))), true, 'resume opens the preview and never sends');
+        _assertEqual((ui.match(/sendNudge\(/g) || []).length, 1, 'one send call site');
+        _assertEqual(/nudgeHtml\(t\.text\)/.test(ui) && /expectText: v\.text/.test(ui), true, 'the preview shows nudgeHtml of the text that sendNudge is then asked to match');
+        _assertEqual(/nudgeHtml\(/.test(code('mobile-nudge.js')), true, 'the editor preview shows the message as Teams will');
+        const shell = ALL_SOURCES['../mobile.html'] || ALL_SOURCES['mobile.html'] || null;
+        if (shell) {
+          const order = [...shell.matchAll(/<script src="js\/([\w.-]+)"/g)].map(x => x[1]);
+          const at = f => order.indexOf(f);
+          _assertEqual([at('nudge-logic.js') < at('nudge-auth.js'), at('nudge-auth.js') < at('api-nudge.js'), at('mobile-team.js') < at('mobile-nudge-send.js'), at('mobile-nudge.js') < at('mobile-nudge-send.js'), at('mobile-nudge-send.js') < at('mobile-actions.js')], [true, true, true, true, true], 'mobile.html script order');
+        }
       },
     }
   );

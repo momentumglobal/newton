@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; style-src-elem 'self'; style-src-attr 'unsafe-inline'; connect-src 'self' https://graph.microsoft.com https://login.microsoftonline.com https://talentpoint.sharepoint.com https://talentpoint-my.sharepoint.com; img-src 'self' https://talentpoint.sharepoint.com data: blob:; font-src 'self' data:; frame-src 'self' https://login.microsoftonline.com; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'">
+  <meta name="referrer" content="no-referrer">
+  <script src="js/diag-buffer.js"></script>
+  <script src="js/frame-guard.js"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex">
+  <title>Newton - Connecting Teams</title>
+</head>
+<body>
+  <!-- N-599 (MOB-9): the redirect page of the separate "Newton Nudge Sender" Entra app. Microsoft sends the browser here after the one
+       Teams consent; nudge-return.js finishes that sign-in (nudge-auth.js) and goes straight back to mobile.html. No Newton UI loads here,
+       only the vendored MSAL, config and the two nudge sign-in files. Must be registered in Entra, on the Nudge Sender app, as a
+       Single-page application redirect URI. -->
+  <p>Returning to Newton&hellip;</p>
+  <script src="js/vendor/msal-browser-5.24.0.min.js" defer></script>
+  <script src="js/config.js" defer></script>
+  <script src="js/nudge-config.js" defer></script>
+  <script src="js/nudge-auth.js" defer></script>
+  <script src="js/nudge-return.js" defer></script>
+</body>
+</html>

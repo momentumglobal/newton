@@ -213,7 +213,8 @@ function _mTeamDetailHtml(st) {
     `<div class="m-team-meta">${escHtml(d.level + (g ? ' · ' + g.label : ''))}</div>` +
     (d.lmName ? `<div class="m-team-meta">${escHtml(T.managerLine.replace('{name}', d.lmName))}</div>` : '') +
     (d.startDate ? `<div class="m-team-meta">${escHtml(T.startedLine.replace('{date}', d.startDate))}</div>` : '') +
-    `<button class="m-btn-secondary m-team-more"${act('mobilePrepOpen', 'oneToOne', d.personId)}>${escHtml(CONFIG.PREP.TEXT.openFromTeam)}</button></div>`;
+    `<button class="m-btn-secondary m-team-more"${act('mobilePrepOpen', 'oneToOne', d.personId)}>${escHtml(CONFIG.PREP.TEXT.openFromTeam)}</button>` +
+    `<button class="m-btn-secondary m-team-more"${act('mobileNudgeStart', d.personId)}>${escHtml(CONFIG.NUDGE.TEXT.openFromTeam)}</button></div>`;
   html += _mTeamSub(T.sections.scorecard) + _mTeamScorecardSection(d);
   html += _mTeamSub(T.sections.pdp) + _mTeamPdpSection(d);
   html += _mTeamSub(T.sections.onboarding) + _mTeamOnbSection(d);

@@ -9,9 +9,31 @@
 //                 `sample` the value the editor's preview uses (a made-up person, never real data). Where each value comes from is
 //                 nudgeContext() in nudge-logic.js.
 //   TEXT          every sentence the editor and the section show. {n} {max} {list} {done} {total} are filled by the caller.
+// N-599 (MOB-9, send): the same object also holds the send side. Read by nudge-logic.js, api-nudge.js, nudge-auth.js, nudge-return.js
+// and mobile-nudge-send.js (nudge-return.html loads this file too, so the sign-in return page needs no other Newton config).
+//   LOG_LIST        the SharePoint send log (Newton Admins only; CONFIG.RESTRICTED_LISTS; columns in CONFIG.LIST_FIELDS).
+//   STATUS          the log row states. GUARD_STATUSES are the ones that stop the same nudge going twice in a UK day: a row still
+//                   'sending' (page closed mid-send) or 'unknown' (no answer from Teams) may have been delivered, so they count.
+//   SEND            the Teams send. CLIENT_ID is the separate "Newton Nudge Sender" Entra app (a blank value makes Send say it is not
+//                   set up and do nothing). SCOPES are the only two delegated permissions it holds; Newton's own
+//                   loginRequest never carries them. RETURN_URI is that app's redirect page (nudge-return.html), RETURN_PAGE where it
+//                   sends the browser afterwards. GRAPH is the base URL of the two chat calls. INTENT_* is the person + template ids
+//                   kept in sessionStorage across the one consent redirect (never an email or message text).
 CONFIG.NUDGE = {
   LIST: 'NudgeTemplates',
-  LIMITS: { NAME: 60, BODY: 600 },
+  LOG_LIST: 'NudgeLog',
+  STATUS: { SENDING: 'sending', SENT: 'sent', FAILED: 'failed', UNKNOWN: 'unknown' },
+  GUARD_STATUSES: ['sending', 'sent', 'unknown'],
+  SEND: {
+    CLIENT_ID: '93189f28-4f88-4f65-ad46-7e03fc3dbddd',
+    SCOPES: ['Chat.Create', 'ChatMessage.Send'],
+    RETURN_URI: 'https://momentumglobal.github.io/newton/nudge-return.html',
+    RETURN_PAGE: 'mobile.html',
+    GRAPH: 'https://graph.microsoft.com/v1.0',
+    INTENT_KEY: 'newton_nudge_intent',
+    INTENT_MAX_MINUTES: 10,
+  },
+  LIMITS: { NAME: 60, BODY: 600, MESSAGE: 1500 },
   PLACEHOLDERS: [
     { key: 'firstName',          label: 'First name',           sample: 'Tom' },
     { key: 'senderFirstName',    label: 'My first name',        sample: 'Chris' },
@@ -57,5 +79,45 @@ CONFIG.NUDGE = {
     unknownToken:   'Unknown placeholder: {list}.',
     progress:       '{done} of {total} steps',
     retry:          'Retry',
+    // N-599: send
+    sendTitle:      'Send a nudge',
+    sendIntro:      'Pick a person and a template, check the message, then send it on Teams.',
+    sendStart:      'Send a nudge',
+    openFromTeam:   'Nudge',
+    pickPersonTitle:   'Choose a person',
+    pickTemplateTitle: 'Choose a template',
+    previewTitle:   'Preview',
+    peopleError:    'Could not load people.',
+    noPeople:       'No people to nudge.',
+    noActive:       'No active templates. Switch one on under Nudge templates.',
+    cantFill:       "Can't fill: {list}",
+    toLine:         'To: {name}',
+    guardLine:      'Already sent today at {time}.',
+    sendButton:     'Send',
+    sending:        'Sending...',
+    connectTitle:   'Connect Teams to send',
+    connectBody:    'Nudges go out from your own Teams account through a separate sign-in. You go to Microsoft once and come straight back here. Nothing is sent until you tap Send.',
+    connectButton:  'Connect Teams',
+    notSetUp:       'Teams sending is not set up yet.',
+    sentLine:       'Sent to {name} at {time}.',
+    sentLogWarn:    'The log could not be updated, but the message was sent.',
+    unknownLine:    'No answer from Teams. It may have been sent: check Teams before trying again.',
+    tryAgain:       'Try again',
+    done:           'Done',
+    notFound:       'This person or template is no longer available.',
+    changed:        'The message changed since you opened it. Go back and open it again.',
+    ghost:          'Switch off Ghost Mode to send a nudge.',
+    sendNotAllowed: 'Only an Admin can send nudges.',
+    blockedFill:    "This template can't be filled for {name}.",
+    logDenied:      "Can't check the send log, so nothing was sent.",
+    recordFail:     'Could not record the send, so nothing was sent.',
+    failNoConnect:  "Teams sending isn't connected. Connect and try again.",
+    failRefused:    'Teams refused this (permissions or a Teams policy).',
+    failNoUser:     "Teams couldn't find {name}. Check their work email in People.",
+    failBusy:       'Teams is busy. Try again in a minute.',
+    failTimeout:    'No answer from Teams. Nothing was sent. Try again.',
+    failMismatch:   'The Teams sign-in is for a different account. Sign out and connect again.',
+    failGeneric:    'The nudge could not be sent.',
+    returning:      'Returning to Newton...',
   },
 };

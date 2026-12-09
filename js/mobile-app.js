@@ -75,6 +75,9 @@ async function mobileOnSignedIn() {
   // N-592: re-render when the foldable folds or unfolds, then land on Today.
   mobileSetupLayoutWatch();
   mobileRenderShell();
+
+  // N-599: back from the one Teams consent redirect, reopen the nudge preview the user was on (never sends by itself).
+  if (typeof mobileNudgeResume === 'function') mobileNudgeResume();
 }
 
 // signIn() comes from auth.js (N-290: the duplicate here was removed).

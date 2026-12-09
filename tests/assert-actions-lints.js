@@ -538,7 +538,7 @@ ASSERTIONS.push(
         const code = _vendorStripJsComments(ALL_SOURCES[f]).join('\n');
         retries += (code.match(/(^|[^\w.$])mobilePageError\s*\(/g) || []).length;
       });
-      _assertEqual(retries, 10, 'ten mobilePageError() calls in screen files: mobile-today.js (N-593), mobile-risk.js list + detail (N-594), mobile-team.js list + detail (N-595) mobile-prep.js list + one-pager (N-596) and mobile-actions.js list + detail (N-597) and mobile-nudge.js templates section (N-598); each Retry name is checked by lintActNames, N-321');
+      _assertEqual(retries, 13, 'thirteen mobilePageError() calls in screen files: mobile-today.js (N-593), mobile-risk.js list + detail (N-594), mobile-team.js list + detail (N-595) mobile-prep.js list + one-pager (N-596) and mobile-actions.js list + detail (N-597) and mobile-nudge.js templates section (N-598) and mobile-nudge-send.js people, templates and preview (N-599); each Retry name is checked by lintActNames, N-321');
     },
   },
   {

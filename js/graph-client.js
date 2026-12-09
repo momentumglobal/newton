@@ -437,6 +437,7 @@ const FIELD_ALIASES = {
   // Restricted lists: Admin + Leadership only (CONFIG.RESTRICTED_LISTS). Enrolled in Data Health's row-count watch and Schema Check.
   BusinessGoals: {}, BusinessActions: {}, BusinessGoalUpdates: {},
   NudgeTemplates: {},   // N-598 (MOB-8)
+  NudgeLog: {},         // N-599 (MOB-9)
   // ── Client-side error telemetry (N-172 / F-7a) ────────────
   // {} is deliberate — every Diagnostics column is already the display name
   // Newton wants. A self-mapping alias would DELETE the field, for the

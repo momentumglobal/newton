@@ -85,11 +85,11 @@ function _mNudCounter() {
   return _mNudT('counter', { n: String(_mNudEdit.body.length), max: CONFIG.NUDGE.LIMITS.BODY });
 }
 
-function _mNudPreviewText() {
+// The preview is the message as Teams will show it (N-599: nudgeHtml turns a typed <br> and a newline into a line break, escapes the rest).
+function _mNudPreviewHtml() {
   const r = nudgeFill(_mNudEdit.body, nudgeSampleContext());
-  if (!r.blocked.length) return r.text;
   // A token the sample does not know (a typo): show the message as typed so it is visible, Save will name it.
-  return String(_mNudEdit.body);
+  return nudgeHtml(r.blocked.length ? String(_mNudEdit.body) : r.text);
 }
 
 function _mNudChipsHtml() {
@@ -116,7 +116,7 @@ function _mNudEditorHtml() {
     `<textarea class="m-input m-nudge-body" rows="6"${actOn('input', 'mobileNudgeBody', ACT_VALUE)}>${escHtml(e.body)}</textarea>` +
     `<div class="m-form-hint m-nudge-counter">${escHtml(_mNudCounter())}</div>` +
     `<div class="m-nudge-chips-label">${escHtml(_mNudT('chipsLabel'))}</div><div class="m-nudge-chips">${_mNudChipsHtml()}</div></div>` +
-    `<div class="m-form-group"><div class="m-label">${escHtml(_mNudT('previewLabel'))}</div><div class="m-act-card m-nudge-preview">${escHtml(_mNudPreviewText())}</div></div>` +
+    `<div class="m-form-group"><div class="m-label">${escHtml(_mNudT('previewLabel'))}</div><div class="m-act-card m-nudge-preview">${_mNudPreviewHtml()}</div></div>` +
     `<div class="m-form-group"><label class="m-nudge-toggle"><input type="checkbox" class="m-nudge-active"${e.active ? ' checked' : ''}${actOn('change', 'mobileNudgeActive', ACT_CHECKED)}> ${escHtml(_mNudT('activeLabel'))}</label></div>` +
     `<div class="m-form-error m-nudge-error" hidden></div>` +
     `<div class="m-nudge-actions">${_mNudActionsHtml()}</div>`;
@@ -147,7 +147,7 @@ function _mNudPaintLive() {
   const c = _mNudNode('.m-nudge-counter');
   if (c) c.textContent = _mNudCounter();
   const p = _mNudNode('.m-nudge-preview');
-  if (p) p.textContent = _mNudPreviewText();
+  if (p) p.innerHTML = _mNudPreviewHtml();
   const err = _mNudNode('.m-nudge-error');
   if (err) err.hidden = true;
 }

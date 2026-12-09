@@ -357,7 +357,7 @@ ASSERTIONS.push(
       _assertEqual(CONFIG.RESTRICTED_LISTS.slice().sort(),
         ['AnomalyAcks', 'Diagnostics', 'GPInvoices', 'LCILocations', 'PDPActions', 'PDPCycles', 'PDPGoals', 'PDPMeetings', 'PDPScores',
           'PayrollSummaries', 'PeopleDetails', 'PeoplePay', 'SalesForecasts', 'SurveyResponses',
-          'BusinessActions', 'BusinessGoalUpdates', 'BusinessGoals', 'NudgeTemplates'].sort(), 'AC1 the eighteen names');   // N-532: + the three Goals & Actions lists; N-598: + NudgeTemplates
+          'BusinessActions', 'BusinessGoalUpdates', 'BusinessGoals', 'NudgeTemplates', 'NudgeLog'].sort(), 'AC1 the nineteen names');   // N-532: + the three Goals & Actions lists; N-598: + NudgeTemplates; N-599: + NudgeLog
       _assertEqual(new Set(CONFIG.RESTRICTED_LISTS).size, CONFIG.RESTRICTED_LISTS.length, 'AC1 no duplicates');
       _assertEqual(typeof CONFIG.CC_FORECAST_DENIED_TEXT === 'string' && CONFIG.CC_FORECAST_DENIED_TEXT.length > 0, true, 'AC11 denied copy is config');
       // Every restricted list is also a registered list (PeoplePay since N-286).

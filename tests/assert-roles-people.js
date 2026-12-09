@@ -121,6 +121,7 @@ ASSERTIONS.push(
         bizgoalsEdit:          ['admin', 'leadership'],                           // N-532
         bizgoalsDelete:        ['admin'],                                         // N-532
         nudgeTemplatesEdit:    ['admin'],                                         // N-598
+        nudgeSend:             ['admin'],                                         // N-599
       };
       _assertEqual(Object.keys(CONFIG.ROLE_CAPABILITIES).sort(), Object.keys(expect).sort(), 'capability set');
       Object.keys(expect).forEach(cap => roles.forEach(r =>

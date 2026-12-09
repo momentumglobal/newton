@@ -133,13 +133,14 @@ function _mActGroupHtml(g) {
   return `<div class="m-section-header">${escHtml(g.label)}${g.state === 'ok' ? ` (${g.items.length})` : ''}</div>${body}`;
 }
 
-// The sections of the tab, in order. N-598 adds the Nudge templates section (mobile-nudge.js); N-599 adds Send a nudge above it.
+// The sections of the tab, in order. N-598 adds the Nudge templates section (mobile-nudge.js); N-599 adds Send a nudge (mobile-nudge-send.js) above it.
 const _MACT_SECTIONS = [
   { key: 'approvals', html: st => {
     const T = CONFIG.APPROVALS.TEXT;
     const empty = st.model.total === 0 && st.model.groups.every(g => g.state === 'ok');
     return `<div class="m-act-title">${escHtml(T.title)}</div>` + (empty ? _mActQuiet(T.allEmpty) : st.model.groups.map(_mActGroupHtml).join(''));
   } },
+  { key: 'nudgeSend', html: () => mobileNudgeSendSectionHtml() },
   { key: 'nudgeTemplates', html: () => mobileNudgeSectionHtml() },
 ];
 
@@ -251,7 +252,7 @@ async function mobileRenderActions(container) {
 
 // The Approvals read failed: its error, then the templates section (its own read, so it still works).
 function _mActListFail(wrap) {
-  wrap.innerHTML = _mActListError() + mobileNudgeSectionHtml();
+  wrap.innerHTML = _mActListError() + mobileNudgeSendSectionHtml() + mobileNudgeSectionHtml();
   mobileNudgeKick();
 }
 

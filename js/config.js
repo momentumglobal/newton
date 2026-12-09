@@ -148,6 +148,8 @@ const CONFIG = {
     // N-598 (MOB-8, MOB-D7): create, edit and switch off Director Mobile nudge templates. Admin only; the list itself is locked to
     // Newton Admins in SharePoint (NudgeTemplates, RESTRICTED_LISTS).
     nudgeTemplatesEdit:    ['admin'],
+    // N-599 (MOB-9): send a nudge as a Teams message from Director Mobile. Admin only; the NudgeLog list is locked to Newton Admins too.
+    nudgeSend:             ['admin'],
     // N-435 (PDP-3, PDP-D1): every PDP record, the Data Health PDP access check and re-point,
     // and later the framework / template editors and the cycle engine. Leadership deliberately
     // NOT listed: Leadership sees aggregate completion only (pdpAggregate, consumed by N-441).
@@ -679,6 +681,9 @@ const CONFIG = {
     ],
     // N-598 (MOB-8): nudge templates. Title = the template name, Body = the message with {placeholders}, IsActive = shown in the send picker.
     NudgeTemplates: ['Title', 'Body', 'IsActive'],
+    // N-599 (MOB-9): the send log. One row per send attempt; Status is sending / sent / failed / unknown (CONFIG.NUDGE.STATUS), SentDay is a
+    // UK 'YYYY-MM-DD' text day (the repeat guard), Message is the exact text sent, Detail a failure's status + Graph code only.
+    NudgeLog: ['Title', 'RecipientEmail', 'TemplateId', 'TemplateName', 'SentDay', 'SentAt', 'SentBy', 'Message', 'Status', 'Detail'],
     // N-094 (F-2b): this list had no entry at all, so it stayed on
     // fields($select=*). These are the complete read set across js/ —
     // 'Yeare' is deliberately absent: FIELD_ALIASES registers it, but no
@@ -878,6 +883,9 @@ const CONFIG = {
     // N-598 (MOB-8): Director Mobile nudge templates. Locked to Newton Admins; a 403 for anyone else means "no rows". An Admin 403 is a
     // misconfiguration: getNudgeTemplates() reports it via wasListDenied(), never as zero rows.
     'NudgeTemplates',
+    // N-599 (MOB-9): the nudge send log (recipient, template, the exact text sent). Locked to Newton Admins; an Admin 403 is a
+    // misconfiguration: getNudgeLog() throws it (the send fails closed), never reads it as an empty log.
+    'NudgeLog',
   ],
 
   // N-285. Shown on the Command Centre Utilisation / Revenue tiles when the

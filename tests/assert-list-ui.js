@@ -391,7 +391,7 @@ ASSERTIONS.push(
       _assertEqual(lintMobileLoadingEmpty({ 'mobile-x.js': "a.innerHTML = '<div class=\"m-empty\">Loading roles...</div>';\nb.innerHTML = '<div class=\"m-empty\">No roles match your filters.</div>';" }).length, 2, 'control: both pre-N-418 forms are reported');
       const all = Object.keys(src.js).map(f => _vendorStripJsComments(src.js[f]).join('\n')).join('\n');
       const count = re => (all.match(re) || []).length;
-      _assertEqual(count(/\bmobileEmptyState\(/g) - 1, 5, 'five empty sites call mobileEmptyState: the coming-soon tab placeholder, the empty detail pane, the Risk project-not-found state (N-594), the Team person-not-found state (N-595) and the Actions item-no-longer-waiting state (N-597) (the -1 is its definition)');
+      _assertEqual(count(/\bmobileEmptyState\(/g) - 1, 6, 'six empty sites call mobileEmptyState: the coming-soon tab placeholder, the empty detail pane, the Risk project-not-found state (N-594), the Team person-not-found state (N-595), the Actions item-no-longer-waiting state (N-597) and the Send a nudge people list (N-599) (the -1 is its definition)');
       _assertEqual([count(/\bskeletonPanel\(6\)/g), count(/\bdashboardSkeleton\(4\)/g), count(/\bskeletonList\(/g)], [0, 0, 1], 'one page loader: mobileSkeletonBlock, the shell helper the N-593+ screens call (N-591 retired the twelve)');
       const fn = /function mobileEmptyState\([\s\S]*?\n\}\n/.exec(src.js['mobile-app.js']);
       _assertEqual(!!fn && /escHtml\(message\)/.test(fn[0]) && !/<button|<a /.test(fn[0]), true, 'mobileEmptyState escapes the message and renders no button or link (message-only)');

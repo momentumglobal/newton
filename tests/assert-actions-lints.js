@@ -522,6 +522,7 @@ ASSERTIONS.push(
         'js/mobile-app.js': ['mobileSignOut', 'mobileBack', 'mobileForceDesktop', 'mobileCloseSheet', 'mobileNav'],
         'js/mobile-today.js': ['mobileTodayOpen', 'mobileTodayRetry'],   // N-593
         'js/mobile-risk.js': ['mobileRiskProjectOpen', 'mobileRiskMore', 'mobileRiskRetry'],   // N-594
+        'js/mobile-team.js': ['mobileTeamPersonOpen', 'mobileTeamMore', 'mobileTeamRetry'],   // N-595
       };
       Object.keys(owners).forEach(file => owners[file].forEach(n => _assertEqual(regs[n], [file], n + ' is registered by ' + file)));
       // N-344: signOut() is declared once, by auth.js. Mobile's keeps-localStorage variant is mobileSignOut().
@@ -529,13 +530,13 @@ ASSERTIONS.push(
       _assertEqual(Object.keys(ALL_SOURCES).filter(f => _declares(f, 'signOut')), ['auth.js'], 'signOut() is declared by auth.js only');
       _assertEqual(_declares('mobile-app.js', 'mobileSignOut'), true, 'mobile-app.js declares mobileSignOut()');
       _assertEqual(/^\s*function\s+signOut\s*\(/m.test('function signOut() {}\n'), true, 'control: the declaration pattern matches a real declaration');
-      // Every mobilePageError() Retry name is checked by lintActNames (N-321); the N-591 retirement left no screen file calling it; mobile-today.js (N-593) was the first new one; mobile-risk.js (N-594) adds two (list and detail).
+      // Every mobilePageError() Retry name is checked by lintActNames (N-321); the N-591 retirement left no screen file calling it; mobile-today.js (N-593) was the first new one; mobile-risk.js (N-594) adds two (list and detail); mobile-team.js (N-595) adds two more.
       let retries = 0;
       Object.keys(ALL_SOURCES).filter(f => /^mobile-/.test(f) && f !== 'mobile-app.js').forEach(f => {
         const code = _vendorStripJsComments(ALL_SOURCES[f]).join('\n');
         retries += (code.match(/(^|[^\w.$])mobilePageError\s*\(/g) || []).length;
       });
-      _assertEqual(retries, 3, 'three mobilePageError() calls in screen files: mobile-today.js (N-593) and mobile-risk.js list + detail (N-594); each Retry name is checked by lintActNames, N-321');
+      _assertEqual(retries, 5, 'five mobilePageError() calls in screen files: mobile-today.js (N-593), mobile-risk.js list + detail (N-594) and mobile-team.js list + detail (N-595); each Retry name is checked by lintActNames, N-321');
     },
   },
   {

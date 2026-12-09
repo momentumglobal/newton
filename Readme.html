@@ -384,10 +384,17 @@
         <tr><td><span class="file-tag">risk-logic.js</span></td><td>The Risk screen rules (N-594): <code>riskModel</code>, <code>riskProjectDetail</code>, <code>riskRejectionStrip</code>, <code>riskProjectStrip</code>. Pure and DOM-free; composes the SLA, flag and rejection engines.</td></tr>
         <tr><td><span class="file-tag">api-risk.js</span></td><td>The Risk reads (N-594): <code>getRiskCore</code> (portfolio inputs; a failure is <code>null</code>) and <code>getRiskRejection</code> (rejection summary and benchmark, loaded lazily).</td></tr>
         <tr><td><span class="file-tag">mobile-risk.js</span></td><td>The Risk screen (N-594): <code>mobileRenderRisk</code> / <code>mobileRefreshRisk</code>, the project drill-down and <code>mobileRiskOpen</code>. Registers <code>mobileRiskProjectOpen</code>, <code>mobileRiskMore</code> and <code>mobileRiskRetry</code>.</td></tr>
+      <tr><td><span class="file-tag">team-config.js</span></td><td><code>CONFIG.TEAM</code> (N-595): the Team screen's two groups and their People.Level map (DM = SDM; TP = PTP, STP, TP), scorecard period, row metrics, caps, attention order and copy. Declarations only.</td></tr>
+        <tr><td><span class="file-tag">team-logic.js</span></td><td>The Team screen rules (N-595): <code>teamMembers</code>, <code>teamModel</code>, <code>teamRoleHealth</code>, <code>teamPersonDetail</code>, <code>teamAttention</code>. Pure and DOM-free; composes <code>buildScorecardCards</code>, <code>tallyRoleFlags</code> and the PDP and onboarding team models.</td></tr>
+        <tr><td><span class="file-tag">api-team.js</span></td><td>The Team reads (N-595): <code>getTeamCore</code> (People, scorecard data, Assignments; each slot settles alone, a failure is <code>null</code>), <code>getTeamPdp</code> and <code>getTeamOnboarding</code>.</td></tr>
+        <tr><td><span class="file-tag">mobile-team.js</span></td><td>The Team screen (N-595): <code>mobileRenderTeam</code> / <code>mobileRefreshTeam</code> and the person drill-down. Registers <code>mobileTeamPersonOpen</code>, <code>mobileTeamMore</code> and <code>mobileTeamRetry</code>.</td></tr>
       </table>
 
       <h3>Today briefing</h3>
       <p class="section-intro">Today shows what changed &ldquo;since you last opened&rdquo; on this device. A visit starts on the first Today render after 120 minutes without one; its baseline is the previous visit&rsquo;s start (24 hours ago when there is none, never more than 7 days back) and is held for the whole visit, so pull-to-refresh and folding never move it. Only timestamps are stored (<code>newton_briefing_seen:&lt;email&gt;</code>). Lines: sign-offs awaiting you, overdue goals and actions, ongoing and new SLA breaches, flagged roles (current state), offers and rejections since the baseline, joiners this week. A line with nothing to report is folded into one quiet footer, and a failed read shows &ldquo;unavailable&rdquo;, never zero. The sign-off scripts (PDP and onboarding team views) load after the first paint. The Data Health row is a separate task.</p>
+
+      <h3>Team screen</h3>
+      <p class="section-intro">Team (N-595) lists Delivery Managers (People.Level SDM) then Talent Partners (PTP, STP, TP); the CSD, internal-function and external staff are left out, and the Level map is one constant in <code>CONFIG.TEAM.GROUPS</code>. This is the whole delivery function by Level, so it can differ from the desktop Team Scorecards list, which follows the reporting line. Rows are most-attention first (PDP overdue, a sign-off waiting for you, flagged roles, prep ready, PDP due, overdue onboarding steps), then by name. A row shows the rolling-quarter scorecard headline (Hires, Submission conversion, Interview-to-offer; a Delivery Manager shows a dash, a TP with no activity says so), open roles with the flagged count, and chips for PDP status and onboarding progress (only for people on an active plan). A person opens to four read-only sections: the six scorecard rows, PDP, onboarding and open roles with their flag reasons. A Delivery Manager&rsquo;s open roles are the roles on the projects they are assigned to. There is no RAG pill on a person until N-294. PDP and onboarding load after the first paint through the shared sign-off scripts, and a failed read marks only its own chip &ldquo;unavailable&rdquo;.</p>
 
       <h3>Risk screen</h3>
       <p class="section-intro">Risk (N-594) lists, in order: rejection insight (portfolio strip, benchmark loaded lazily, money figures for Admin), ongoing SLA breaches, flagged roles, then one card per project. Cards are per project id, so two projects of one customer are two cards (the desktop views group by customer). A flagged role on a project with no card is labelled &ldquo;Other project&rdquo; and is not tappable. Today&rsquo;s SLA and flagged lines open the matching section; a single-project breach line opens that project. All numbers come from the existing engines (<code>slaProjectResults</code>, <code>roleFlagReasons</code>, <code>rejectionIntelSummary</code>); a failed read shows &ldquo;unavailable&rdquo;, never zero.</p>
@@ -1012,12 +1019,13 @@ js/diag-buffer.js &rarr; js/frame-guard.js &rarr; js/theme-init.js &rarr; js/ven
 <span class="code-key">analytics.js</span>  <span class="code-comment">&larr; pure functions &mdash; load before the module's app file (and before <code>cc-pages.js</code> / <code>os-admin.js</code>, which call them)</span>
 <span class="code-key">report-logic.js</span>  <span class="code-comment">&larr; N-554: the long-open thresholds (read by the dashboards and the Claude report tools)</span>
 <span class="code-comment">&lt;!-- mobile.html only (N-593): --&gt;</span>
-<span class="code-key">sla-targets.js</span> &rarr; <span class="code-key">sla-engine.js</span> &rarr; <span class="code-key">api-sla.js</span> &rarr; <span class="code-key">bizgoals-config.js</span> &rarr; <span class="code-key">bizgoals-data.js</span> &rarr; <span class="code-key">bizgoals-track.js</span> &rarr; <span class="code-key">api-bizgoals.js</span> &rarr; <span class="code-key">briefing-config.js</span> &rarr; <span class="code-key">briefing-logic.js</span> &rarr; <span class="code-key">api-today.js</span> &rarr; <span class="code-key">risk-config.js</span> &rarr; <span class="code-key">risk-logic.js</span> &rarr; <span class="code-key">api-risk.js</span>
+<span class="code-key">sla-targets.js</span> &rarr; <span class="code-key">sla-engine.js</span> &rarr; <span class="code-key">api-sla.js</span> &rarr; <span class="code-key">bizgoals-config.js</span> &rarr; <span class="code-key">bizgoals-data.js</span> &rarr; <span class="code-key">bizgoals-track.js</span> &rarr; <span class="code-key">api-bizgoals.js</span> &rarr; <span class="code-key">briefing-config.js</span> &rarr; <span class="code-key">briefing-logic.js</span> &rarr; <span class="code-key">api-today.js</span> &rarr; <span class="code-key">risk-config.js</span> &rarr; <span class="code-key">risk-logic.js</span> &rarr; <span class="code-key">api-risk.js</span> &rarr; <span class="code-key">team-config.js</span> &rarr; <span class="code-key">team-logic.js</span> &rarr; <span class="code-key">api-team.js</span>
 <span class="code-key">mobile-flag.js</span>  <span class="code-comment">&larr; synchronous, like the other head scripts</span>
 <span class="code-key">mobile-shell-logic.js</span>
 <span class="code-key">mobile-app.js</span>
 <span class="code-key">mobile-today.js</span>
 <span class="code-key">mobile-risk.js</span>
+<span class="code-key">mobile-team.js</span>
 <span class="code-key">sw-register.js</span>
       </div>
 
@@ -1806,6 +1814,15 @@ js/diag-buffer.js &rarr; js/frame-guard.js &rarr; js/theme-init.js &rarr; js/ven
     <div class="section" id="sec-changelog" style="display:none">
       <div class="section-title">Changelog</div>
             <p class="section-intro">Significant changes shipped to the live repo.</p>
+
+      <div class="changelog-entry">
+        <div class="changelog-date">December 2026</div>
+        <div class="changelog-title">Director Mobile: Team screen (N-595)</div>
+        <ul>
+          <li>Team is live: Delivery Managers and Talent Partners with scorecard headline, PDP status, onboarding progress and open roles; a person opens to four read-only sections.</li>
+          <li>New <code>team-config.js</code>, <code>team-logic.js</code>, <code>api-team.js</code>, <code>mobile-team.js</code>. No SharePoint change; PDP and onboarding use the existing readers and the shared sign-off scripts.</li>
+        </ul>
+      </div>
 
       <div class="changelog-entry">
         <div class="changelog-date">December 2026</div>

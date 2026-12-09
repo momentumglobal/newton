@@ -114,6 +114,8 @@ const SOURCE_FILES = [
   path.join(JS_DIR, 'risk-logic.js'),        // N-594: Risk screen rules (pure; declarations only; after briefing-logic.js)
   path.join(JS_DIR, 'team-config.js'),       // N-595: CONFIG.TEAM (declarations only; extends CONFIG)
   path.join(JS_DIR, 'team-logic.js'),        // N-595: Team screen rules (pure; declarations only; after analytics.js, permissions.js and the PDP / onboarding rules)
+  path.join(JS_DIR, 'prep-config.js'),       // N-596: CONFIG.PREP (declarations only; extends CONFIG)
+  path.join(JS_DIR, 'prep-logic.js'),        // N-596: Prep tab rules (pure; declarations only; after team-logic.js and weekly-activity-logic.js)
   path.join(JS_DIR, 'diag-retention.js'),   // N-564: Diagnostics retention rules (pure; declarations only; straight before api-admin.js)
   path.join(JS_DIR, 'list-growth.js'),   // N-565: list growth telemetry rules (pure; declarations only; before api-admin.js)
   path.join(JS_DIR, 'admin-overview-logic.js'),   // N-584: Admin Overview flags + KPIs (pure; admin.html only)
@@ -256,6 +258,7 @@ const SOURCE_FILES = [
   path.join(TESTS_DIR, 'assert-briefing.js'),        // N-593
   path.join(TESTS_DIR, 'assert-risk.js'),            // N-594 (after assert-briefing.js: reuses its SLA scenario)
   path.join(TESTS_DIR, 'assert-team.js'),            // N-595 (after assert-risk.js)
+  path.join(TESTS_DIR, 'assert-prep.js'),            // N-596 (after assert-team.js)
   path.join(TESTS_DIR, 'assert-drift-duplicates.js'),   // N-478
   path.join(TESTS_DIR, 'assert-my-momentum.js'),     // N-451
   path.join(TESTS_DIR, 'assert-scorecard.js'),       // N-453

@@ -55,6 +55,7 @@ var LOAD_LISTS_SHELL_ONLY = [
   'js/api-orgchart.js',
   'js/api-people-forms.js',
   'js/api-starter-folders.js',
+  'js/api-prep.js',         // N-596: the Prep read (a Graph call runs only when the function is called); the rules are unit-loaded as prep-logic.js
   'js/api-risk.js',         // N-594: the Risk reads (Graph calls run only when a function is called); the rules are unit-loaded as risk-logic.js
   'js/api-team.js',         // N-595: the Team reads (Graph calls run only when a function is called); the rules are unit-loaded as team-logic.js
   'js/api-today.js',        // N-593: the Today reads (Graph calls run only when a function is called); the briefing rules are unit-loaded as briefing-logic.js
@@ -99,6 +100,7 @@ var LOAD_LISTS_SHELL_ONLY = [
   'js/lci-summary.js',
   'js/mobile-app.js',
   'js/mobile-flag.js',
+  'js/mobile-prep.js',      // N-596: the Prep tab (DOM); its rules are unit-loaded as prep-logic.js
   'js/mobile-risk.js',      // N-594: the Risk screen (DOM); its rules are unit-loaded as risk-logic.js
   'js/mobile-team.js',      // N-595: the Team screen (DOM); its rules are unit-loaded as team-logic.js
   'js/mobile-today.js',     // N-593: the Today screen (DOM); its rules are unit-loaded as briefing-logic.js

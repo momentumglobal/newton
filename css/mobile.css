@@ -492,6 +492,9 @@
     .m-team-card .m-an-dot { margin-right: var(--sp-2); }
     .m-team-fact { font-size: 14px; color: var(--text-heading); margin-bottom: var(--sp-4); overflow-wrap: anywhere; }
 
+    /* -- Prep tab (N-596) -- */
+    .m-prep-group { font-size: 13px; font-weight: 600; color: var(--text-muted); margin: var(--sp-6) 0 var(--sp-4); }
+
     /* -- Role detail -- */
     .m-detail-panel {
       background: var(--surface);

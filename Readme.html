@@ -388,6 +388,10 @@
         <tr><td><span class="file-tag">team-logic.js</span></td><td>The Team screen rules (N-595): <code>teamMembers</code>, <code>teamModel</code>, <code>teamRoleHealth</code>, <code>teamPersonDetail</code>, <code>teamAttention</code>. Pure and DOM-free; composes <code>buildScorecardCards</code>, <code>tallyRoleFlags</code> and the PDP and onboarding team models.</td></tr>
         <tr><td><span class="file-tag">api-team.js</span></td><td>The Team reads (N-595): <code>getTeamCore</code> (People, scorecard data, Assignments; each slot settles alone, a failure is <code>null</code>), <code>getTeamPdp</code> and <code>getTeamOnboarding</code>.</td></tr>
         <tr><td><span class="file-tag">mobile-team.js</span></td><td>The Team screen (N-595): <code>mobileRenderTeam</code> / <code>mobileRefreshTeam</code> and the person drill-down. Registers <code>mobileTeamPersonOpen</code>, <code>mobileTeamMore</code> and <code>mobileTeamRetry</code>.</td></tr>
+        <tr><td><span class="file-tag">prep-config.js</span></td><td><code>CONFIG.PREP</code> (N-596): the Prep list sections (1:1, Project, Board) with their placeholders, the recent-activity window (4 weeks), row caps and copy. Declarations only.</td></tr>
+        <tr><td><span class="file-tag">prep-logic.js</span></td><td>The Prep tab rules (N-596): <code>prepSections</code>, <code>prepOneToOne</code>, <code>prepRecentActivity</code>, <code>prepStageMoves</code>, <code>prepGoalsBlock</code>. Pure and DOM-free; the scorecard, onboarding and open-role blocks are the Team person detail unchanged.</td></tr>
+        <tr><td><span class="file-tag">api-prep.js</span></td><td>The Prep read (N-596): <code>getPrepGoals</code>, a person&rsquo;s PDP goals through the Team Development tracker reader (<code>null</code> on failure). Weekly activity and stage history come from the Team core read.</td></tr>
+        <tr><td><span class="file-tag">mobile-prep.js</span></td><td>The Prep tab (N-596): <code>mobileRenderPrep</code> / <code>mobileRefreshPrep</code>, the 1:1 one-pager and <code>mobilePrepOpen</code>. Registers <code>mobilePrepOpen</code>, <code>mobilePrepMore</code> and <code>mobilePrepRetry</code>; shares Team&rsquo;s loaded state and section helpers.</td></tr>
       </table>
 
       <h3>Today briefing</h3>
@@ -395,6 +399,9 @@
 
       <h3>Team screen</h3>
       <p class="section-intro">Team (N-595) lists Delivery Managers (People.Level SDM) then Talent Partners (PTP, STP, TP); the CSD, internal-function and external staff are left out, and the Level map is one constant in <code>CONFIG.TEAM.GROUPS</code>. This is the whole delivery function by Level, so it can differ from the desktop Team Scorecards list, which follows the reporting line. Rows are most-attention first (PDP overdue, a sign-off waiting for you, flagged roles, prep ready, PDP due, overdue onboarding steps), then by name. A row shows the rolling-quarter scorecard headline (Hires, Submission conversion, Interview-to-offer; a Delivery Manager shows a dash, a TP with no activity says so), open roles with the flagged count, and chips for PDP status and onboarding progress (only for people on an active plan). A person opens to four read-only sections: the six scorecard rows, PDP, onboarding and open roles with their flag reasons. A Delivery Manager&rsquo;s open roles are the roles on the projects they are assigned to. There is no RAG pill on a person until N-294. PDP and onboarding load after the first paint through the shared sign-off scripts, and a failed read marks only its own chip &ldquo;unavailable&rdquo;.</p>
+
+      <h3>Prep tab</h3>
+      <p class="section-intro">Prep (N-596) is the pre-meeting tab: three sections, 1:1, Project and Board. 1:1 lists the same people as Team, in the same order; tap a row (or &ldquo;Open 1:1 prep&rdquo; on a Team person) for a one-page read with five blocks: scorecard, PDP goals (open goals and the next meeting), onboarding, open roles with flag reasons, and recent activity (the last four weeks of weekly activity, the week in progress first, plus stage changes on the person&rsquo;s open roles). A week with no weekly row reads &ldquo;No activity logged&rdquo;, not zero; a Delivery Manager has no weekly activity, so that part is a note. The scorecard, onboarding and open-role blocks are the Team person detail, not a second calculation. Nothing is written and nothing is copied or printed. Project (N-609) and Board (N-610) show placeholder rows until they ship. Prep shares Team&rsquo;s loaded data, so opening it after Team costs no extra read; goals load after the first paint.</p>
 
       <h3>Risk screen</h3>
       <p class="section-intro">Risk (N-594) lists, in order: rejection insight (portfolio strip, benchmark loaded lazily, money figures for Admin), ongoing SLA breaches, flagged roles, then one card per project. Cards are per project id, so two projects of one customer are two cards (the desktop views group by customer). A flagged role on a project with no card is labelled &ldquo;Other project&rdquo; and is not tappable. Today&rsquo;s SLA and flagged lines open the matching section; a single-project breach line opens that project. All numbers come from the existing engines (<code>slaProjectResults</code>, <code>roleFlagReasons</code>, <code>rejectionIntelSummary</code>); a failed read shows &ldquo;unavailable&rdquo;, never zero.</p>
@@ -1019,13 +1026,14 @@ js/diag-buffer.js &rarr; js/frame-guard.js &rarr; js/theme-init.js &rarr; js/ven
 <span class="code-key">analytics.js</span>  <span class="code-comment">&larr; pure functions &mdash; load before the module's app file (and before <code>cc-pages.js</code> / <code>os-admin.js</code>, which call them)</span>
 <span class="code-key">report-logic.js</span>  <span class="code-comment">&larr; N-554: the long-open thresholds (read by the dashboards and the Claude report tools)</span>
 <span class="code-comment">&lt;!-- mobile.html only (N-593): --&gt;</span>
-<span class="code-key">sla-targets.js</span> &rarr; <span class="code-key">sla-engine.js</span> &rarr; <span class="code-key">api-sla.js</span> &rarr; <span class="code-key">bizgoals-config.js</span> &rarr; <span class="code-key">bizgoals-data.js</span> &rarr; <span class="code-key">bizgoals-track.js</span> &rarr; <span class="code-key">api-bizgoals.js</span> &rarr; <span class="code-key">briefing-config.js</span> &rarr; <span class="code-key">briefing-logic.js</span> &rarr; <span class="code-key">api-today.js</span> &rarr; <span class="code-key">risk-config.js</span> &rarr; <span class="code-key">risk-logic.js</span> &rarr; <span class="code-key">api-risk.js</span> &rarr; <span class="code-key">team-config.js</span> &rarr; <span class="code-key">team-logic.js</span> &rarr; <span class="code-key">api-team.js</span>
+<span class="code-key">sla-targets.js</span> &rarr; <span class="code-key">sla-engine.js</span> &rarr; <span class="code-key">api-sla.js</span> &rarr; <span class="code-key">bizgoals-config.js</span> &rarr; <span class="code-key">bizgoals-data.js</span> &rarr; <span class="code-key">bizgoals-track.js</span> &rarr; <span class="code-key">api-bizgoals.js</span> &rarr; <span class="code-key">briefing-config.js</span> &rarr; <span class="code-key">briefing-logic.js</span> &rarr; <span class="code-key">api-today.js</span> &rarr; <span class="code-key">risk-config.js</span> &rarr; <span class="code-key">risk-logic.js</span> &rarr; <span class="code-key">api-risk.js</span> &rarr; <span class="code-key">team-config.js</span> &rarr; <span class="code-key">team-logic.js</span> &rarr; <span class="code-key">api-team.js</span> &rarr; <span class="code-key">prep-config.js</span> &rarr; <span class="code-key">prep-logic.js</span> &rarr; <span class="code-key">api-prep.js</span>
 <span class="code-key">mobile-flag.js</span>  <span class="code-comment">&larr; synchronous, like the other head scripts</span>
 <span class="code-key">mobile-shell-logic.js</span>
 <span class="code-key">mobile-app.js</span>
 <span class="code-key">mobile-today.js</span>
 <span class="code-key">mobile-risk.js</span>
 <span class="code-key">mobile-team.js</span>
+<span class="code-key">mobile-prep.js</span>
 <span class="code-key">sw-register.js</span>
       </div>
 
@@ -1814,6 +1822,15 @@ js/diag-buffer.js &rarr; js/frame-guard.js &rarr; js/theme-init.js &rarr; js/ven
     <div class="section" id="sec-changelog" style="display:none">
       <div class="section-title">Changelog</div>
             <p class="section-intro">Significant changes shipped to the live repo.</p>
+
+      <div class="changelog-entry">
+        <div class="changelog-date">December 2026</div>
+        <div class="changelog-title">Director Mobile: Prep tab and 1:1 one-pager (N-596)</div>
+        <ul>
+          <li>Prep is live with the 1:1 one-pager: scorecard, PDP goals, onboarding, open roles and the last four weeks of activity and stage moves for a Delivery Manager or Talent Partner. Project (N-609) and Board (N-610) follow.</li>
+          <li>New <code>prep-config.js</code>, <code>prep-logic.js</code>, <code>api-prep.js</code>, <code>mobile-prep.js</code>. No SharePoint change; the data is Team&rsquo;s plus one read of the person&rsquo;s PDP goals.</li>
+        </ul>
+      </div>
 
       <div class="changelog-entry">
         <div class="changelog-date">December 2026</div>

@@ -1,4 +1,3 @@
-````
 // tests/placement-clash-check.js - N-582 (R4-6e / S-1): Node-side checks of the Placements unique HeadcountID:
 // createPlacement / updatePlacement clash mapping, optimisticWrite's noRetry for the clash, and the three
 // writer call sites (forms-placement.js create + edit). Run by tests/run.js after

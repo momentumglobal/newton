@@ -685,7 +685,7 @@ const CONFIG = {
     // UK 'YYYY-MM-DD' text day (the repeat guard), Message is the exact text sent, Detail a failure's status + Graph code only.
     NudgeLog: ['Title', 'RecipientEmail', 'TemplateId', 'TemplateName', 'SentDay', 'SentAt', 'SentBy', 'Message', 'Status', 'Detail'],
     // N-600 (MOB-10): the morning digest queue. Admin-only list written by tools/digest-worker.js, read by the N-611 Power Automate flow.
-    DigestQueue: ['Title', 'TriggerKey', 'RecipientEmail', 'DigestDay', 'Status', 'EmailHtml', 'TeamsText'],
+    DigestQueue: ['Title', 'TriggerKey', 'RecipientEmail', 'DigestDay', 'Status', 'EmailHtml', 'TeamsText', 'RiskState'],
     // N-094 (F-2b): this list had no entry at all, so it stayed on
     // fields($select=*). These are the complete read set across js/ —
     // 'Yeare' is deliberately absent: FIELD_ALIASES registers it, but no

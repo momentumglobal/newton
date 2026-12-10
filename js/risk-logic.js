@@ -70,6 +70,9 @@ function _riskSlaRows(core, projects, results, portfolio, date) {
     (panel ? panel.breachRows : []).filter(r => r.ongoing).forEach(r => rows.push({
       key: prow.projectId + ':' + r.key, projectId: prow.projectId, project: prow.name,
       title: r.roleLabel + (r.hireLabel ? ' · ' + r.hireLabel : ''), metricLabel: r.metricLabel, status: riskBreachText(r),
+      // N-613: the numbers behind the sentence, for the digest's day counts and its comparison with the last send.
+      roleId: r.roleId, metric: r.metric, weekly: r.metric === SLA_WEEKLY_METRIC_KEY, value: r.value, target: r.target,
+      worstAvg: r.worstAvg, breachDay: r.breachDay,
     }));
   });
   return rows;
@@ -96,6 +99,8 @@ function _riskFlaggedRows(core, projectById, date) {
       roleId: String(role.id), title: headcountRoleLabel(role), projectId: proj ? String(proj.id) : null,
       project: proj ? _riskProjectName(proj) : T.otherProject, reasons,
       stalled: !!r.stuck, overBudget: r.stuck ? r.daysInStage - r.stageBudget : 0,
+      // N-613: the numbers behind the reasons, for the digest's comparison with the last send.
+      stage: role.Stage, daysInStage: r.daysInStage, stageBudget: r.stageBudget, stuck: !!r.stuck, conversion: !!r.conversion,
     });
   });
   rows.sort((a, b) => (b.stalled - a.stalled) || (b.overBudget - a.overBudget) || a.title.localeCompare(b.title));

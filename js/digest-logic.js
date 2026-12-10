@@ -3,8 +3,10 @@
 //
 // NO SECOND IMPLEMENTATION. Every briefing line is decided by buildBriefing (briefing-logic.js, N-593); this file only decides which
 // days the digest is sent on, which day it looks back to, and how an already-built briefing is worded for an email and for Teams. It
-// holds no SLA, flag, goals, joiner, offer or sign-off rule.
-// Needs, at call time: config.js, digest-config.js, briefing-config.js, email-brand.js (emailBrandHtml / Card / Text / Button), utils.js.
+// holds no SLA, flag, goals, joiner, offer or sign-off rule. N-613: the risk rows are riskModel's (risk-logic.js, the Risk screen's own
+// rows); this file only compares them with the last send, caps and words them.
+// Needs, at call time: config.js, digest-config.js, briefing-config.js, email-brand.js (emailBrandHtml / Card / Text / ButtonRow), utils.js,
+// sla-targets.js (slaFormatTarget), headcount.js (headcountRoleLabel).
 //
 // Days are 'YYYY-MM-DD' strings and all day maths is string maths (utcDateOnly / addDaysISO), so the result is the same in any timezone.
 // The one instant-to-day conversion is digestLondonDay, through Intl with an explicit timeZone, never the runner's TZ.
@@ -79,41 +81,196 @@ function _digestLineText(line, cfg) {
   return (marker ? marker + ' · ' : '') + line.text + (line.caption ? ' (' + String(line.caption).toLowerCase() + ')' : '');
 }
 
+// ── Risk detail (N-613) ─────────────────────────────────────────────────
+// `model` is riskModel's result (risk-logic.js). The state kept between sends holds ids, fixed metric keys and numbers only, never a
+// name: a cleared item is named from the day's own reads.
+
+// Whole days past the target of an ongoing days-metric breach; null for a weekly metric or a value that was not measured.
+function digestSlaDaysPast(row) {
+  if (!row || row.weekly || !Number.isFinite(row.value) || !Number.isFinite(row.target)) return null;
+  return Math.max(0, Math.floor(row.value - row.target));
+}
+
+// -> { v: 1, sla: { <rowKey>: { p, r, m, d } }, flag: { <roleId>: { p, s, c, o } } }, or null when the risk reads are not here.
+//   p project id, r role id, m metric key, d days past target (null: weekly), s / c = stalled / low conversion (0 or 1), o days over budget.
+function digestRiskState(model) {
+  if (!model || !model.sla || !model.flagged || model.sla.state !== 'ok' || model.flagged.state !== 'ok') return null;
+  const st = { v: 1, sla: {}, flag: {} };
+  model.sla.rows.forEach(r => { st.sla[r.key] = { p: String(r.projectId), r: String(r.roleId), m: String(r.metric), d: digestSlaDaysPast(r) }; });
+  model.flagged.rows.forEach(r => {
+    st.flag[r.roleId] = { p: r.projectId === null || r.projectId === undefined ? null : String(r.projectId), s: r.stuck ? 1 : 0, c: r.conversion ? 1 : 0, o: r.overBudget || 0 };
+  });
+  return st;
+}
+
+function digestRiskStateText(state) {
+  return state ? JSON.stringify(state) : '';
+}
+
+// The state in a RiskState column, or null for blank, not JSON, another version or a wrong shape.
+function digestRiskStateParse(text) {
+  let o;
+  try { o = JSON.parse(String(text || '')); } catch (e) { return null; }
+  const plain = x => x && typeof x === 'object' && !Array.isArray(x);
+  if (!plain(o) || o.v !== 1 || !plain(o.sla) || !plain(o.flag)) return null;
+  const str = x => typeof x === 'string' && x !== '';
+  const bit = x => x === 0 || x === 1;
+  const slaOk = Object.keys(o.sla).every(k => { const e = o.sla[k]; return plain(e) && str(e.p) && str(e.r) && str(e.m) && (e.d === null || Number.isFinite(e.d)); });
+  const flagOk = Object.keys(o.flag).every(k => { const e = o.flag[k]; return plain(e) && (e.p === null || str(e.p)) && bit(e.s) && bit(e.c) && Number.isFinite(e.o); });
+  return slaOk && flagOk ? o : null;
+}
+
+// Today's rows against the last send's state. -> { comparable, sla: [{ row, change }], flagged: [{ row, change }],
+// cleared: [{ kind, projectId, roleId, metric }], counts: { new, worse, cleared } }; change is 'new', 'worse' or ''.
+// prev null = nothing to compare with: nothing is tagged and nothing is cleared (a first digest never claims "new").
+// Worse = a new reason, or a step-up of a whole STEP_DAYS band in days past target / days over budget (the day count alone grows daily).
+function digestRiskDiff(model, prev, cfg) {
+  const c = cfg || CONFIG.DIGEST, step = c.RISK.STEP_DAYS;
+  const ready = !!(model && model.sla && model.flagged && model.sla.state === 'ok' && model.flagged.state === 'ok');
+  const out = { comparable: ready && !!prev, sla: [], flagged: [], cleared: [], counts: { new: 0, worse: 0, cleared: 0 } };
+  if (!ready) return out;
+  const band = n => Math.floor(n / step);
+  const before = out.comparable ? prev : null;
+  model.sla.rows.forEach(row => {
+    let change = '';
+    if (before) {
+      const was = before.sla[row.key], d = digestSlaDaysPast(row);
+      if (!was) change = 'new';
+      else if (d !== null && was.d !== null && band(d) > band(was.d)) change = 'worse';
+    }
+    out.sla.push({ row, change });
+  });
+  model.flagged.rows.forEach(row => {
+    let change = '';
+    if (before) {
+      const was = before.flag[row.roleId];
+      if (!was) change = 'new';
+      else if ((row.stuck ? 1 : 0) > was.s || (row.conversion ? 1 : 0) > was.c || band(row.overBudget || 0) > band(was.o)) change = 'worse';
+    }
+    out.flagged.push({ row, change });
+  });
+  if (before) {
+    const nowSla = new Set(model.sla.rows.map(r => r.key)), nowFlag = new Set(model.flagged.rows.map(r => r.roleId));
+    Object.keys(before.sla).filter(k => !nowSla.has(k)).forEach(k => {
+      const e = before.sla[k];
+      out.cleared.push({ kind: 'sla', projectId: e.p, roleId: e.r, metric: e.m });
+    });
+    Object.keys(before.flag).filter(k => !nowFlag.has(k)).forEach(k => {
+      out.cleared.push({ kind: 'flag', projectId: before.flag[k].p, roleId: k, metric: '' });
+    });
+  }
+  const all = out.sla.concat(out.flagged);
+  out.counts = { new: all.filter(x => x.change === 'new').length, worse: all.filter(x => x.change === 'worse').length, cleared: out.cleared.length };
+  return out;
+}
+
+// New first, then worse, then unchanged; each band keeps riskModel's own worst-first order.
+function digestRiskOrder(items) {
+  const rank = { new: 0, worse: 1, '': 2 };
+  return items.map((x, i) => ({ x, i })).sort((a, b) => (rank[a.x.change] - rank[b.x.change]) || (a.i - b.i)).map(o => o.x);
+}
+
+function _digestTag(change, T) {
+  return change === 'new' ? T.riskNew + ' · ' : (change === 'worse' ? T.riskWorse + ' · ' : '');
+}
+
+// One SLA breach row as text: customer · role · what and how late. A weekly metric (or one with no measured value) keeps the Risk
+// screen's own status sentence.
+function digestSlaRowText(item, cfg) {
+  const T = cfg.TEXT, r = item.row, d = digestSlaDaysPast(r);
+  const why = d === null ? r.status : _digestText(T.riskSlaDays, { metric: r.metricLabel, days: d, target: slaFormatTarget(r.target, { unit: 'days' }) });
+  return _digestTag(item.change, T) + [r.project, r.title, why].join(' · ');
+}
+
+// One flagged role as text: customer · role · reasons (the Risk screen's own, which carry the days in stage and the budget).
+function digestFlagRowText(item, cfg) {
+  const r = item.row;
+  return _digestTag(item.change, cfg.TEXT) + [r.project, r.title, (r.reasons || []).join(', ')].join(' · ');
+}
+
+// The cleared items, named from today's reads (model.projects cards, roles, CONFIG.SLA.METRICS), never from the stored state.
+function digestClearedTexts(diff, model, roles, cfg) {
+  const T = cfg.TEXT;
+  const proj = new Map(((model && model.projects && model.projects.rows) || []).map(p => [String(p.projectId), p.name]));
+  const role = new Map((roles || []).filter(Boolean).map(r => [String(r.id), headcountRoleLabel(r)]));
+  const metric = new Map(((CONFIG.SLA && CONFIG.SLA.METRICS) || []).map(m => [m.key, m.label]));
+  return diff.cleared.map(c => {
+    const p = c.projectId === null ? null : (proj.get(String(c.projectId)) || null);
+    const r = role.get(String(c.roleId)) || null;
+    if (!p && !r) return T.riskGone;
+    return [p || T.riskGone, r || T.riskGone].concat(c.kind === 'sla' && metric.has(c.metric) ? [metric.get(c.metric)] : []).join(' · ');
+  });
+}
+
+// The risk detail as plain text items [{ text, bullet }]: the caption, the capped SLA rows, the capped flagged rows (each followed by its
+// "+N more"), and the cleared line. [] when there is nothing to say. Pure wording; the email escapes each text, Teams prints it as is.
+function digestRiskItems(diff, model, roles, prevDay, cfg) {
+  const T = cfg.TEXT, max = cfg.RISK.MAX_ROWS, out = [];
+  const rows = diff.sla.length + diff.flagged.length;
+  if (rows && !diff.comparable) out.push({ text: T.riskNoCompare, bullet: false });
+  else if (rows && diff.comparable && prevDay) out.push({ text: _digestText(T.riskCompared, { day: digestDayLabel(prevDay, cfg) }), bullet: false });
+  [[diff.sla, digestSlaRowText], [diff.flagged, digestFlagRowText]].forEach(([list, wording]) => {
+    const ordered = digestRiskOrder(list);
+    ordered.slice(0, max).forEach(it => out.push({ text: wording(it, cfg), bullet: true }));
+    if (ordered.length > max) out.push({ text: _digestText(T.riskMore, { n: ordered.length - max }), bullet: false });
+  });
+  const cleared = digestClearedTexts(diff, model, roles, cfg);
+  if (cleared.length) out.push({ text: _digestText(T.riskCleared, { day: digestDayLabel(prevDay, cfg), items: cleared.join('; ') }), bullet: false });
+  return out;
+}
+
 // -> { subject, emailHtml, teamsText, clear, counts }. `briefing` is buildBriefing's result. clear = no line at all (a failed read
 // is still a line, so a half-failed morning is never called "all clear"). counts = numbers only, the one thing a public log may carry.
 // The email is built through the email-brand kit only; every interpolated string, names and customers included, goes through escHtml.
-function digestRender(briefing, { day, baselineDay, cfg } = {}) {
+// `risk` (N-613, optional) = { model: riskModel's result, prev: the parsed last-send state or null, prevDay: its day, roles: core.roles }.
+function digestRender(briefing, { day, baselineDay, cfg, risk } = {}) {
   const c = cfg || CONFIG.DIGEST, T = c.TEXT, B = CONFIG.EMAIL_BRAND;
   const dayLabel = digestDayLabel(day, c), sinceLabel = digestDayLabel(baselineDay, c);
   const groups = (briefing && briefing.groups) || [];
   const lines = groups.reduce((a, g) => a.concat(g.lines), []);
   const clear = lines.length === 0;
+  const diff = digestRiskDiff(risk ? risk.model : null, risk ? risk.prev : null, c);
+  const detail = risk ? digestRiskItems(diff, risk.model, risk.roles, risk.prevDay, c) : [];
   const counts = Object.assign({}, (briefing && briefing.counts) || { needsYou: 0, risk: 0, movement: 0 },
-    { unavailable: lines.filter(l => l.state === 'unavailable').length });
+    { unavailable: lines.filter(l => l.state === 'unavailable').length }, diff.counts);
   const subject = _digestText(clear ? T.subjectClear : T.subject, { day: dayLabel });
-  const btn = emailBrandButton(T.button, B.LOGO_BASE + c.LINK_PATH);
+  const links = c.LINKS.map(l => ({ key: l.key, label: T[l.text], href: B.LOGO_BASE + l.path }));
+  const btn = emailBrandButtonRow(links);
+  const riskLabel = (CONFIG.BRIEFING.GROUPS.find(g => g.key === 'risk') || {}).label || '';
+  const item = x => emailBrandText(escHtml(x.text), 'item');
   const sections = [];
   if (sinceLabel) sections.push(emailBrandText(escHtml(_digestText(T.baselineCaption, { day: sinceLabel })), 'p'));
   if (clear) {
     sections.push(emailBrandCard(emailBrandText(escHtml(T.clearBody), 'item')));
   } else {
     groups.forEach(g => {
-      sections.push(emailBrandCard(emailBrandText(escHtml(g.label), 'cardTitle') + g.lines.map(l => emailBrandText(escHtml(_digestLineText(l, c)), 'item')).join('')));
+      sections.push(emailBrandCard(emailBrandText(escHtml(g.label), 'cardTitle') + g.lines.map(l => emailBrandText(escHtml(_digestLineText(l, c)), 'item')).join('')
+        + (g.key === 'risk' ? detail.map(item).join('') : '')));
     });
     const quiet = (briefing.clear || []).filter(Boolean);
     if (quiet.length) sections.push(emailBrandText(escHtml(CONFIG.BRIEFING.TEXT.clearHead + ': ' + quiet.join(', ')), 'p'));
   }
+  // Risk detail with no risk group to sit in (nothing at risk today, but something cleared): its own card.
+  const loose = !groups.some(g => g.key === 'risk') && detail.length;
+  if (loose) sections.push(emailBrandCard(emailBrandText(escHtml(riskLabel), 'cardTitle') + detail.map(item).join('')));
   sections.push(btn);
   const emailHtml = emailBrandHtml({ eyebrow: T.eyebrow, headline: _digestText(T.headline, { day: dayLabel }), sections, footer: T.footer });
   const teams = [_digestText(T.teamsHead, { day: dayLabel })];
   if (sinceLabel) teams.push(_digestText(T.baselineCaption, { day: sinceLabel }));
+  const teamsDetail = detail.map(x => (x.bullet ? '• ' : '') + x.text);
   if (clear) {
     teams.push('', T.teamsClear);
+    if (loose) teams.push('', ...teamsDetail);
   } else {
     teams.push('');
-    lines.forEach(l => teams.push('• ' + _digestLineText(l, c)));
+    groups.forEach(g => {
+      g.lines.forEach(l => teams.push('• ' + _digestLineText(l, c)));
+      if (g.key === 'risk') teamsDetail.forEach(t => teams.push(t));
+    });
+    if (loose) teams.push('', ...teamsDetail);
     const quiet = (briefing.clear || []).filter(Boolean);
     if (quiet.length) teams.push('', CONFIG.BRIEFING.TEXT.clearHead + ': ' + quiet.join(', '));
   }
+  teams.push('', ...c.LINKS.map(l => _digestText(T[l.teamsText], { url: B.LOGO_BASE + l.path })));
   return { subject, emailHtml, teamsText: teams.join('\n'), clear, counts };
 }

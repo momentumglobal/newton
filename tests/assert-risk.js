@@ -61,6 +61,26 @@
       },
     },
     {
+      name: 'N-613 riskModel rows carry the numbers behind their sentences (additive: every field they had stays)',
+      fn: function () {
+        const m = model();
+        const r = m.sla.rows[0];
+        ['key', 'projectId', 'project', 'title', 'metricLabel', 'status'].forEach(k => _assertEqual(r[k] !== undefined, true, 'N-613 the old SLA field ' + k + ' stays'));
+        const res = slaProjectResults({ projects: baseCore().projects, slaRows: baseCore().slaRows, roles: baseCore().roles, headcount: baseCore().headcount,
+          placements: [], stageRows: baseCore().stageRows, activity: [], rejectedOffers: [], today: DATE() });
+        const b = res['900'].breaches.find(x => x.ongoing);
+        _assertEqual([r.roleId, r.metric, r.weekly, r.target, r.breachDay], ['50', 'firstSubmissionDays', false, 7, b.breachDay], 'N-613 SLA row: role, metric key, weekly flag, target, breach day (from the engine)');
+        _assertEqual([typeof r.value, r.value > r.target, r.worstAvg], ['number', true, null], 'N-613 SLA row: the days so far, past the target; no weekly average for a days metric');
+        const roles = [Object.assign({}, FIXTURES.slaEngine.role, { RoleTitle: 'Analyst' }), { id: 51, Stage: 'Submitted', ProjectIDLookupId: 901, RoleTitle: 'Stalled' }];
+        const stageRows = _brStageOpen().concat([stage(51, '2026-10-10', 'Submitted')]);
+        const f = riskModel({ core: baseCore({ roles, stageRows, activity: lowConv(50) }), today: TODAY }).flagged.rows;
+        ['roleId', 'title', 'projectId', 'project', 'reasons', 'stalled', 'overBudget'].forEach(k => _assertEqual(f[0][k] !== undefined, true, 'N-613 the old flagged field ' + k + ' stays'));
+        const a = f.find(x => x.roleId === '51'), c = f.find(x => x.roleId === '50');
+        _assertEqual([a.stage, a.daysInStage, a.stageBudget, a.stuck, a.conversion, a.overBudget], ['Submitted', 18, 7, true, false, 11], 'N-613 stalled role: stage, days, budget, reasons as booleans');
+        _assertEqual([c.stage, c.stuck, c.conversion, c.overBudget], ['Sourcing', false, true, 0], 'N-613 conversion-only role');
+      },
+    },
+    {
       name: 'N-594 flagged section — flagged open roles only, reasons, order, parity with briefingFlags and the project cards',
       fn: function () {
         // 50 (Acme): low conversion. 51 (Beta): stalled in Submitted. 52 (Beta): healthy. 60 (project 777, not on the list): low conversion.

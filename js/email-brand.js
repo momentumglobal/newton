@@ -49,6 +49,7 @@ function _ebStyles() {
     footer:    'background-color:' + C.navy + ';padding:18px 32px;text-align:center;' + f + 'font-size:12px;line-height:1.4;color:' + C.navyMuted + ';',
     docBody:   'margin:0;padding:16px;background-color:' + C.white + ';',
     button:    'background-color:' + C.navy + ';padding:10px 22px;',
+    buttonGap: 'width:12px;padding:0;font-size:1px;line-height:1px;',
     buttonLink: f + 'font-size:15px;line-height:1.4;font-weight:bold;color:' + C.white + ';text-decoration:none;',
   };
 }
@@ -80,6 +81,18 @@ function emailBrandButton(label, href) {
   const C = CONFIG.EMAIL_BRAND.COLOURS;
   return `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="${C.navy}"${_ebStyle('button')}>`
     + `<a href="${escHtml(href)}"${_ebStyle('buttonLink')}>${escHtml(label)}</a></td></tr></table>`;
+}
+
+// Several link buttons side by side (N-613): ONE table, one filled cell per button with a narrow gap cell between, so Outlook keeps them on
+// one line (separate tables stack). Same cell fill and link style as emailBrandButton. buttons = [{ label, href }]; labels and addresses
+// are escaped here. No buttons -> ''.
+function emailBrandButtonRow(buttons) {
+  const C = CONFIG.EMAIL_BRAND.COLOURS;
+  const list = (buttons || []).filter(b => b && b.label && b.href);
+  if (!list.length) return '';
+  const cells = list.map(b => `<td bgcolor="${C.navy}"${_ebStyle('button')}><a href="${escHtml(b.href)}"${_ebStyle('buttonLink')}>${escHtml(b.label)}</a></td>`)
+    .join(`<td${_ebStyle('buttonGap')}>&nbsp;</td>`);
+  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>${cells}</tr></table>`;
 }
 
 // The email fragment: what goes on the clipboard and is pasted into a mail body. sections = html strings (already escaped), one table row

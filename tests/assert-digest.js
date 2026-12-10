@@ -92,9 +92,9 @@ ASSERTIONS.push(
       const r = digestRender(_dgBriefing(), { day: _dgToday, baselineDay: '2026-12-09' });
       _assertEqual(r.clear, true, 'AC6 clear');
       _assertEqual(r.subject, 'Newton · Morning briefing · Thu 10 Dec · all clear', 'AC6 subject');
-      _assertEqual(r.emailHtml.includes('Nothing needs you this morning.') && r.emailHtml.includes('Open Newton') && r.emailHtml.includes('https://momentumglobal.github.io/newton/mobile.html'), true, 'AC6 body and link');
-      _assertEqual(r.teamsText, 'Newton morning briefing · Thu 10 Dec\nSince Wed 9 Dec\n\nNothing needs you this morning.', 'AC6 Teams text');
-      _assertEqual(r.counts, { needsYou: 0, risk: 0, movement: 0, unavailable: 0 }, 'AC6 counts');
+      _assertEqual(r.emailHtml.includes('Nothing needs you this morning.') && r.emailHtml.includes('Open on desktop') && r.emailHtml.includes('Open on phone') && r.emailHtml.includes('https://momentumglobal.github.io/newton/mobile.html'), true, 'AC6 body and links (N-613: two buttons)');
+      _assertEqual(r.teamsText, 'Newton morning briefing · Thu 10 Dec\nSince Wed 9 Dec\n\nNothing needs you this morning.\n\nDesktop: https://momentumglobal.github.io/newton/command-centre.html\nPhone: https://momentumglobal.github.io/newton/mobile.html', 'AC6 Teams text (N-613: ends with the two links)');
+      _assertEqual(r.counts, { needsYou: 0, risk: 0, movement: 0, unavailable: 0, new: 0, worse: 0, cleared: 0 }, 'AC6 counts');
       const btn = emailBrandButton('Open <Newton>', 'https://x.test/a?b=1&c="2"');
       _assertEqual(btn.includes('Open &lt;Newton&gt;') && btn.includes('href="https://x.test/a?b=1&amp;c=&quot;2&quot;"') && btn.includes('bgcolor="' + CONFIG.EMAIL_BRAND.COLOURS.navy + '"'), true, 'AC6 the kit button escapes its label and address and fills the cell');
       const evil = '<img src=x onerror=alert(1)>';
@@ -147,19 +147,232 @@ ASSERTIONS.push(
         const src = f.startsWith('tools/') ? REPO_FILES.digestWorker : ALL_SOURCES[f.replace(/^js\//, '')];
         _assertEqual(typeof src === 'string' && src.length > 0, true, 'AC8 ' + f + ' is readable');
         const code = strip(src);
-        ['slaProjectResults', 'tallyRoleFlags', 'bizgoalsOverdueActions', 'peopleStartingBetween', 'approvalsModel', 'oldestOpenHeadcountIndex'].forEach(fn =>
+        ['slaProjectResults', 'slaPanelModel', 'roleFlagReasons', 'isRoleFlagged', 'tallyRoleFlags', 'bizgoalsOverdueActions', 'peopleStartingBetween', 'approvalsModel', 'oldestOpenHeadcountIndex'].forEach(fn =>
           _assertEqual(code.includes(fn), false, 'AC8 ' + f + ' holds no ' + fn + ' (the rules are briefing-logic.js\'s)'));
       });
       _assertEqual(/#[0-9a-fA-F]{6}\b/.test(strip(ALL_SOURCES['digest-logic.js'])), false, 'AC8 digest-logic.js holds no hex colour');
       _assertEqual(/buildBriefing\(/.test(strip(REPO_FILES.digestWorker)), false, 'AC8 the worker does not build the briefing');
       _assertEqual(/writeDigestForDay\(/.test(REPO_FILES.digestWorker), true, 'AC8 the worker calls the writer');
       _assertEqual(/signoffs: false/.test(strip(ALL_SOURCES['api-digest.js'])) && /health: false/.test(strip(ALL_SOURCES['api-digest.js'])), true, 'AC8 the digest asks for no sign-offs and no Data Health');
+      _assertEqual(/topN: D\.NAMES_MAX/.test(strip(ALL_SOURCES['api-digest.js'])) && /riskModel\(/.test(strip(ALL_SOURCES['api-digest.js'])), true, 'AC8 N-613: the digest passes its own name limit and takes its risk rows from riskModel');
       _assertEqual(/getTodaySignoffs|getApprovalsInputs/.test(strip(ALL_SOURCES['api-digest.js'])), false, 'AC8 the digest never reads the PDP / onboarding lists');
       Object.keys(ALL_HTML).forEach(page => _assertEqual(/src="[^"]*(digest-config|digest-logic|api-digest)\.js"/.test(ALL_HTML[page]), false, 'AC8 ' + page + ' does not load a digest file'));
       ['digest-config.js', 'digest-logic.js', 'api-digest.js'].forEach(f => _assertEqual(/\b(document|window|localStorage|sessionStorage|registerActions)\b/.test(strip(ALL_SOURCES[f])), false, 'AC8 ' + f + ' is declarations-only: no DOM, storage or action registration'));
       _assertEqual(CONFIG.MCP.scripts.some(s => /digest/.test(s)), false, 'AC8 CONFIG.MCP.scripts does not list a digest file');
-      _assertEqual(CONFIG.LIST_FIELDS.DigestQueue, ['Title', 'TriggerKey', 'RecipientEmail', 'DigestDay', 'Status', 'EmailHtml', 'TeamsText'], 'AC8 LIST_FIELDS');
+      _assertEqual(CONFIG.LIST_FIELDS.DigestQueue, ['Title', 'TriggerKey', 'RecipientEmail', 'DigestDay', 'Status', 'EmailHtml', 'TeamsText', 'RiskState'], 'AC8 LIST_FIELDS (N-613: RiskState)');
       _assertEqual(FIELD_ALIASES.DigestQueue, {}, 'AC8 FIELD_ALIASES is {} (so the schema check watches it)');
     },
   },
 );
+
+// ── N-613 (MOB-10c): digest content v2 — names, two buttons, risk detail and its comparison with the last send ──────────────────────────
+// Spec: specs/N-613.md. Fixture: Acme (900) with one ongoing first-submission breach (hire 500, role 50), Beta (901) with a stalled role (51) and a
+// low-conversion role (52); the customer and role names are markup on purpose. Today 2026-10-28, the previous send 2026-10-27.
+(function () {
+  const TODAY = '2026-10-28', PREV = '2026-10-27';
+  const at = d => d + 'T12:00:00Z';
+  const CUST = 'Acme <b>&Co "x"', ROLE = 'Dev <i>role</i>';
+  const lowConv = id => [{ RoleIDLookupId: id, WeekEndingDate: at('2026-10-25'), Submitted: CONFIG.ROLE_FLAG.conversion.minSubmitted + 5, Interview1: 0 }];
+  const stage = (roleId, day, to) => ({ RoleIDLookupId: roleId, Field: 'Stage', OldValue: null, NewValue: to, ChangedAt: at(day) });
+  const core = o => _brSlaCore(Object.assign({
+    projects: [{ id: 900, CustomerName: CUST, ProjectType: 'Embedded' }, { id: 901, CustomerName: 'Beta', ProjectType: 'Embedded' }],
+    roles: [Object.assign({}, FIXTURES.slaEngine.role, { RoleTitle: ROLE }), { id: 51, Stage: 'Submitted', ProjectIDLookupId: 901, RoleTitle: 'Stalled' },
+      { id: 52, Stage: 'Sourcing', ProjectIDLookupId: 901, RoleTitle: 'Slow converter' }],
+    stageRows: _brStageOpen().concat([stage(51, '2026-10-10', 'Submitted'), stage(52, '2026-10-26', 'Sourcing')]),
+    activity: lowConv(52),
+  }, o || {}));
+  const model = (o, day) => riskModel({ core: core(o), today: day || TODAY });
+  const brief = (o, day) => buildBriefing({ today: day || TODAY, baseline: { day: PREV, kind: 'digest' }, core: core(o), people: [], goals: [], actions: [], signoffs: false, health: false });
+  const render = (o, risk, cfg) => {
+    const c = core(o);
+    return digestRender(brief(o), { day: TODAY, baselineDay: PREV, cfg, risk: risk === undefined ? undefined : Object.assign({ model: riskModel({ core: c, today: TODAY }), prev: null, prevDay: PREV, roles: c.roles }, risk) });
+  };
+  const withState = f => { const st = JSON.parse(digestRiskStateText(digestRiskState(model()))); f(st); return digestRiskStateParse(JSON.stringify(st)); };
+  const changes = d => ({ sla: d.sla.map(x => x.change), flagged: d.flagged.map(x => [x.row.roleId, x.change]) });
+
+  ASSERTIONS.push(
+    {
+      name: 'N-613 AC1/AC17 config: names, links and risk numbers are checked; the new copy needs its placeholders',
+      fn: function () {
+        _assertEqual(digestConfigCheck(), true, 'AC17 the live block');
+        const bad = f => { const c = _dgCfg(); f(c); let t = null; try { digestConfigCheck(c); } catch (e) { t = e; } return t; };
+        _assertEqual(CONFIG.DIGEST.NAMES_MAX, 8, 'AC9 the digest lists up to 8 names');
+        _assertEqual(CONFIG.DIGEST.LINKS.map(l => l.key + ':' + l.path), ['desktop:command-centre.html', 'phone:mobile.html'], 'AC7 desktop then phone');
+        _assertEqual(CONFIG.DIGEST.LINK_PATH, undefined, 'the single link is gone');
+        [c => { c.LINKS = [c.LINKS[1], c.LINKS[0]]; }, c => { c.LINKS.pop(); }, c => { c.LINKS[0].path = 'command-centre'; },
+          c => { c.LINKS[1].text = 'noSuchKey'; }, c => { c.TEXT.teamsPhone = 'Phone'; },
+          c => { c.NAMES_MAX = 2; }, c => { c.NAMES_MAX = 21; }, c => { c.NAMES_MAX = 8.5; },
+          c => { c.RISK.MAX_ROWS = 0; }, c => { c.RISK.MAX_ROWS = 51; }, c => { c.RISK.STEP_DAYS = 0; }, c => { c.RISK.STEP_DAYS = 32; },
+          c => { c.RISK.PREV_TRIES = 0; }, c => { c.RISK.PREV_TRIES = 11; }, c => { delete c.RISK; },
+          c => { c.TEXT.riskSlaDays = 'late'; }, c => { c.TEXT.riskMore = 'more'; }, c => { c.TEXT.riskCleared = 'Cleared {day}'; },
+          c => { c.TEXT.riskCompared = 'Change'; }, c => { c.TEXT.riskNew = ''; }, c => { delete c.TEXT.riskNoCompare; },
+        ].forEach((f, i) => _assertEqual(!!bad(f), true, 'AC17 bad block #' + i + ' is refused'));
+      },
+    },
+    {
+      name: 'N-613 AC3 RiskState: ids, metric keys and numbers only (no name survives); the text round-trips; blank, bad JSON, another version and a wrong shape are null',
+      fn: function () {
+        const m = model();
+        _assertEqual([m.sla.rows.length, m.flagged.rows.length], [1, 2], 'control: one breach, two flagged roles');
+        const st = digestRiskState(m);
+        const text = digestRiskStateText(st);
+        [CUST, ROLE, 'Acme', 'Beta', 'Stalled', 'Slow converter', 'Time to first submission', 'Dev'].forEach(n => _assertEqual(text.includes(n), false, 'AC3 no "' + n + '" in the state'));
+        _assertEqual(Object.keys(st), ['v', 'sla', 'flag'], 'AC3 the shape');
+        const sk = Object.keys(st.sla)[0];
+        _assertEqual(st.sla[sk], { p: '900', r: '50', m: 'firstSubmissionDays', d: 2 }, 'AC3 breach: project, role, metric key, days past target');
+        _assertEqual(st.flag, { '51': { p: '901', s: 1, c: 0, o: 11 }, '52': { p: '901', s: 0, c: 1, o: 0 } }, 'AC3 flagged roles: reasons as bits, days over budget');
+        _assertEqual(digestRiskStateParse(text), st, 'AC3 lossless round trip');
+        ['', null, undefined, 'x', '[]', '{}', '{"v":2,"sla":{},"flag":{}}', '{"v":1,"sla":[],"flag":{}}', '{"v":1,"sla":{"a":{"p":"1"}},"flag":{}}',
+          '{"v":1,"sla":{},"flag":{"1":{"p":"1","s":2,"c":0,"o":0}}}', '{"v":1,"sla":{},"flag":{"1":{"p":"1","s":0,"c":0}}}',
+        ].forEach((t, i) => _assertEqual(digestRiskStateParse(t), null, 'AC3 unusable text #' + i + ' is null'));
+        _assertEqual(digestRiskState(riskModel({ core: null, today: TODAY })), null, 'AC12 an unavailable model has no state');
+        _assertEqual(digestRiskStateText(null), '', 'AC12 and writes a blank column');
+        _assertEqual(digestRiskStateParse(digestRiskStateText(digestRiskState(model({ roles: [], headcount: [], activity: [] })))) !== null, true, 'a quiet day still has a (empty) state to compare with tomorrow');
+      },
+    },
+    {
+      name: 'N-613 AC4 comparison: no earlier state tags nothing; new, worse (new reason, whole-week step), unchanged and cleared; a weekly metric is never worse',
+      fn: function () {
+        const m = model();
+        const none = digestRiskDiff(m, null);
+        _assertEqual([none.comparable, none.cleared, none.counts], [false, [], { new: 0, worse: 0, cleared: 0 }], 'AC4 nothing to compare with: no tags, no cleared');
+        _assertEqual(changes(none), { sla: [''], flagged: [['51', ''], ['52', '']] }, 'AC4 a first digest never claims new');
+        const same = digestRiskDiff(m, withState(() => {}));
+        _assertEqual([same.comparable, changes(same), same.counts], [true, { sla: [''], flagged: [['51', ''], ['52', '']] }, { new: 0, worse: 0, cleared: 0 }], 'AC4 the same picture: nothing changed');
+        const fresh = digestRiskDiff(m, withState(st => { delete st.sla[Object.keys(st.sla)[0]]; delete st.flag['52']; }));
+        _assertEqual(changes(fresh), { sla: ['new'], flagged: [['51', ''], ['52', 'new']] }, 'AC4 a key or role missing from the last state is new');
+        _assertEqual(fresh.counts, { new: 2, worse: 0, cleared: 0 }, 'AC4 counts');
+        const step = digestRiskDiff(m, withState(st => { st.flag['51'].o = 4; }));
+        _assertEqual(changes(step).flagged, [['51', 'worse'], ['52', '']], 'AC4 days over budget 4 -> 11 crosses the 7-day band');
+        const same7 = digestRiskDiff(m, withState(st => { st.flag['51'].o = 8; }));
+        _assertEqual(changes(same7).flagged, [['51', ''], ['52', '']], 'AC4 8 -> 11 stays inside the band: not worse (days grow daily)');
+        const reason = digestRiskDiff(m, withState(st => { st.flag['52'].c = 0; }));
+        _assertEqual(changes(reason).flagged, [['51', ''], ['52', 'worse']], 'AC4 a role that gained a reason is worse');
+        const reasonS = digestRiskDiff(m, withState(st => { st.flag['51'].s = 0; st.flag['51'].o = 0; }));
+        _assertEqual(changes(reasonS).flagged[0], ['51', 'worse'], 'AC4 stalled newly added is worse');
+        const sk = Object.keys(digestRiskState(m).sla)[0];
+        const late = digestRiskDiff(model({}, '2026-11-04'), withState(() => {}));
+        _assertEqual(changes(late).sla, ['worse'], 'AC4 days past target 2 -> 9 crosses the band (7 days later)');
+        _assertEqual(digestRiskDiff(m, withState(st => { st.sla[sk].d = 1; })).sla.map(x => x.change), [''], 'AC4 2 vs 1: same band, not worse');
+        const weekly = JSON.parse(JSON.stringify(m)); weekly.sla.rows[0].weekly = true; weekly.sla.rows[0].value = null;
+        _assertEqual(digestRiskDiff(weekly, withState(st => { st.sla[sk].d = null; })).sla.map(x => x.change), [''], 'AC4 a weekly-metric row is never worse');
+        _assertEqual(digestRiskDiff(weekly, withState(() => {})).sla.map(x => x.change), [''], 'AC4 ... even against a day count');
+        const gone = digestRiskDiff(m, withState(st => { st.flag['77'] = { p: '900', s: 1, c: 0, o: 3 }; st.sla['900:ghost'] = { p: '901', r: '51', m: 'timeToHireDays', d: 4 }; }));
+        _assertEqual(gone.cleared, [{ kind: 'sla', projectId: '901', roleId: '51', metric: 'timeToHireDays' }, { kind: 'flag', projectId: '900', roleId: '77', metric: '' }], 'AC4 in the last state, not today: cleared');
+        _assertEqual(gone.counts.cleared, 2, 'AC4 cleared counted');
+        const names = digestClearedTexts(gone, m, core().roles, CONFIG.DIGEST);
+        _assertEqual(names, ['Beta · Stalled · Time to hire', CUST + ' · ' + CONFIG.DIGEST.TEXT.riskGone], 'AC4 cleared items are named from today\'s reads; a role no longer on the list says so');
+        const lost = digestClearedTexts({ cleared: [{ kind: 'flag', projectId: '555', roleId: '556', metric: '' }] }, m, core().roles, CONFIG.DIGEST);
+        _assertEqual(lost, [CONFIG.DIGEST.TEXT.riskGone], 'AC4 nothing resolves: one plain phrase');
+        const unavailable = digestRiskDiff(riskModel({ core: null, today: TODAY }), withState(() => {}));
+        _assertEqual([unavailable.comparable, unavailable.sla, unavailable.flagged, unavailable.cleared], [false, [], [], []], 'AC12 an unavailable model compares nothing');
+        _assertEqual(digestRiskDiff(null, null).sla, [], 'no model does not throw');
+      },
+    },
+    {
+      name: 'N-613 AC5/AC6/AC8 render: names, days and reasons, new / worse as words, changes first under the cap, cleared in full, escaped; Teams in step',
+      fn: function () {
+        const prev = withState(st => { delete st.flag['52']; st.flag['51'].o = 4; st.flag['99'] = { p: '901', s: 1, c: 0, o: 0 }; });
+        const r = render({}, { prev });
+        const html = r.emailHtml;
+        _assertEqual(html.includes('Acme &lt;b&gt;&amp;Co &quot;x&quot; · Dev &lt;i&gt;role&lt;/i&gt;'), true, 'AC6 customer and role are present and escaped');
+        _assertEqual(/<b>|<i>|<script/.test(html), false, 'AC6 no markup from the data');
+        _assertEqual(html.includes('Time to first submission: 2 days past target (7 days)'), true, 'AC6 how late, against what');
+        _assertEqual(html.includes('18 days in Submitted (budget 7)') && html.includes('Low conversion'), true, 'AC6 the flagged reasons carry their days');
+        _assertEqual(html.includes('Worse · Beta · Stalled'), true, 'AC6 worse is a word');
+        _assertEqual(html.includes('New · Beta · Slow converter'), true, 'AC6 new is a word');
+        _assertEqual(html.includes('Change since Tue 27 Oct'), true, 'AC5 the caption names the day compared with');
+        _assertEqual(html.includes('Cleared since Tue 27 Oct: Beta · a role no longer on the list'), true, 'AC5 the cleared line: role 99 is not in today\'s reads, so it says so, with its project');
+        _assertEqual(/rgba\(|display:flex/.test(html), false, 'AC6 no rgba, no flex');
+        _assertEqual(r.counts, Object.assign({ needsYou: 0, risk: 3, movement: 0, unavailable: 0 }, { new: 1, worse: 1, cleared: 1 }), 'AC4 counts are numbers');
+        const t = r.teamsText.split('\n');
+        _assertEqual(t.filter(x => x.startsWith('• ')).length, 2 + 3, 'AC8 one bullet per briefing line (2) and per risk row (3)');
+        const iNew = t.findIndex(x => x.startsWith('• New · ')), iWorse = t.findIndex(x => x.startsWith('• Worse · '));
+        _assertEqual(iNew > -1 && iWorse > -1 && iNew < iWorse, true, 'AC5 within a section new comes before worse');
+        _assertEqual(t.slice(-2), ['Desktop: https://momentumglobal.github.io/newton/command-centre.html', 'Phone: https://momentumglobal.github.io/newton/mobile.html'], 'AC8 the two links end the Teams text');
+        _assertEqual(/&amp;|&lt;|&quot;|<table|<p[ >]|<td/.test(r.teamsText), false, 'AC8 Teams text is plain: no HTML markup or entities (the name\'s own characters stay as typed)');
+        _assertEqual(r.teamsText.includes(CUST), true, 'AC8 control: the customer name is there, as plain text');
+        // the email's words are the Teams words
+        t.filter(x => x.startsWith('• ')).forEach(x => _assertEqual(html.includes(escHtml(x.slice(2))), true, 'AC8 in step: ' + x));
+        // order and cap: one row per section, changes first
+        const cfg1 = _dgCfg(); cfg1.RISK.MAX_ROWS = 1;
+        const c1 = render({}, { prev: withState(st => { delete st.flag['52']; }) }, cfg1);
+        const f = c1.teamsText.split('\n');
+        _assertEqual(f.filter(x => x.startsWith('• ') && /Beta/.test(x)).length, 1, 'AC5 the cap shows one flagged row');
+        _assertEqual(f.some(x => x.startsWith('• New · Beta · Slow converter')), true, 'AC5 the new row that sits last in riskModel order survives the cap');
+        _assertEqual(f.includes('+1 more, open Newton'), true, 'AC5 the cut is said');
+        const c0 = render({}, { prev: withState(() => {}) }, cfg1);
+        _assertEqual(c0.teamsText.split('\n').filter(x => x.startsWith('• ') && /Beta/.test(x))[0].includes('Stalled'), true, 'AC5 with no changes the worst-first order stands');
+        // no earlier state
+        const n = render({}, { prev: null, prevDay: '' });
+        _assertEqual(n.emailHtml.includes('No earlier digest to compare with') && !/New · |Worse · |Cleared since/.test(n.emailHtml), true, 'AC5 caption, no tags, no cleared line');
+        _assertEqual(n.counts.new + n.counts.worse + n.counts.cleared, 0, 'AC5 nothing counted');
+        _assertEqual(n.teamsText.includes('No earlier digest to compare with'), true, 'AC8 Teams says so too');
+        // no risk option at all = today's digest, bar the buttons
+        const plain = digestRender(brief(), { day: TODAY, baselineDay: PREV });
+        _assertEqual(/Change since|No earlier digest|Cleared since/.test(plain.emailHtml), false, 'AC5 no risk input, no risk detail');
+      },
+    },
+    {
+      name: 'N-613 AC5 an all-clear morning that has cleared items still says so; the subject stays all clear',
+      fn: function () {
+        const quiet = { roles: [], headcount: [], activity: [], stageRows: [] };
+        const prev = withState(() => {});
+        const r = render(quiet, { prev });
+        _assertEqual(r.clear, true, 'AC5 nothing at risk: all clear');
+        _assertEqual(r.subject, 'Newton · Morning briefing · Wed 28 Oct · all clear', 'AC5 subject');
+        _assertEqual(/Cleared since Tue 27 Oct: /.test(r.emailHtml) && r.emailHtml.includes('Delivery risk'), true, 'AC5 the cleared line sits in its own risk card');
+        _assertEqual(r.counts.cleared, 3, 'AC5 three cleared');
+        _assertEqual(r.teamsText.includes('Nothing needs you this morning.') && r.teamsText.includes('Cleared since Tue 27 Oct: '), true, 'AC8 Teams too');
+        const none = render(quiet, { prev: digestRiskStateParse(digestRiskStateText(digestRiskState(model(quiet)))) });
+        _assertEqual(/Cleared since|No earlier digest|Change since/.test(none.emailHtml), false, 'AC5 a quiet day against a quiet day says nothing more');
+        const noModel = digestRender(brief({ roles: null }), { day: TODAY, baselineDay: PREV, risk: { model: null, prev, prevDay: PREV, roles: [] } });
+        _assertEqual(/Cleared since|No earlier digest|Change since/.test(noModel.emailHtml), false, 'AC12 no risk rows, no risk detail');
+      },
+    },
+    {
+      name: 'N-613 AC7 two buttons in ONE table, desktop then phone, escaped and cell-filled; the single emailBrandButton is unchanged',
+      fn: function () {
+        const r = render({}, { prev: null });
+        const i1 = r.emailHtml.indexOf('Open on desktop'), i2 = r.emailHtml.indexOf('Open on phone');
+        _assertEqual(i1 > 0 && i2 > i1, true, 'AC7 desktop first');
+        _assertEqual(r.emailHtml.slice(i1, i2).includes('</table>'), false, 'AC7 same table: nothing closes between the buttons');
+        _assertEqual(r.emailHtml.includes('href="https://momentumglobal.github.io/newton/command-centre.html"') && r.emailHtml.includes('href="https://momentumglobal.github.io/newton/mobile.html"'), true, 'AC7 both links');
+        _assertEqual(r.emailHtml.includes('Open Newton'), false, 'AC7 the single button is gone');
+        const row = emailBrandButtonRow([{ label: 'A <1>', href: 'https://x.test/?a=1&b="2"' }, { label: 'B', href: 'https://x.test/b' }]);
+        _assertEqual((row.match(/<table/g) || []).length, 1, 'AC7 one table');
+        _assertEqual((row.match(/<td bgcolor="/g) || []).length, 2, 'AC7 one filled cell per button');
+        _assertEqual(row.includes('A &lt;1&gt;') && row.includes('href="https://x.test/?a=1&amp;b=&quot;2&quot;"') && row.includes('bgcolor="' + CONFIG.EMAIL_BRAND.COLOURS.navy + '"'), true, 'AC7 escaped, cell-filled');
+        _assertEqual(/rgba\(|display:flex|float:/.test(row), false, 'AC7 Outlook-safe');
+        _assertEqual([emailBrandButtonRow([]), emailBrandButtonRow(null), emailBrandButtonRow([{ label: '', href: 'x' }])], ['', '', ''], 'AC7 nothing to draw');
+        const one = emailBrandButton('Go', 'https://x.test/');
+        _assertEqual(one.includes('<table') && one.includes('>Go</a>') && !one.includes('buttonGap'), true, 'AC7 emailBrandButton is as it was');
+      },
+    },
+    {
+      name: 'N-613 AC1/AC9 names: the digest lists up to 8 per line with "+N more"; without topN the phone still lists 3',
+      fn: function () {
+        const day = '2026-12-10';
+        const people = n => Array.from({ length: n }, (x, i) => ({ id: i + 1, EmployeeName: 'P' + (i + 1), Title: 'P' + (i + 1), StartDate: '2026-12-11', IsActive: true }));
+        const line = (n, topN) => _brLine(buildBriefing({ today: day, baseline: { day: '2026-12-09', kind: 'digest' }, core: _brCore(), people: people(n), goals: [], actions: [], signoffs: false, health: false, topN }), 'joiners').text;
+        const names = t => t.split(': ')[1];
+        _assertEqual(names(line(8, 8)), 'P1 (Fri), P2 (Fri), P3 (Fri), P4 (Fri), P5 (Fri), P6 (Fri), P7 (Fri), P8 (Fri)', 'AC9 exactly 8: all 8, no tail');
+        _assertEqual(names(line(9, 8)).endsWith('P8 (Fri) +1 more'), true, 'AC9 9 names: 8 and "+1 more"');
+        _assertEqual(names(line(9)), 'P1 (Fri), P2 (Fri), P3 (Fri) +6 more', 'AC1 no topN: the phone\'s 3');
+        _assertEqual(names(line(9, 0)).endsWith('+6 more') && names(line(9, 'x')).endsWith('+6 more'), true, 'AC1 a bad topN falls back to TOP_N');
+        _assertEqual(briefingNames(['a', 'b', 'c', 'd'], 4), 'a, b, c, d', 'AC1 briefingNames takes the limit');
+        const sla = _brLine(buildBriefing({ today: _brToday, baseline: { day: '2026-10-27', kind: 'digest' }, core: core({ projects: [1, 2, 3, 4, 5].map(i => ({ id: 900 + i - 1, CustomerName: 'C' + i, ProjectType: 'Embedded' })) }), people: [], goals: [], actions: [], signoffs: false, health: false, topN: 8 }), 'slaBreaches');
+        _assertEqual(sla.text.includes('C1'), true, 'AC9 the SLA line names customers through the same limit');
+      },
+    },
+    {
+      name: 'N-613 AC15 counts agree: riskModel and the briefing count the same breaches and flagged roles on the same input',
+      fn: function () {
+        [{}, { roles: [], headcount: [] }, { activity: [] }].forEach((o, i) => {
+          const m = model(o), b = brief(o);
+          _assertEqual([m.sla.count, m.flagged.count], [(_brLine(b, 'slaBreaches') || { count: 0 }).count, (_brLine(b, 'flaggedRoles') || { count: 0 }).count], 'AC15 case ' + i);
+        });
+      },
+    },
+  );
+}());

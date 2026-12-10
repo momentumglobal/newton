@@ -80,6 +80,18 @@ ASSERTIONS.push(
     },
   },
   {
+    name: 'N-613 buildBriefing topN — a caller can list more names per line; without it TOP_N (3) applies; a bad value falls back',
+    fn: function () {
+      const P = n => Array.from({ length: n }, (x, i) => ({ id: 'p' + i, personName: 'N' + (i + 1) }));
+      const line = (n, topN) => _brLine(_brBuild({ signoffs: { pdp: P(n), onboarding: [] }, topN }), 'signoffs').text;
+      _assertEqual(line(9, 8), '9 sign-offs awaiting you: N1, N2, N3, N4, N5, N6, N7, N8 +1 more', 'topN 8: eight names and a tail');
+      _assertEqual(line(8, 8), '8 sign-offs awaiting you: N1, N2, N3, N4, N5, N6, N7, N8', 'exactly topN: no tail');
+      _assertEqual(line(5), '5 sign-offs awaiting you: N1, N2, N3 +2 more', 'no topN: the phone\'s three');
+      _assertEqual([line(5, 0), line(5, -1), line(5, 'x'), line(5, 2.5)].every(t => t === line(5)), true, 'a bad topN is TOP_N');
+      _assertEqual(briefingNames(['a', 'b', 'c', 'd'], 2), 'a, b +2 more', 'briefingNames takes the limit');
+    },
+  },
+  {
     name: 'N-593 briefingGoals — overdue goals (tracker rule) and overdue actions (Command Centre rule); new = due on or after the baseline day',
     fn: function () {
       const G = (id, target, extra) => Object.assign({ id, Title: 'G' + id, GoalLevel: 'Annual', GoalYear: 2026, Status: 'Open', TargetDate: _brAt(target) }, extra || {});

@@ -52,8 +52,9 @@ function quietLists() {
 async function run() {
   const results = [];
   async function check(name, fn) {
-    try { await fn(); results.push({ name: 'N-600 ' + name, ok: true }); }
-    catch (e) { results.push({ name: 'N-600 ' + name, ok: false, message: e && e.message ? e.message : String(e) }); }
+    const tag = / \(N-613\)/.test(name) ? 'N-613 ' : 'N-600 ';
+    try { await fn(); results.push({ name: tag + name.replace(' (N-613)', ''), ok: true }); }
+    catch (e) { results.push({ name: tag + name.replace(' (N-613)', ''), ok: false, message: e && e.message ? e.message : String(e) }); }
   }
 
   const worker = require(path.join(ROOT, 'tools', 'digest-worker.js'));
@@ -100,15 +101,15 @@ async function run() {
     ok(world.writes.every(w => w.list === 'DigestQueue' && w.method === 'POST'), 'every write is a POST to DigestQueue');
     eq(posts(world).length, 1, 'one row');
     const f = posts(world)[0].fields;
-    eq(Object.keys(f).sort(), ['DigestDay', 'EmailHtml', 'RecipientEmail', 'Status', 'TeamsText', 'Title', 'TriggerKey'], 'columns');
+    eq(Object.keys(f).sort(), ['DigestDay', 'EmailHtml', 'RecipientEmail', 'RiskState', 'Status', 'TeamsText', 'Title', 'TriggerKey'], 'columns (N-613: RiskState)');
     eq([f.TriggerKey, f.Status, f.RecipientEmail, f.DigestDay], ['dg:' + DAY, 'queued', RCPT, DAY], 'fixed values');
     eq(f.Title, 'Newton · Morning briefing · Thu 10 Dec', 'subject');
     ok(f.EmailHtml.includes('1 overdue goal or action'), 'email carries the goals line: ' + f.EmailHtml.slice(0, 200));
-    ok(f.EmailHtml.includes('Since Wed 9 Dec') && f.EmailHtml.includes('Open Newton') && f.EmailHtml.includes('mobile.html'), 'baseline caption and the link');
+    ok(f.EmailHtml.includes('Since Wed 9 Dec') && f.EmailHtml.includes('Open on desktop') && f.EmailHtml.includes('command-centre.html') && f.EmailHtml.includes('Open on phone') && f.EmailHtml.includes('mobile.html'), 'baseline caption and the two links');
     ok(f.TeamsText.includes('Newton morning briefing · Thu 10 Dec') && f.TeamsText.includes('1 overdue goal or action'), 'Teams text: ' + f.TeamsText);
     ok(!/sign-off/i.test(f.EmailHtml + f.TeamsText), 'no sign-offs line anywhere');
     ok(!/Data Health|System/i.test(f.TeamsText), 'no Data Health line');
-    ok(/2026-12-10: digest \(needsYou \d+, risk \d+, movement \d+, unavailable 0; 1 created, 0 skipped\)/.test(r.text), 'summary line: ' + r.text);
+    ok(/2026-12-10: digest \(needsYou \d+, risk \d+, movement \d+, unavailable 0, new 0, worse 0, cleared 0; 1 created, 0 skipped\)/.test(r.text), 'summary line: ' + r.text);
   });
 
   await check('AC2 escaping: markup in a customer or person name reaches the email as text, never as tags', async () => {
@@ -160,7 +161,7 @@ async function run() {
     eq(r.code, 0, 'exit');
     eq(world.writes.length, 0, 'no writes at all');
     eq(itemWrites(world).length, 0, 'no create or update reached Graph');
-    ok(/2026-12-10: digest \(dry run: needsYou \d+, risk \d+, movement \d+, unavailable 0; nothing written\)/.test(r.text), 'log says dry run: ' + r.text);
+    ok(/2026-12-10: digest \(dry run: needsYou \d+, risk \d+, movement \d+, unavailable 0, new 0, worse 0, cleared 0; nothing written\)/.test(r.text), 'log says dry run: ' + r.text);
     eq(world.lists.DigestQueue.length, 0, 'DigestQueue unchanged');
     const real = makeWorld(scenarioLists());
     await runWorker(real);
@@ -419,6 +420,134 @@ async function run() {
     eq(r.code, 1, 'exit code');
     ok(/failed: token request failed \(HTTP 401, AADSTS7000215\)$/m.test(r.text), 'the token line is as before: ' + r.text);
     noLeak(r.text, 'a token failure');
+  });
+
+  // ── N-613 (MOB-10c): the risk detail, the comparison with the last send, the two links, the previous-state lookup ───────────────────────
+  // A project with one ongoing first-submission breach and flagged roles (stalled in Submitted: stage history in RoleHistory). Names are
+  // markup on purpose. `lists` is the day's state; the runs below change it between mornings.
+  const RK = 'ZZQ-Acme <b>&Co';
+  const roleRow = (id, title, stage, extra) => Object.assign({ id: String(id), ProjectIDLookupId: '900', Title: title, RoleTitle: title, Stage: stage, TalentPartner: 'tp@mg.test', OpenDate: '2026-11-20' }, extra || {});
+  const hist = (roleId, day, to) => ({ id: roleId + day, RoleIDLookupId: String(roleId), Field: 'Stage', OldValue: '', NewValue: to, ChangedAt: day + 'T12:00:00Z' });
+  function riskScenario(o) {
+    const l = quietLists();
+    l.Projects = [{ id: '900', Title: RK, CustomerName: RK, ProjectType: 'Embedded', Status: 'Active' }];
+    l.Roles = [roleRow(50, 'ZZQ-Dev <i>x</i>', 'Sourcing'), roleRow(60, 'ZZQ-Gone', 'Submitted')];
+    l.RoleHistory = [hist(50, '2026-11-12', 'Sourcing'), hist(60, '2026-11-20', 'Submitted')];
+    l.RoleHeadcount = [{ id: '500', RoleID: '50', ProjectID: '900', Sequence: 1, Title: 'Hire 1', OpenDate: '2026-11-20T12:00:00Z', Status: 'Open' }];
+    l.SLATargets = [{ id: '1', Title: 'Default · Embedded', ProjectType: 'Embedded', FirstSubmissionDays: 7, SubmissionsPerWeek: 2, TimeToOfferDays: 30, TimeToHireDays: 45 }];
+    return Object.assign(l, o || {});
+  }
+  const rowOf = w => posts(w)[w.writes.length ? posts(w).length - 1 : 0].fields;
+  const FRI = utc(2026, 12, 11);
+  const risky = f => { const t = f.EmailHtml + f.TeamsText; return t; };
+
+  await check('AC10 (N-613) two mornings: the first has no earlier state; the second reads it back and says new, worse and cleared; RiskState holds no name; logs hold numbers only', async () => {
+    const lists = riskScenario();
+    const world = makeWorld(lists);
+    const r1 = await runWorker(world);
+    eq(r1.code, 0, 'day 1 exit (' + r1.text + ')');
+    const f1 = posts(world)[0].fields;
+    ok(f1.EmailHtml.includes('No earlier digest to compare with') && !/New · |Worse · |Cleared since/.test(f1.EmailHtml), 'day 1: the caption, no tags: ' + f1.EmailHtml.slice(0, 100));
+    ok(f1.EmailHtml.includes('ZZQ-Acme &lt;b&gt;&amp;Co') && f1.EmailHtml.includes('ZZQ-Dev &lt;i&gt;x&lt;/i&gt;'), 'customer and role named, escaped');
+    ok(/Time to first submission: \d+ days past target \(7 days\)/.test(f1.EmailHtml), 'the breach says how late: ' + f1.EmailHtml.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 600));
+    ok(/\d+ days in Sourcing \(budget 15\)/.test(f1.EmailHtml) && /\d+ days in Submitted \(budget 7\)/.test(f1.EmailHtml), 'the stalled roles say how long');
+    const st1 = JSON.parse(f1.RiskState);
+    eq([st1.v, Object.keys(st1.sla).length, Object.keys(st1.flag).sort()], [1, 1, ['50', '60']], 'day 1 state: one breach, two flagged roles');
+    ok(!/ZZQ|Acme|Gone|Dev|Hire/.test(f1.RiskState), 'RiskState holds ids and numbers only: ' + f1.RiskState);
+    // Friday: role 60 closes (cleared), role 61 is flagged for the first time (new), the days of 50 and the breach move up a whole week.
+    lists.Roles = [roleRow(50, 'ZZQ-Dev <i>x</i>', 'Sourcing'), roleRow(60, 'ZZQ-Gone', 'Closed'), roleRow(61, 'ZZQ-Fresh', 'Submitted')];
+    lists.RoleHistory = lists.RoleHistory.concat([hist(61, '2026-11-25', 'Submitted')]);
+    const r2 = await runWorker(world, {}, FRI);
+    eq(r2.code, 0, 'day 2 exit (' + r2.text + ')');
+    eq(posts(world).length, 2, 'two rows');
+    const f2 = posts(world)[1].fields;
+    ok(f2.EmailHtml.includes('Change since Thu 10 Dec'), 'day 2 names the day it compares with: ' + f2.EmailHtml.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 400));
+    ok(f2.EmailHtml.includes('New · ZZQ-Acme &lt;b&gt;&amp;Co · ZZQ-Fresh'), 'the new role is tagged New');
+    ok(f2.EmailHtml.includes('Cleared since Thu 10 Dec: ZZQ-Acme &lt;b&gt;&amp;Co · ZZQ-Gone'), 'the closed role is cleared, named from today\'s reads');
+    ok(/Worse · ZZQ-Acme &lt;b&gt;&amp;Co · ZZQ-Dev/.test(f2.EmailHtml), 'the role a week further on is Worse: ' + f2.EmailHtml.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 900));
+    ok(f2.TeamsText.includes('• New · ') && f2.TeamsText.includes('Cleared since Thu 10 Dec: ') && /Desktop: https:\/\/[^\s]+command-centre\.html\nPhone: https:\/\/[^\s]+mobile\.html$/.test(f2.TeamsText), 'Teams in step, ending with the two links');
+    ok(/new [1-9]\d*, worse [1-9]\d*, cleared 1;/.test(r2.text), 'the log counts them: ' + r2.text);
+    // the previous-state read selected the one column and asked for the baseline day's key
+    const prevRead = world.calls.filter(c => c.method === 'GET' && /DigestQueue/.test(c.url) && /RiskState/.test(decodeURIComponent(c.url)) && /dg:2026-12-10/.test(decodeURIComponent(c.url)));
+    ok(prevRead.length >= 1, 'a GET on DigestQueue for dg:2026-12-10 selecting RiskState');
+    const text = [r1.text, r2.text].join('\n');
+    ['ZZQ', 'Acme', RK, 'RiskState', '"v":1', 'Submitted', 'Gone', 'Fresh', 'dg:'].forEach(x => ok(!text.includes(x), 'logs must not contain ' + x));
+  });
+
+  await check('AC11 (N-613) previous-state lookup: a blank row is skipped, the nearest usable earlier send day wins, PREV_TRIES bounds it, the skipped-day gap is crossed', async () => {
+    const EMPTY = JSON.stringify({ v: 1, sla: {}, flag: {} });
+    const q = (day, state) => ({ id: day, Title: 't', TriggerKey: 'dg:' + day, DigestDay: day, Status: 'sent', RecipientEmail: RCPT, RiskState: state });
+    const cap = f => f.EmailHtml.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+    // Wed 9 blank, Tue 8 usable: Thu 10 compares with Tue 8.
+    let w = makeWorld(riskScenario({ DigestQueue: [q('2026-12-09', ''), q('2026-12-08', EMPTY)] }));
+    ok((await runWorker(w)).code === 0, 'run');
+    ok(cap(posts(w)[0].fields).includes('Change since Tue 8 Dec'), 'skips the blank row and uses Tue 8 Dec: ' + cap(posts(w)[0].fields).slice(0, 300));
+    ok(/New · /.test(posts(w)[0].fields.EmailHtml), 'against an empty state everything at risk is new');
+    // An unreadable state is also passed over.
+    w = makeWorld(riskScenario({ DigestQueue: [q('2026-12-09', 'not json'), q('2026-12-07', EMPTY)] }));
+    await runWorker(w);
+    ok(cap(posts(w)[0].fields).includes('Change since Mon 7 Dec'), 'unreadable text is passed over');
+    // Beyond PREV_TRIES (5 send days: 9, 8, 7, 4, 3) nothing is used.
+    w = makeWorld(riskScenario({ DigestQueue: [q('2026-12-02', EMPTY)] }));
+    await runWorker(w);
+    ok(cap(posts(w)[0].fields).includes('No earlier digest to compare with'), 'the sixth send day back is not looked at');
+    // The skipped-day gap: Mon 4 Jan 2027 reaches Thu 24 Dec 2026.
+    w = makeWorld(riskScenario({ DigestQueue: [q('2026-12-24', EMPTY)] }));
+    const r = await runWorker(w, {}, utc(2027, 1, 4));
+    eq(r.code, 0, 'Mon 4 Jan runs (' + r.text + ')');
+    ok(cap(posts(w)[0].fields).includes('Change since Thu 24 Dec'), 'crosses the skipped week to Thu 24 Dec: ' + cap(posts(w)[0].fields).slice(0, 300));
+    ok(world_noOtherLists(w), 'only DigestQueue was added to what is read');
+  });
+  function world_noOtherLists(w) {
+    const read = new Set();
+    w.calls.forEach(c => { const m = /\/lists\/([^/]+)\/items/.exec(c.url); if (m) read.add(decodeURIComponent(m[1])); });
+    return [...read].every(l => worker.READ_LISTS.includes(l));
+  }
+
+  await check('AC12 (N-613) risk reads failed: the digest still goes, with no risk rows and a blank RiskState; the next day compares with the last usable state', async () => {
+    const lists = riskScenario();
+    const bad = makeWorld(lists, { fail: ['Projects'] });
+    const r = await runWorker(bad);
+    eq(r.code, 0, 'exit (' + r.text + ')');
+    const f = posts(bad)[0].fields;
+    eq(f.RiskState, '', 'a blank RiskState');
+    ok(!/Change since|No earlier digest|Cleared since|New · |Worse · /.test(f.EmailHtml), 'no risk detail');
+    ok(/unavailable [1-9]/.test(r.text), 'the line says unavailable and is counted: ' + r.text);
+    // a good Wednesday, then a Thursday whose Projects read fails, then a Friday: Friday compares with Wednesday, not with the gap.
+    const w = makeWorld(riskScenario());
+    await runWorker(w, {}, utc(2026, 12, 9));
+    w.lists.Projects.length = 0; w.lists.Projects.push({ id: '900', Title: RK, CustomerName: RK, ProjectType: 'Embedded', Status: 'Active' });
+    const fail = makeWorld(riskScenario({ DigestQueue: w.lists.DigestQueue.slice() }), { fail: ['Projects'] });
+    await runWorker(fail, {}, THU);
+    const thu = fail.lists.DigestQueue.find(x => x.TriggerKey === 'dg:2026-12-10');
+    ok(thu && thu.RiskState === '', 'Thursday kept a blank state: ' + JSON.stringify(thu && thu.RiskState));
+    const fri = makeWorld(riskScenario({ DigestQueue: fail.lists.DigestQueue.slice() }));
+    await runWorker(fri, {}, FRI);
+    const frow = fri.lists.DigestQueue.find(x => x.TriggerKey === 'dg:2026-12-11');
+    ok(frow && frow.EmailHtml.includes('Change since Wed 9 Dec'), 'Friday compares with Wednesday: ' + (frow && frow.EmailHtml.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 300)));
+    void risky;
+  });
+
+  await check('AC13/AC14 (N-613) the shim still allows the one create (now with RiskState) and nothing else; the reads are the same lists', async () => {
+    const world = makeWorld(riskScenario());
+    await runWorker(world);
+    ok(world_noOtherLists(world), 'every list read is in READ_LISTS');
+    ok(world.writes.every(x => x.list === 'DigestQueue' && x.method === 'POST'), 'only POSTs to DigestQueue');
+    const f = posts(world)[0].fields;
+    eq(Object.keys(f).sort(), ['DigestDay', 'EmailHtml', 'RecipientEmail', 'RiskState', 'Status', 'TeamsText', 'Title', 'TriggerKey'], 'the columns, RiskState included');
+    // The shim's own rules are unchanged: a sent row, another recipient or a foreign key still cannot be created.
+    const w = worker.makeWrite(RCPT);
+    const D = { DIGEST: { STATUS_QUEUED: 'queued', KEY_PREFIX: 'dg' } };
+    ok(w.checkFields({ Status: 'queued', TriggerKey: 'dg:2026-12-10', RecipientEmail: RCPT, RiskState: '{}' }, D), 'queued row with RiskState passes');
+    ok(!w.checkFields({ Status: 'sent', TriggerKey: 'dg:2026-12-10', RecipientEmail: RCPT, RiskState: '{}' }, D), 'Status sent refused');
+    ok(!w.checkFields({ Status: 'queued', TriggerKey: 'x:2026-12-10', RecipientEmail: RCPT, RiskState: '{}' }, D), 'a foreign key refused');
+    ok(!w.checkFields({ Status: 'queued', TriggerKey: 'dg:2026-12-10', RecipientEmail: 'other@mg.test', RiskState: '{}' }, D), 'another recipient refused');
+  });
+
+  await check('AC18 (N-613) risk scripts are loaded by the worker only from the checkout: SCRIPTS lists them after briefing-logic.js; no shell loads digest files', async () => {
+    const i = worker.SCRIPTS.indexOf('briefing-logic.js');
+    ok(worker.SCRIPTS.indexOf('risk-config.js') > i && worker.SCRIPTS.indexOf('risk-logic.js') > worker.SCRIPTS.indexOf('risk-config.js'), 'risk-config.js then risk-logic.js after briefing-logic.js');
+    ok(worker.SCRIPTS.indexOf('digest-logic.js') > worker.SCRIPTS.indexOf('risk-logic.js'), 'and before the digest files');
   });
 
   return results;

@@ -41,7 +41,7 @@ const SCRIPTS = [
   'config.js', 'actions.js', 'utils.js', 'project-types.js', 'headcount.js', 'permissions.js',
   'graph-client.js', 'api.js', 'api-access.js', 'analytics.js', 'api-headcount.js', 'sla-targets.js', 'sla-engine.js', 'api-sla.js',
   'people-logic.js', 'api-people.js', 'bizgoals-config.js', 'bizgoals-data.js', 'bizgoals-track.js', 'api-bizgoals.js',
-  'briefing-config.js', 'briefing-logic.js', 'api-today.js', 'email-brand.js',
+  'briefing-config.js', 'briefing-logic.js', 'api-today.js', 'email-brand.js', 'risk-config.js', 'risk-logic.js',
   'digest-config.js', 'digest-logic.js', 'api-digest.js',
 ];
 // The only row this worker may create, for the one recipient. The values come from CONFIG.DIGEST (loaded above), never typed here.
@@ -107,7 +107,7 @@ async function run({ env = process.env, jsDir = path.join(__dirname, '..', 'js')
     ctx.__hhmm = call('digestLondonHHMM(__ms)');
     const r = await call('writeDigestForDay(__day, { email: __rcpt, dryRun: __dry, resend: __resend, resendTag: __hhmm })');
     const c = r.counts;
-    const counts = c ? `needsYou ${c.needsYou}, risk ${c.risk}, movement ${c.movement}, unavailable ${c.unavailable}` : 'already queued';
+    const counts = c ? `needsYou ${c.needsYou}, risk ${c.risk}, movement ${c.movement}, unavailable ${c.unavailable}, new ${c.new}, worse ${c.worse}, cleared ${c.cleared}` : 'already queued';
     const tail = reason ? `; ${reason === 'weekend' ? 'a weekend' : 'a skipped day'}, run by choice` : '';
     const kind = r.kind === 'allclear' ? 'all clear' : 'digest';
     log(r.dryRun

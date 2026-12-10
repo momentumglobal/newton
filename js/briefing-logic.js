@@ -14,6 +14,7 @@
 //              rejectedOffers null = that one read failed: offers still show, rejections read "unavailable"
 //   people     People rows        goals, actions   BusinessGoals / BusinessActions rows
 //   signoffs   { pdp: [{ personName }], onboarding: [{ personName }] }, each half null when its read failed
+//   topN       names listed on a line before "+N more" (optional; default CONFIG.BRIEFING.TOP_N; the N-613 digest passes its own)
 //   health     false = not offered | undefined = not run | { state: 'running' } | { state: 'failed' } | { state: 'done', flags }
 // A line with nothing to report is not drawn: its label goes into `clear`.
 
@@ -38,12 +39,13 @@ function briefingDayOf(ms) {
   return localDayISO(new Date(ms));
 }
 
-// Up to TOP_N names, then " +N more".
-function briefingNames(names) {
+// Up to TOP_N names (or `topN` when the caller passes one: the N-613 digest lists more than the phone), then " +N more".
+function briefingNames(names, topN) {
   const cfg = CONFIG.BRIEFING;
+  const max = Number.isInteger(topN) && topN > 0 ? topN : cfg.TOP_N;
   const list = (names || []).filter(n => n);
-  const shown = list.slice(0, cfg.TOP_N).join(', ');
-  return list.length > cfg.TOP_N ? shown + _briefingText(cfg.NAMES_MORE, { n: list.length - cfg.TOP_N }) : shown;
+  const shown = list.slice(0, max).join(', ');
+  return list.length > max ? shown + _briefingText(cfg.NAMES_MORE, { n: list.length - max }) : shown;
 }
 
 function _briefingBase(key, extra) {
@@ -61,13 +63,13 @@ function _briefingNotReady(key, slot) {
   return null;
 }
 
-function _briefingCounted(key, count, newCount, vars, names, ids, severity) {
+function _briefingCounted(key, count, newCount, vars, names, ids, severity, topN) {
   const def = _briefingDef(key);
   const v = Object.assign({ n: count, new: newCount }, vars || {});
   let text = _briefingText(count === 1 ? def.one : def.many, v);
   if (count === 0 && newCount > 0) text = _briefingText(newCount === 1 ? def.zeroNewOne : def.zeroNew, v);
   else if (newCount > 0 && def.newTail) text += _briefingText(def.newTail, v);
-  if (def.names && names && names.length) text += ': ' + briefingNames(names);
+  if (def.names && names && names.length) text += ': ' + briefingNames(names, topN);
   const line = _briefingBase(key, { text, count, newCount });
   line.detail.ids = ids || [];
   if (severity) line.severity = severity;
@@ -103,14 +105,14 @@ function briefingNextVisit({ stored, nowMs, cfg } = {}) {
 // Sign-offs awaiting the viewer. Both halves are the per-person rows the PDP team and onboarding team models already decide
 // (pdpTeamRows toSign; onbTeamModel canSign): a plan with two open sign-offs is one row there, so it counts once here.
 // signoffs: false = not offered (N-600: the morning digest has no sign-offs line); the line is neither drawn nor listed as clear.
-function briefingSignoffs({ signoffs }) {
+function briefingSignoffs({ signoffs, topN }) {
   if (signoffs === false) return null;
   const nr = _briefingNotReady('signoffs', signoffs);
   if (nr) return nr;
   if (signoffs.pdp === null || signoffs.onboarding === null) return _briefingNotReady('signoffs', null);
   const rows = (signoffs.pdp || []).concat(signoffs.onboarding || []);
   if (!rows.length) return null;
-  return _briefingCounted('signoffs', rows.length, 0, null, rows.map(r => r.personName), rows.map(r => String(r.id == null ? '' : r.id)).filter(Boolean));
+  return _briefingCounted('signoffs', rows.length, 0, null, rows.map(r => r.personName), rows.map(r => String(r.id == null ? '' : r.id)).filter(Boolean), undefined, topN);
 }
 
 // Open goals past TargetDate (the tracker's own count, current year) and open actions past DueDate (bizgoalsOverdueActions,
@@ -132,7 +134,7 @@ function briefingGoals({ goals, actions, today, baselineDay }) {
 }
 
 // Ongoing SLA breaches, and breaches that began since the baseline (inclusive: a same-day breach is never missed).
-function briefingSla({ core, today, baselineDay }) {
+function briefingSla({ core, today, baselineDay, topN }) {
   const nr = _briefingNotReady('slaBreaches', core);
   if (nr) return nr;
   const results = slaProjectResults({ projects: core.projects, slaRows: core.slaRows, roles: core.roles, headcount: core.headcount,
@@ -151,7 +153,7 @@ function briefingSla({ core, today, baselineDay }) {
   });
   if (!ongoing && !fresh) return null;
   per.sort((a, b) => (b.on - a.on) || a.name.localeCompare(b.name));
-  return _briefingCounted('slaBreaches', ongoing, fresh, null, per.map(x => x.name), per.map(x => x.id), ongoing ? undefined : 'warn');
+  return _briefingCounted('slaBreaches', ongoing, fresh, null, per.map(x => x.name), per.map(x => x.id), ongoing ? undefined : 'warn', topN);
 }
 
 // Open roles flagged now (stalled in stage, low conversion). A flag is a computed state, not an event, so there is no "new".
@@ -188,7 +190,7 @@ function briefingWeek(today) {
   return { from, to: addDaysISO(from, 6) };
 }
 
-function briefingJoiners({ people, today }) {
+function briefingJoiners({ people, today, topN }) {
   const nr = _briefingNotReady('joiners', people);
   if (nr) return nr;
   const w = briefingWeek(today);
@@ -196,7 +198,7 @@ function briefingJoiners({ people, today }) {
   if (!rows.length) return null;
   const dayName = r => CONFIG.BRIEFING.DAYS_SHORT[utcDateOnly(spDateIn(r.StartDate)).getUTCDay()];
   return _briefingCounted('joiners', rows.length, 0, null, rows.map(r => (r.EmployeeName || 'Unnamed') + ' (' + dayName(r) + ')'),
-    rows.map(r => String(r.id)));
+    rows.map(r => String(r.id)), undefined, topN);
 }
 
 // The Data Health line. Never part of "nothing to report": it is idle until the viewer asks.
@@ -222,12 +224,12 @@ function buildBriefing(input) {
   const today = i.today || localDayISO();
   const baselineDay = i.baseline && i.baseline.day ? i.baseline.day : today;
   const by = {
-    signoffs:         () => briefingSignoffs({ signoffs: i.signoffs }),
+    signoffs:         () => briefingSignoffs({ signoffs: i.signoffs, topN: i.topN }),
     actionsOverdue:   () => briefingGoals({ goals: i.goals, actions: i.actions, today, baselineDay }),
-    slaBreaches:      () => briefingSla({ core: i.core, today, baselineDay }),
+    slaBreaches:      () => briefingSla({ core: i.core, today, baselineDay, topN: i.topN }),
     flaggedRoles:     () => briefingFlags({ core: i.core, today }),
     offersRejections: () => briefingMovement({ core: i.core, baselineDay }),
-    joiners:          () => briefingJoiners({ people: i.people, today }),
+    joiners:          () => briefingJoiners({ people: i.people, today, topN: i.topN }),
     dataHealth:       () => briefingHealth({ health: i.health }),
   };
   const clear = [];

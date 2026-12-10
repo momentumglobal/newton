@@ -7,8 +7,23 @@
 // NO SECOND IMPLEMENTATION. The reads are getTodayReads (api-today.js, N-593) unchanged; every line is decided by buildBriefing
 // (briefing-logic.js); the wording is digestRender (digest-logic.js). The sign-offs line is not read at all (signoffs: false): the
 // digest never loads the PDP or onboarding code, and the worker app has no grant on those lists. Data Health is not offered either.
+// N-613: the risk detail rows are riskModel's (risk-logic.js); the comparison is with the RiskState of the last send (a plain-text column on
+// DigestQueue: ids and numbers only), read back by key.
 // Needs, at call time: getItems / createItem / graphIsUniqueClash (graph-client.js), odataStr (utils.js), getTodayReads (api-today.js),
-// buildBriefing (briefing-logic.js), digest-logic.js, digest-config.js.
+// buildBriefing (briefing-logic.js), riskModel (risk-logic.js, risk-config.js), digest-logic.js, digest-config.js.
+
+// The state of the most recent earlier send: the baseline day first, then back through earlier send days, at most RISK.PREV_TRIES of them.
+// A day with no row, or a row whose RiskState is blank or unreadable, is passed over. -> { state, day } or null. Reads the one column only.
+async function _digestPrevState(day, D) {
+  let d = digestBaselineDay(day);
+  for (let n = 0; n < D.RISK.PREV_TRIES; n++) {
+    const rows = await getItems(D.LIST, `fields/TriggerKey eq '${odataStr(digestKey(d))}'`, 'RiskState');
+    const state = rows.length ? digestRiskStateParse(rows[0].RiskState) : null;
+    if (state) return { state, day: d };
+    d = digestBaselineDay(d);
+  }
+  return null;
+}
 
 // Queues one digest for London day `day` ('YYYY-MM-DD') for `opts.email`.
 //   opts.email     required: who it is for (also the viewer the portfolio reads are scoped for; Admin sees every project)
@@ -36,9 +51,12 @@ async function writeDigestForDay(day, opts = {}) {
   if (core === null && people === null && goals === null && actions === null) throw new Error('digest reads all failed');
   const briefing = buildBriefing({
     today: day, baseline: { day: baselineDay, kind: 'digest' },
-    core, people, goals, actions, signoffs: false, health: false,
+    core, people, goals, actions, signoffs: false, health: false, topN: D.NAMES_MAX,
   });
-  const r = digestRender(briefing, { day, baselineDay });
+  // The risk rows (null core = no rows: the briefing's own line says "unavailable" and RiskState stays blank).
+  const model = core ? riskModel({ core, today: day }) : null;
+  const prev = model ? await _digestPrevState(day, D) : null;
+  const r = digestRender(briefing, { day, baselineDay, risk: { model, prev: prev ? prev.state : null, prevDay: prev ? prev.day : '', roles: core ? core.roles : [] } });
   done.kind = r.clear ? 'allclear' : 'digest';
   done.counts = r.counts;
   if (opts.dryRun) return done;
@@ -46,7 +64,7 @@ async function writeDigestForDay(day, opts = {}) {
   try {
     await createItem(D.LIST, {
       Title: r.subject, TriggerKey: key, RecipientEmail: email, DigestDay: day, Status: D.STATUS_QUEUED,
-      EmailHtml: r.emailHtml, TeamsText: r.teamsText,
+      EmailHtml: r.emailHtml, TeamsText: r.teamsText, RiskState: digestRiskStateText(digestRiskState(model)),
     });
     done.created = 1;
   } catch (e) {

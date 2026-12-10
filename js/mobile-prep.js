@@ -5,15 +5,16 @@
 // implementation of each. mobile-shell-logic.js already names mobileRenderPrep / mobileRefreshPrep; each fills the container it is handed.
 // Every render appends its own wrapper node and every late paint targets that node: a paint that arrives after the container was handed
 // to another screen finds its wrapper detached (or replaced) and does nothing. Nothing is written. The 1:1 (N-596) and Project (N-609)
-// one-pagers live here; the Board one-pager (N-610) adds its own functions and flips CONFIG.PREP.SECTIONS[].ready. The Project one-pager
-// shares Risk's loaded state (_mRiskEnsure, mobile-risk.js, which loads first) and draws Risk's own metric and row helpers.
+// one-pagers live here, and so does the Board one-pager (N-610: portfolio from Risk's loaded state, goals and overdue from getPrepBoard).
+// The Project one-pager shares Risk's loaded state (_mRiskEnsure, mobile-risk.js, which loads first) and draws Risk's own metric and row helpers.
 
 // { listEl, detailEl, detailId, goals: Map(personId -> rows | null), expanded: Set,
-//   risk: undefined (pending) | null (failed) | Risk state, projEl, projId, assignments: Map(projectId -> rows | null) }
+//   risk: undefined (pending) | null (failed) | Risk state, projEl, projId, assignments: Map(projectId -> rows | null),
+//   boardEl, boardRs (Risk state the Board paints from), board: undefined (pending) | getPrepBoard() result }
 let _mPrepState = null;
 
 function _mPrep() {
-  if (!_mPrepState) _mPrepState = { listEl: null, detailEl: null, detailId: '', goals: new Map(), expanded: new Set(), risk: undefined, projEl: null, projId: '', assignments: new Map() };
+  if (!_mPrepState) _mPrepState = { listEl: null, detailEl: null, detailId: '', goals: new Map(), expanded: new Set(), risk: undefined, projEl: null, projId: '', assignments: new Map(), boardEl: null, boardRs: null, board: undefined };
   return _mPrepState;
 }
 
@@ -65,8 +66,17 @@ function _mPrepProjectSectionHtml(s) {
   return head + (p.rows.length ? p.rows.map(_mPrepProjectRowHtml).join('') : _mTeamQuiet(T.projectEmpty));
 }
 
+// The Board section is one tappable card: the page needs nothing loaded to be offered.
+function _mPrepBoardSectionHtml(s) {
+  const T = CONFIG.PREP.TEXT.boardRow;
+  return `<div class="m-section-header">${escHtml(s.label)}</div>` +
+    `<button class="m-risk-row"${act('mobilePrepOpen', 'board', 'board')}><span class="m-risk-main"><span class="m-risk-title">${escHtml(T.title)}</span>` +
+    `<span class="m-risk-meta">${escHtml(T.meta)}</span></span>${_MRISK_CHEV}</button>`;
+}
+
 function _mPrepSectionHtml(s) {
   if (s.key === 'project' && s.ready) return _mPrepProjectSectionHtml(s);
+  if (s.key === 'board' && s.ready) return _mPrepBoardSectionHtml(s);
   let html = `<div class="m-section-header">${escHtml(s.label)}</div>`;
   if (!s.ready) return html + _mPrepSoonHtml(s);
   if (!s.rows.length) return html + _mTeamQuiet(CONFIG.PREP.TEXT.oneToOneEmpty);
@@ -221,6 +231,74 @@ function _mPrepPaintProject(rs, wrap) {
   wrap.innerHTML = _mPrepProjectHtml(rs);
 }
 
+// === Board one-pager (N-610) ===
+
+// A template with {name} placeholders filled from `vals` (split / join: a value is never read as a pattern).
+function _mPrepFill(tpl, vals) {
+  return Object.keys(vals).reduce((s, k) => s.split('{' + k + '}').join(String(vals[k])), tpl);
+}
+
+function _mPrepPortfolioSection(p) {
+  const T = CONFIG.PREP.TEXT, t = p.totals;
+  if (p.state !== 'ok') return _mTeamQuiet(T.portfolioUnavailable);
+  if (!p.rows.length) return _mTeamQuiet(T.noPortfolio);
+  return _mTeamFact(_mPrepFill(T.portfolioCounts, { n: t.projects, open: t.open, flagged: t.flagged, breaches: t.breaches })) +
+    _mTeamFact(_mPrepFill(T.portfolioHealth, t.health)) + _mTeamFact(_mPrepFill(T.portfolioSla, t.sla)) +
+    _mPrepCapped('b:portfolio', p.rows, CONFIG.PREP.CAPS.BOARD_PROJECTS, _mPrepProjectRowHtml);
+}
+
+function _mPrepBoardGoalRow(g) {
+  const T = CONFIG.PREP.TEXT;
+  const meta = g.target ? _mPrepFill(T.goalMetaBoard, { owner: g.owner, date: g.target }) : _mPrepFill(T.goalMetaBoardNoDate, { owner: g.owner });
+  const lines = [_mRiskRagHtml(g.rag ? g.rag.toLowerCase() : 'grey', '') + (g.pastTarget ? ' · ' + escHtml(T.goalOverdueTag) : ''), escHtml(meta)];
+  if (g.latest) lines.push(escHtml(_mPrepFill(T.latestUpdate, { day: g.latest.day, text: g.latest.text })));
+  return _mRiskRowHtml(g.title, lines, null);
+}
+
+// A block that could not be read: pending, denied (the Goals lists answered 403) or unavailable.
+function _mPrepBoardNotOk(b, unavailableText) {
+  const T = CONFIG.PREP.TEXT;
+  if (b.state === 'pending') return _mTeamQuiet(T.pending);
+  return _mTeamQuiet(b.state === 'denied' ? T.goalsDenied : unavailableText);
+}
+
+function _mPrepBoardGoalsSection(b) {
+  const T = CONFIG.PREP.TEXT;
+  if (b.state !== 'ok') return _mPrepBoardNotOk(b, T.boardGoalsUnavailable);
+  if (!b.rows.length) return _mTeamQuiet(_mPrepFill(T.noGoalsYear, { year: b.year }));
+  return _mTeamFact(_mPrepFill(T.goalsCounts, Object.assign({ year: b.year }, b.counts))) +
+    _mPrepCapped('b:goals', b.rows, CONFIG.PREP.CAPS.BOARD_GOALS, _mPrepBoardGoalRow) +
+    (b.updatesState === 'unavailable' ? _mTeamQuiet(T.updatesUnavailable) : '');
+}
+
+function _mPrepOverdueRow(r) {
+  const T = CONFIG.PREP.TEXT;
+  const days = r.days === 1 ? T.overdueDaysOne : _mPrepFill(T.overdueDays, { n: r.days });
+  return _mRiskRowHtml(r.title, [escHtml(_mPrepFill(T.overdueMeta, { kind: T.overdueKind[r.kind], context: r.context, owner: r.owner })), escHtml(days)], null);
+}
+
+function _mPrepOverdueSection(b) {
+  const T = CONFIG.PREP.TEXT;
+  if (b.state !== 'ok') return _mPrepBoardNotOk(b, T.boardGoalsUnavailable);
+  if (!b.rows.length) return _mTeamQuiet(T.overdueNone);
+  return _mTeamFact(_mPrepFill(T.overdueCounts, b.counts)) + _mPrepCapped('b:overdue', b.rows, CONFIG.PREP.CAPS.BOARD_OVERDUE, _mPrepOverdueRow);
+}
+
+function _mPrepBoardHtml(rs, board) {
+  const T = CONFIG.PREP.TEXT, S = T.boardSections;
+  const o = prepBoard({ riskModel: rs && rs.model ? rs.model : null, goalsData: board });
+  const head = `<div class="m-risk-head"><div class="m-risk-head-name">${escHtml(T.boardTitle)}</div>` +
+    `<div class="m-risk-meta">${escHtml(_mPrepFill(T.boardAsOf, { day: o.header.asOf }))}</div></div>`;
+  return head + _mTeamSub(S.portfolio) + _mPrepPortfolioSection(o.blocks.portfolio) + _mTeamSub(S.goals) + _mPrepBoardGoalsSection(o.blocks.goals) +
+    _mTeamSub(S.overdue) + _mPrepOverdueSection(o.blocks.overdue);
+}
+
+function _mPrepPaintBoard(wrap) {
+  const ps = _mPrep();
+  if (!ps.boardEl || ps.boardEl !== wrap || !wrap.isConnected) return;
+  wrap.innerHTML = _mPrepBoardHtml(ps.boardRs, ps.board);
+}
+
 // === Painting (always from the state; a detached or replaced wrapper is skipped) ===
 
 function _mPrepPaintList(st) {
@@ -303,10 +381,30 @@ async function mobilePrepProject(container, projectId) {
   _mPrepPaintProject(rs, wrap);
 }
 
+// The Board one-pager (renderer handed to mobileOpenDetail). The goals read starts at once, beside Risk's; Portfolio paints when Risk's
+// state is in, Goals and Overdue when the read is. A failed Risk read blanks Portfolio only: the page never becomes one error.
+async function mobilePrepBoard(container) {
+  const wrap = _mPrepWrap(container, 'm-prep-detail');
+  wrap.innerHTML = mobileSkeletonBlock();
+  const ps = _mPrep();
+  ps.boardEl = wrap;
+  const read = ps.board === undefined ? getPrepBoard().then(b => { ps.board = b; }) : null;
+  ps.boardRs = await _mRiskEnsure();
+  if (!wrap.isConnected) return;
+  _mPrepPaintBoard(wrap);
+  if (read) { await read; _mPrepPaintBoard(wrap); }
+}
+
 // === Actions ===
 
-// Opens a one-pager ('oneToOne' or 'project'); called from the Prep list, the Team person detail and the Risk project detail.
+// Opens a one-pager ('oneToOne', 'project' or 'board'); called from the Prep list, the Team person detail and the Risk project detail.
 function mobilePrepOpen(kind, id) {
+  if (kind === 'board') {
+    const ps = _mPrep();
+    ps.expanded = new Set([...ps.expanded].filter(k => k.indexOf('b:') !== 0));   // Show all starts closed on each open
+    mobileOpenDetail(CONFIG.PREP.TEXT.boardTitle, mobilePrepBoard);
+    return;
+  }
   if (kind === 'project') {
     const rs = _mRiskState;
     const card = rs && rs.model ? rs.model.projects.rows.find(c => c.projectId === String(id)) : null;
@@ -324,6 +422,7 @@ function mobilePrepOpen(kind, id) {
 function mobilePrepMore(key) {
   const ps = _mPrep();
   ps.expanded.add(String(key));
+  if (String(key).indexOf('b:') === 0) { _mPrepPaintBoard(ps.boardEl); return; }
   if (String(key).indexOf('p:') === 0) { if (_mRiskState && _mRiskState.model) _mPrepPaintProject(_mRiskState, ps.projEl); return; }
   if (_mTeamState) _mPrepPaintDetail(_mTeamState, ps.detailEl);
 }

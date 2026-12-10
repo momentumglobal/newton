@@ -4,19 +4,20 @@
 // file's top-level keys), the team-config.js pattern.
 //
 //   SECTIONS         the Prep list in draw order: { key, label, task, ready }. `ready: false` draws a "built in <task>" placeholder row;
-//                    N-609 (Project) and N-610 (Board) flip their own entry.
+//                    N-609 (Project) and N-610 (Board) flipped their own entry; no section is a placeholder any more.
 //   ACTIVITY_WEEKS   how many week-ending rows the 1:1 recent-activity block shows, counting the week in progress (Chris, 9 Dec 2026: 4).
-//   CAPS             rows shown before "Show all": goals, open roles, stage moves (1:1); project team, ongoing breaches, flagged roles (Project, N-609).
+//   CAPS             rows shown before "Show all": goals, open roles, stage moves (1:1); project team, ongoing breaches, flagged roles (Project, N-609);
+//                    BOARD_PROJECTS / BOARD_GOALS / BOARD_OVERDUE rows (Board, N-610); UPDATE_CHARS = characters of a goal's latest update shown.
 //   TEXT             every sentence template. {name} placeholders are filled by prep-logic.js / mobile-prep.js; all values are escaped
 //                    where they are drawn.
 CONFIG.PREP = {
   SECTIONS: [
     { key: 'oneToOne', label: '1:1',     task: 'N-596', ready: true },
     { key: 'project',  label: 'Project', task: 'N-609', ready: true },
-    { key: 'board',    label: 'Board',   task: 'N-610', ready: false },
+    { key: 'board',    label: 'Board',   task: 'N-610', ready: true },
   ],
   ACTIVITY_WEEKS: 4,
-  CAPS: { GOALS: 6, ROLES: 6, STAGE_MOVES: 8, TEAM: 8, BREACHES: 6, FLAGGED: 6 },
+  CAPS: { GOALS: 6, ROLES: 6, STAGE_MOVES: 8, TEAM: 8, BREACHES: 6, FLAGGED: 6, BOARD_PROJECTS: 5, BOARD_GOALS: 6, BOARD_OVERDUE: 6, UPDATE_CHARS: 200 },
   TEXT: {
     loadError:       'Could not load Prep.',
     showAll:         'Show all {n}',
@@ -72,5 +73,29 @@ CONFIG.PREP = {
     startsOn:        'Starts {date}',
     managerLine:     'Reports to {name}',
     startedLine:     'Started {date}',
+    boardTitle:      'Board',
+    boardAsOf:       'As of {day}',
+    boardRow:        { title: 'Board one-pager', meta: 'Portfolio, goals and overdue' },
+    boardSections:   { portfolio: 'Portfolio health', goals: 'Goals & Actions', overdue: 'Overdue' },
+    portfolioCounts: '{n} active projects · {open} open roles · {flagged} flagged · {breaches} ongoing breaches',
+    portfolioHealth: 'Health: {red} red · {amber} amber · {green} green',
+    portfolioSla:    'SLA: {red} red · {amber} amber · {green} green · {grey} not rated',
+    noPortfolio:     'No active projects',
+    portfolioUnavailable: 'Portfolio unavailable',
+    goalsCounts:     '{year}: {open} open Annual goals · {red} red · {amber} amber · {green} green · {unrated} unrated',
+    noGoalsYear:     'No open Annual goals for {year}.',
+    goalMetaBoard:   '{owner} · target {date}',
+    goalMetaBoardNoDate: '{owner}',
+    goalOverdueTag:  'Past target',
+    latestUpdate:    'Latest update ({day}): {text}',
+    updatesUnavailable: 'Latest updates unavailable',
+    goalsDenied:     'No access to Goals & Actions data',
+    boardGoalsUnavailable: 'Goals & Actions unavailable',
+    overdueNone:     'Nothing overdue',
+    overdueCounts:   '{actions} overdue actions · {goals} goals past target',
+    overdueKind:     { action: 'Action', goal: 'Goal' },
+    overdueMeta:     '{kind} · {context} · {owner}',
+    overdueDays:     '{n} days overdue',
+    overdueDaysOne:  '1 day overdue',
   },
 };

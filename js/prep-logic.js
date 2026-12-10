@@ -153,3 +153,98 @@ function prepProject({ model, core, projectId, assignments, today } = {}) {
     },
   };
 }
+
+// === Board one-pager (N-610 / MOB-6c) ===
+// Portfolio numbers are the Risk project cards (prepProjectRows); goal counts, RAG, owner and latest update are bizgoalsOverviewTile /
+// bizgoalsTrackerModel; the overdue-action rule is bizgoalsOverdueActions, the overdue-goal rule the tracker node's own `overdue` flag
+// (the same walk briefingGoals makes for Today). Owned here: selection, ordering, capping, truncation. Also needs, at call time:
+// bizgoals-config.js, bizgoals-data.js, bizgoals-track.js. Slot states as above: undefined = pending, null = unavailable, 'denied' = the
+// Goals lists answered 403.
+
+function _prepDaysBetween(fromDay, toDay) {
+  const a = String(fromDay).split('-').map(Number), b = String(toDay).split('-').map(Number);
+  return Math.round((Date.UTC(b[0], b[1] - 1, b[2]) - Date.UTC(a[0], a[1] - 1, a[2])) / 86400000);
+}
+
+// A goal owner's name: the stored snapshot, else the email (no live candidate read on the phone).
+function _prepOwnerName(email, snapshotName) {
+  return bizgoalsOwnerView(email, snapshotName, []).name;
+}
+
+// Text cut at a word boundary to `max` characters, whitespace collapsed, "…" appended when cut.
+function _prepCut(text, max) {
+  const t = String(text == null ? '' : text).replace(/\s+/g, ' ').trim();
+  if (t.length <= max) return t;
+  const head = t.slice(0, max), sp = head.lastIndexOf(' ');
+  return (sp > 0 ? head.slice(0, sp) : head).replace(/[\s.,;:]+$/, '') + '…';
+}
+
+// The Portfolio block: totals over the active (non-quiet) Risk cards plus the cards themselves, worst first.
+// -> { state: 'pending' | 'unavailable' } | { state: 'ok', totals, rows }
+function prepBoardPortfolio(riskModel) {
+  const p = prepProjectRows(riskModel);
+  if (p.state !== 'ok') return p;
+  const rows = p.rows;
+  const n = (key, v) => rows.filter(r => r[key] === v).length;
+  const sum = key => rows.reduce((t, r) => t + r[key], 0);
+  return { state: 'ok', rows, totals: {
+    projects: rows.length, open: sum('open'), flagged: sum('flagged'), breaches: sum('ongoingBreaches'),
+    health: { red: n('healthRag', 'red'), amber: n('healthRag', 'amber'), green: n('healthRag', 'green') },
+    sla: { red: n('slaRag', 'red'), amber: n('slaRag', 'amber'), green: n('slaRag', 'green'), grey: n('slaRag', 'grey') },
+  } };
+}
+
+// The Goals block: this year's open Annual goals, worst rolled-up RAG first, then soonest target, then title. `updates` null = the
+// read failed (rows still show, no update lines; updatesState 'unavailable').
+// -> { state: 'pending' | 'unavailable' } | { state: 'ok', year, counts, rows, updatesState }
+function prepBoardGoals({ goals, updates, today } = {}) {
+  if (goals === undefined) return { state: 'pending' };
+  if (goals === null) return { state: 'unavailable' };
+  const day = today || localDayISO(), year = Number(String(day).slice(0, 4));
+  const tile = bizgoalsOverviewTile({ goals, actions: [], today: day });
+  const withUpdates = Array.isArray(updates);
+  const model = bizgoalsTrackerModel({ goals, actions: [], updates: withUpdates ? updates : [], candidates: [], year, today: day });
+  const order = CONFIG.BIZGOALS.RAG, rank = r => (order.indexOf(r) < 0 ? order.length : order.indexOf(r));
+  const rows = model.tree.filter(nd => (nd.goal.Status || 'Open') === 'Open').map(nd => ({
+    goalId: String(nd.goal.id), title: String(nd.goal.Title || '').trim(), rag: nd.rag.rolled, owner: _prepOwnerName(nd.goal.OwnerEmail, nd.goal.OwnerName),
+    target: spDateIn(nd.goal.TargetDate) || '', pastTarget: !!nd.overdue,
+    latest: withUpdates && nd.latest ? { day: bizgoalsInstantDay(nd.latest.Created) || '', text: _prepCut(nd.latest.UpdateText, CONFIG.PREP.CAPS.UPDATE_CHARS) } : null,
+  })).sort((a, b) => rank(a.rag) - rank(b.rag) || (a.target ? 0 : 1) - (b.target ? 0 : 1) || a.target.localeCompare(b.target) || a.title.localeCompare(b.title));
+  return { state: 'ok', year, rows, updatesState: updates === null ? 'unavailable' : 'ok',
+    counts: { open: tile.open, red: tile.red, amber: tile.amber, green: tile.green, unrated: tile.unrated } };
+}
+
+// The Overdue block: open actions past due (any year, none on a Carried forward goal) and open current-year goals past target, merged,
+// most days overdue first. -> { state: 'pending' | 'unavailable' } | { state: 'ok', counts: { actions, goals }, rows }
+function prepBoardOverdue({ goals, actions, today } = {}) {
+  if (goals === null || actions === null) return { state: 'unavailable' };
+  if (goals === undefined || actions === undefined) return { state: 'pending' };
+  const day = today || localDayISO();
+  const goalById = new Map(goals.map(g => [String(g.id), g]));
+  const actionById = new Map(actions.map(a => [String(a.id), a]));
+  const rows = bizgoalsOverdueActions(goals, actions, day).map(o => {
+    const a = actionById.get(String(o.id)), g = goalById.get(String(a.GoalID));
+    return { kind: 'action', title: String(a.Title || '').trim(), context: String(g.Title || '').trim(), owner: _prepOwnerName(a.OwnerEmail, a.OwnerName), due: o.due, days: _prepDaysBetween(o.due, day) };
+  });
+  const nActions = rows.length;
+  const model = bizgoalsTrackerModel({ goals, actions: [], updates: [], candidates: [], year: Number(day.slice(0, 4)), today: day });
+  const walk = nodes => (nodes || []).forEach(nd => {
+    const g = nd.goal, due = spDateIn(g.TargetDate);
+    if (nd.overdue && due) rows.push({ kind: 'goal', title: String(g.Title || '').trim(), context: String(g.GoalLevel || ''), owner: _prepOwnerName(g.OwnerEmail, g.OwnerName), due, days: _prepDaysBetween(due, day) });
+    walk(nd.children);
+  });
+  walk(model.tree.concat(model.orphans));
+  rows.sort((a, b) => b.days - a.days || a.title.localeCompare(b.title));
+  return { state: 'ok', rows, counts: { actions: nActions, goals: rows.length - nActions } };
+}
+
+// The Board one-pager. goalsData = undefined (read pending) | { goals, actions, updates, denied } (getPrepBoard). -> { header, blocks }
+function prepBoard({ riskModel, goalsData, today } = {}) {
+  const day = today || (riskModel && riskModel.asOf) || localDayISO();
+  const denied = !!(goalsData && goalsData.denied);
+  const gd = goalsData || {};
+  const blocks = { portfolio: prepBoardPortfolio(riskModel) };
+  blocks.goals = denied ? { state: 'denied' } : prepBoardGoals({ goals: gd.goals, updates: gd.updates, today: day });
+  blocks.overdue = denied ? { state: 'denied' } : prepBoardOverdue({ goals: gd.goals, actions: gd.actions, today: day });
+  return { header: { asOf: day }, blocks };
+}

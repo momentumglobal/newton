@@ -27,3 +27,13 @@ async function getPrepAssignments(projectId) {
     return null;
   }
 }
+
+// N-610: the Board one-pager's Goals & Actions reads. Each list settles on its own (null = that read failed, never []); `denied` = a list
+// answered 403 (Admin + Leadership only in SharePoint). Not getBusinessGoalsData: that adds the owner-candidates read the Board does not use.
+// The messages carry no row values.
+async function getPrepBoard() {
+  const L = CONFIG.BIZGOALS.LISTS;
+  const slot = (p, what) => p.catch(e => { console.warn('Prep: board ' + what + ' read failed', e && e.message); return null; });
+  const [goals, actions, updates] = await Promise.all([slot(getBusinessGoals(), 'goals'), slot(getBusinessActions(), 'actions'), slot(getBusinessGoalUpdates(), 'updates')]);
+  return { goals, actions, updates, denied: [L.GOALS, L.ACTIONS, L.UPDATES].some(wasListDenied) };
+}

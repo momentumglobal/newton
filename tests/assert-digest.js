@@ -275,12 +275,12 @@ ASSERTIONS.push(
         const prev = withState(st => { delete st.flag['52']; st.flag['51'].o = 4; st.flag['99'] = { p: '901', s: 1, c: 0, o: 0 }; });
         const r = render({}, { prev });
         const html = r.emailHtml;
-        _assertEqual(html.includes('Acme &lt;b&gt;&amp;Co &quot;x&quot; · Dev &lt;i&gt;role&lt;/i&gt;'), true, 'AC6 customer and role are present and escaped');
+        _assertEqual(html.includes('>Acme &lt;b&gt;&amp;Co &quot;x&quot; (1)</p>') && html.includes('Dev &lt;i&gt;role&lt;/i&gt; · Time to first submission'), true, 'AC6 customer line and role row are present and escaped');
         _assertEqual(/<b>|<i>|<script/.test(html), false, 'AC6 no markup from the data');
         _assertEqual(html.includes('Time to first submission: 2 days past target (7 days)'), true, 'AC6 how late, against what');
         _assertEqual(html.includes('18 days in Submitted (budget 7)') && html.includes('Low conversion'), true, 'AC6 the flagged reasons carry their days');
-        _assertEqual(html.includes('Worse · Beta · Stalled'), true, 'AC6 worse is a word');
-        _assertEqual(html.includes('New · Beta · Slow converter'), true, 'AC6 new is a word');
+        _assertEqual(html.includes('>Worse · Stalled · '), true, 'AC6 worse is a word');
+        _assertEqual(html.includes('>New · Slow converter · '), true, 'AC6 new is a word');
         _assertEqual(html.includes('Change since Tue 27 Oct'), true, 'AC5 the caption names the day compared with');
         _assertEqual(html.includes('Cleared since Tue 27 Oct: Beta · a role no longer on the list'), true, 'AC5 the cleared line: role 99 is not in today\'s reads, so it says so, with its project');
         _assertEqual(/rgba\(|display:flex/.test(html), false, 'AC6 no rgba, no flex');
@@ -298,11 +298,11 @@ ASSERTIONS.push(
         const cfg1 = _dgCfg(); cfg1.RISK.MAX_ROWS = 1;
         const c1 = render({}, { prev: withState(st => { delete st.flag['52']; }) }, cfg1);
         const f = c1.teamsText.split('\n');
-        _assertEqual(f.filter(x => x.startsWith('• ') && /Beta/.test(x)).length, 1, 'AC5 the cap shows one flagged row');
-        _assertEqual(f.some(x => x.startsWith('• New · Beta · Slow converter')), true, 'AC5 the new row that sits last in riskModel order survives the cap');
+        _assertEqual(f.filter(x => x.startsWith('• ') && /Stalled|Slow converter/.test(x)).length, 1, 'AC5 the cap shows one flagged row');
+        _assertEqual(f.some(x => x.startsWith('• New · Slow converter')), true, 'AC5 the new row that sits last in riskModel order survives the cap');
         _assertEqual(f.includes('+1 more, open Newton'), true, 'AC5 the cut is said');
         const c0 = render({}, { prev: withState(() => {}) }, cfg1);
-        _assertEqual(c0.teamsText.split('\n').filter(x => x.startsWith('• ') && /Beta/.test(x))[0].includes('Stalled'), true, 'AC5 with no changes the worst-first order stands');
+        _assertEqual(c0.teamsText.split('\n').filter(x => x.startsWith('• ') && /Stalled|Slow converter/.test(x))[0].includes('Stalled'), true, 'AC5 with no changes the worst-first order stands');
         // no earlier state
         const n = render({}, { prev: null, prevDay: '' });
         _assertEqual(n.emailHtml.includes('No earlier digest to compare with') && !/New · |Worse · |Cleared since/.test(n.emailHtml), true, 'AC5 caption, no tags, no cleared line');
@@ -372,6 +372,80 @@ ASSERTIONS.push(
           const m = model(o), b = brief(o);
           _assertEqual([m.sla.count, m.flagged.count], [(_brLine(b, 'slaBreaches') || { count: 0 }).count, (_brLine(b, 'flaggedRoles') || { count: 0 }).count], 'AC15 case ' + i);
         });
+      },
+    },
+    {
+      name: 'N-613.1 AC1-AC3/AC5/AC6/AC7 layout: note, headline lines, sub-headings, one line per customer, rows under it; the caption once; Teams in step',
+      fn: function () {
+        const C = CONFIG.EMAIL_BRAND.COLOURS;
+        const h = render({}, { prev: null, prevDay: '' }).emailHtml;
+        const order = ['>Delivery risk</p>', 'Current state · No earlier digest to compare with', '>Alert · ', '>SLA breaches</p>', '>Acme &lt;b&gt;&amp;Co &quot;x&quot; (1)</p>',
+          '>Flagged roles</p>', '>Beta (2)</p>'].map(x => h.indexOf(x));
+        _assertEqual(order.every((x, i) => x > -1 && (i === 0 || x > order[i - 1])), true, 'AC1 the card reads title, note, headline lines, SLA breaches, customer, Flagged roles, customer: ' + order.join(','));
+        _assertEqual(h.split('Current state').length - 1, 1, 'AC5 the caption is there once');
+        _assertEqual(/\(current state\)/i.test(h) && true, false, 'AC5 no caption in brackets after the line');
+        _assertEqual(h.split('No earlier digest to compare with').length - 1, 1, 'AC5 the comparison caption is there once');
+        _assertEqual(h.includes('color:' + C.muted) && !h.includes('Beta · Stalled'), true, 'AC2 the note is grey; the customer name is not repeated on its rows');
+        _assertEqual(h.split('>Beta (2)</p>').length - 1, 1, 'AC2 one line for the customer');
+        _assertEqual(render({}, { prev: withState(() => {}) }).emailHtml.includes('Current state · Change since Tue 27 Oct'), true, 'AC5 with a comparison the note says which day');
+        const bare = digestRender(brief(), { day: TODAY, baselineDay: PREV }).emailHtml;
+        _assertEqual(bare.split('Current state').length - 1 === 1 && !/\(current state\)/i.test(bare), true, 'AC5 without the risk option the caption still moves to the note');
+        const quiet = render({ roles: [], headcount: [], activity: [], stageRows: [] }, { prev: withState(() => {}) }).emailHtml;
+        _assertEqual(quiet.includes('Current state') || quiet.includes(C.muted), false, 'AC5 nothing to caption, no note');
+        const t = render({}, { prev: null, prevDay: '' }).teamsText.split('\n');
+        const iSla = t.indexOf('SLA breaches'), iFl = t.indexOf('Flagged roles');
+        _assertEqual(iSla > 0 && t[iSla - 1] === '' && t[iSla + 1] === '' && t[iSla + 2] === CUST + ' (1)' && t[iSla + 3].startsWith('• Dev <i>role</i> · Time to first submission'), true, 'AC7 Teams: sub-heading and customer line each after a blank line, rows as bullets');
+        _assertEqual(iFl > iSla && t[iFl + 2] === 'Beta (2)', true, 'AC7 Teams: flagged section');
+        _assertEqual(t.indexOf('Current state · No earlier digest to compare with') < t.findIndex(x => x.startsWith('• ')), true, 'AC7 Teams: the note comes before the lines');
+        _assertEqual(/<[a-z\/]|&amp;|&lt;|&quot;/.test(t.filter(x => !x.includes(CUST) && !x.includes(ROLE)).join('\n')), false, 'AC7 Teams has no layout markup');
+      },
+    },
+    {
+      name: 'N-613.1 AC2-AC4 grouping: customers in first-row order, counts from the full list, hire label only for a role with two rows; the cap still counts',
+      fn: function () {
+        const cfg = _dgCfg();
+        const row = (id, proj, role, hire) => ({ id, row: { projectId: proj, project: 'P' + proj, roleId: role, hireLabel: hire } });
+        const wording = (it, c, withHire) => it.id + (withHire ? '+' + it.row.hireLabel : '');
+        const A1 = row('a1', '1', 'r1', 'H1'), B1 = row('b1', '2', 'r2', 'H1'), A2 = row('a2', '1', 'r1', 'H2'), A3 = row('a3', '1', 'r3', 'H1');
+        const g = digestRiskGroups([B1, A1, A2], [A1, B1, A2, A3], wording, cfg);
+        _assertEqual(g, [{ customer: 'P2', count: 1, rows: ['b1'] }, { customer: 'P1', count: 3, rows: ['a1+H1', 'a2+H2'] }], 'AC2/AC3 order of first shown row; count from the full list; hire only where r1 has two rows');
+        _assertEqual(digestRiskGroups([A1], [A1, A2], wording, cfg)[0].rows, ['a1+H1'], 'AC4 the rule reads the full list, not the rows shown');
+        _assertEqual(digestRiskGroups([A3], [A1, A3], wording, cfg)[0].rows, ['a3'], 'AC4 one row for a role: no hire label');
+        _assertEqual(digestRiskGroups([{ id: 'x', row: { projectId: null, project: 'Other', roleId: 'r9' } }], [{ id: 'x', row: { projectId: null, project: 'Other', roleId: 'r9' } }], wording, cfg)[0].customer, 'Other', 'AC2 no project: grouped under its label');
+        const sla = model().sla.rows[0];
+        _assertEqual(typeof sla.hireLabel === 'string' && sla.hireLabel.length > 0, true, 'AC4 control: the fixture breach has a hire label');
+        const off = digestSlaRowText({ row: sla, change: '' }, CONFIG.DIGEST, false), on = digestSlaRowText({ row: sla, change: '' }, CONFIG.DIGEST, true);
+        _assertEqual([off.includes(sla.hireLabel), on.includes(' · ' + sla.hireLabel), off.includes(sla.project)], [false, true, false], 'AC4 the SLA row: hire label on request, never the customer');
+        const c1 = _dgCfg(); c1.RISK.MAX_ROWS = 1;
+        const r = render({}, { prev: null, prevDay: '' }, c1);
+        _assertEqual(r.emailHtml.includes('>Beta (2)</p>') && r.emailHtml.includes('>+1 more, open Newton</p>') && r.counts.risk === 3, true, 'AC3 the customer line counts both roles while one is shown; the cut is said');
+      },
+    },
+    {
+      name: 'N-613.1 AC8/AC16-AC18 look and width: the grey passes contrast, no hex or px in digest-logic.js, fluid up to the configured width with the Outlook ghost table, the config check',
+      fn: function () {
+        const C = CONFIG.EMAIL_BRAND.COLOURS, D = CONFIG.DIGEST;
+        const lum = hex => { const v = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 3 - 1), 16) / 255).map(x => (x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4))); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+        const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+        _assertEqual([ratio(C.muted, C.card) >= 4.5, ratio(C.muted, C.white) >= 4.5], [true, true], 'AC8 the muted grey reads on the card and on white');
+        const src = _vendorStripJsComments(ALL_SOURCES['digest-logic.js']);
+        _assertEqual([/#[0-9a-fA-F]{3,8}\b/.test(src), /\b\d+px\b/.test(src), /max-width|width=/.test(src)], [false, false, false], 'AC8/AC17 no colour, size or width written in digest-logic.js');
+        const h = render({}, { prev: null, prevDay: '' }).emailHtml;
+        const W = D.EMAIL_MAX_WIDTH;
+        _assertEqual(W, 720, 'AC17 the digest maximum');
+        _assertEqual(h.startsWith('<!--[if mso]><table role="presentation" width="' + W + '" align="center"') && h.endsWith('</table><!--[if mso]></td></tr></table><![endif]-->'), true, 'AC17 the ghost table wraps the email, once');
+        _assertEqual(h.split('<!--[if mso]>').length - 1 === 2 && h.split('<![endif]-->').length - 1 === 2, true, 'AC17 two conditional comments, both closed');
+        _assertEqual(h.includes('width="100%"') && h.includes('max-width:' + W + 'px;margin:0 auto') && !h.includes('width:600px'), true, 'AC17 the table is fluid up to the maximum, centred');
+        _assertEqual(h.split('<table').length === h.split('</table>').length, true, 'AC17 tables balance');
+        _assertEqual(h.includes('src="https://momentumglobal.github.io/newton/') && /width="169"/.test(h), true, 'AC17 the logo keeps its fixed size');
+        const plain = emailBrandHtml({ sections: ['<p>a</p>'] });
+        _assertEqual(plain.startsWith('<table role="presentation" width="600"') && !plain.includes('[if mso]') && !plain.includes('max-width:' + W), true, 'AC16 without maxWidth the kit is the fixed 600px email');
+        [0, -5, 1.5, '720', null, NaN].forEach(w => _assertEqual(emailBrandHtml({ sections: ['<p>a</p>'], maxWidth: w }), plain, 'AC16 a bad maxWidth (' + String(w) + ') changes nothing'));
+        const bad = f => { const c = _dgCfg(); f(c); let t = null; try { digestConfigCheck(c); } catch (e) { t = e; } return t; };
+        [c => { c.EMAIL_MAX_WIDTH = 559; }, c => { c.EMAIL_MAX_WIDTH = 901; }, c => { c.EMAIL_MAX_WIDTH = 720.5; }, c => { delete c.EMAIL_MAX_WIDTH; },
+          c => { c.TEXT.riskGroup = '{customer}'; }, c => { c.TEXT.riskGroup = '({n})'; }, c => { c.TEXT.subSla = ''; }, c => { c.TEXT.subFlagged = ''; }, c => { c.TEXT.riskNoteJoin = ''; },
+        ].forEach((f, i) => _assertEqual(!!bad(f), true, 'AC18 bad block #' + i + ' is refused'));
+        _assertEqual(digestConfigCheck(), true, 'AC18 the live block');
       },
     },
   );

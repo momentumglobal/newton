@@ -71,6 +71,7 @@
         const b = res['900'].breaches.find(x => x.ongoing);
         _assertEqual([r.roleId, r.metric, r.weekly, r.target, r.breachDay], ['50', 'firstSubmissionDays', false, 7, b.breachDay], 'N-613 SLA row: role, metric key, weekly flag, target, breach day (from the engine)');
         _assertEqual([typeof r.value, r.value > r.target, r.worstAvg], ['number', true, null], 'N-613 SLA row: the days so far, past the target; no weekly average for a days metric');
+        _assertEqual([typeof r.roleLabel, typeof r.hireLabel, r.title === r.roleLabel + (r.hireLabel ? ' · ' + r.hireLabel : '')], ['string', 'string', true], 'N-613.1 SLA row: the role and the hire apart; title is still the two joined');
         const roles = [Object.assign({}, FIXTURES.slaEngine.role, { RoleTitle: 'Analyst' }), { id: 51, Stage: 'Submitted', ProjectIDLookupId: 901, RoleTitle: 'Stalled' }];
         const stageRows = _brStageOpen().concat([stage(51, '2026-10-10', 'Submitted')]);
         const f = riskModel({ core: baseCore({ roles, stageRows, activity: lowConv(50) }), today: TODAY }).flagged.rows;

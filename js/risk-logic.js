@@ -71,6 +71,8 @@ function _riskSlaRows(core, projects, results, portfolio, date) {
       key: prow.projectId + ':' + r.key, projectId: prow.projectId, project: prow.name,
       title: r.roleLabel + (r.hireLabel ? ' · ' + r.hireLabel : ''), metricLabel: r.metricLabel, status: riskBreachText(r),
       // N-613: the numbers behind the sentence, for the digest's day counts and its comparison with the last send.
+      // N-613.1: the role and the hire apart (title joins them), so the digest can drop the hire label when a role has one hire.
+      roleLabel: r.roleLabel, hireLabel: r.hireLabel || '',
       roleId: r.roleId, metric: r.metric, weekly: r.metric === SLA_WEEKLY_METRIC_KEY, value: r.value, target: r.target,
       worstAvg: r.worstAvg, breachDay: r.breachDay,
     }));

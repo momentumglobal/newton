@@ -462,9 +462,9 @@ async function run() {
     eq(posts(world).length, 2, 'two rows');
     const f2 = posts(world)[1].fields;
     ok(f2.EmailHtml.includes('Change since Thu 10 Dec'), 'day 2 names the day it compares with: ' + f2.EmailHtml.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 400));
-    ok(f2.EmailHtml.includes('New · ZZQ-Acme &lt;b&gt;&amp;Co · ZZQ-Fresh'), 'the new role is tagged New');
+    ok(f2.EmailHtml.includes('New · ZZQ-Fresh') && f2.EmailHtml.includes('ZZQ-Acme &lt;b&gt;&amp;Co ('), 'the new role is tagged New, under its customer line (N-613.1)');
     ok(f2.EmailHtml.includes('Cleared since Thu 10 Dec: ZZQ-Acme &lt;b&gt;&amp;Co · ZZQ-Gone'), 'the closed role is cleared, named from today\'s reads');
-    ok(/Worse · ZZQ-Acme &lt;b&gt;&amp;Co · ZZQ-Dev/.test(f2.EmailHtml), 'the role a week further on is Worse: ' + f2.EmailHtml.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 900));
+    ok(/Worse · ZZQ-Dev/.test(f2.EmailHtml), 'the role a week further on is Worse: ' + f2.EmailHtml.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 900));
     ok(f2.TeamsText.includes('• New · ') && f2.TeamsText.includes('Cleared since Thu 10 Dec: ') && /Desktop: https:\/\/[^\s]+command-centre\.html\nPhone: https:\/\/[^\s]+mobile\.html$/.test(f2.TeamsText), 'Teams in step, ending with the two links');
     ok(/new [1-9]\d*, worse [1-9]\d*, cleared 1;/.test(r2.text), 'the log counts them: ' + r2.text);
     // the previous-state read selected the one column and asked for the baseline day's key

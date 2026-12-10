@@ -78,7 +78,15 @@ function digestDayLabel(day, cfg) {
 function _digestLineText(line, cfg) {
   if (line.state === 'unavailable') return _digestText(cfg.TEXT.unavailable, { label: line.label });
   const marker = line.state === 'ok' ? ((cfg.TEXT.markers || {})[line.severity] || '') : '';
-  return (marker ? marker + ' · ' : '') + line.text + (line.caption ? ' (' + String(line.caption).toLowerCase() + ')' : '');
+  return (marker ? marker + ' · ' : '') + line.text;
+}
+
+// A card's captions (N-613.1): the briefing lines' own captions, distinct and in line order. The email shows them once, as the card's grey
+// note, instead of in brackets at the end of each line.
+function _digestCaptions(lines) {
+  const out = [];
+  (lines || []).forEach(l => { const c = l && l.caption ? String(l.caption).trim() : ''; if (c && !out.includes(c)) out.push(c); });
+  return out;
 }
 
 // ── Risk detail (N-613) ─────────────────────────────────────────────────
@@ -174,18 +182,43 @@ function _digestTag(change, T) {
   return change === 'new' ? T.riskNew + ' · ' : (change === 'worse' ? T.riskWorse + ' · ' : '');
 }
 
-// One SLA breach row as text: customer · role · what and how late. A weekly metric (or one with no measured value) keeps the Risk
-// screen's own status sentence.
-function digestSlaRowText(item, cfg) {
+// One SLA breach row as text, the customer left out (its group names it): role [· hire] · what and how late. A weekly metric (or one
+// with no measured value) keeps the Risk screen's own status sentence. withHire = the hire label is needed to tell two rows of one role apart.
+function digestSlaRowText(item, cfg, withHire) {
   const T = cfg.TEXT, r = item.row, d = digestSlaDaysPast(r);
   const why = d === null ? r.status : _digestText(T.riskSlaDays, { metric: r.metricLabel, days: d, target: slaFormatTarget(r.target, { unit: 'days' }) });
-  return _digestTag(item.change, T) + [r.project, r.title, why].join(' · ');
+  const role = r.roleLabel === undefined ? r.title : r.roleLabel + (withHire && r.hireLabel ? ' · ' + r.hireLabel : '');
+  return _digestTag(item.change, T) + [role, why].join(' · ');
 }
 
-// One flagged role as text: customer · role · reasons (the Risk screen's own, which carry the days in stage and the budget).
+// One flagged role as text, the customer left out: role · reasons (the Risk screen's own, which carry the days in stage and the budget).
 function digestFlagRowText(item, cfg) {
   const r = item.row;
-  return _digestTag(item.change, cfg.TEXT) + [r.project, r.title, (r.reasons || []).join(', ')].join(' · ');
+  return _digestTag(item.change, cfg.TEXT) + [r.title, (r.reasons || []).join(', ')].join(' · ');
+}
+
+// The customer key of a risk row: its project, else (no project) its label.
+function _digestCustKey(row) {
+  return row.projectId === null || row.projectId === undefined ? 'other:' + row.project : String(row.projectId);
+}
+
+// Group one section's shown rows by customer (N-613.1). `shown` = the capped, ordered items; `all` = the section's full ordered list.
+// -> [{ customer, count, rows: [text] }]: customers in the order of their first shown row, rows in order inside each; count = how many
+// of `all` belong to the customer. A hire label is added only where the same role has two or more rows for that customer in `all`.
+function digestRiskGroups(shown, all, wording, cfg) {
+  const roleRows = new Map(), custRows = new Map();
+  all.forEach(it => {
+    const c = _digestCustKey(it.row), k = c + '|' + it.row.roleId;
+    roleRows.set(k, (roleRows.get(k) || 0) + 1);
+    custRows.set(c, (custRows.get(c) || 0) + 1);
+  });
+  const groups = [], byCust = new Map();
+  shown.forEach(it => {
+    const c = _digestCustKey(it.row);
+    if (!byCust.has(c)) { const g = { customer: it.row.project, count: custRows.get(c) || 0, rows: [] }; byCust.set(c, g); groups.push(g); }
+    byCust.get(c).rows.push(wording(it, cfg, roleRows.get(c + '|' + it.row.roleId) > 1));
+  });
+  return groups;
 }
 
 // The cleared items, named from today's reads (model.projects cards, roles, CONFIG.SLA.METRICS), never from the stored state.
@@ -202,20 +235,28 @@ function digestClearedTexts(diff, model, roles, cfg) {
   });
 }
 
-// The risk detail as plain text items [{ text, bullet }]: the caption, the capped SLA rows, the capped flagged rows (each followed by its
-// "+N more"), and the cleared line. [] when there is nothing to say. Pure wording; the email escapes each text, Teams prints it as is.
-function digestRiskItems(diff, model, roles, prevDay, cfg) {
+// The risk detail as plain text items [{ kind, text }], kind = note | sub | group | row | more | cleared (N-613.1): the card's note (its
+// captions, then the comparison caption), then per section its sub-heading, one group per customer with its rows, and its "+N more", then
+// the cleared line. [] when there is nothing to say. Pure wording; the email escapes each text, Teams prints it as is.
+function digestRiskItems(diff, model, roles, prevDay, cfg, captions) {
   const T = cfg.TEXT, max = cfg.RISK.MAX_ROWS, out = [];
   const rows = diff.sla.length + diff.flagged.length;
-  if (rows && !diff.comparable) out.push({ text: T.riskNoCompare, bullet: false });
-  else if (rows && diff.comparable && prevDay) out.push({ text: _digestText(T.riskCompared, { day: digestDayLabel(prevDay, cfg) }), bullet: false });
-  [[diff.sla, digestSlaRowText], [diff.flagged, digestFlagRowText]].forEach(([list, wording]) => {
+  const note = (captions || []).slice();
+  if (rows && !diff.comparable) note.push(T.riskNoCompare);
+  else if (rows && diff.comparable && prevDay) note.push(_digestText(T.riskCompared, { day: digestDayLabel(prevDay, cfg) }));
+  if (note.length) out.push({ kind: 'note', text: note.join(T.riskNoteJoin) });
+  [[diff.sla, digestSlaRowText, T.subSla], [diff.flagged, digestFlagRowText, T.subFlagged]].forEach(([list, wording, sub]) => {
+    if (!list.length) return;
     const ordered = digestRiskOrder(list);
-    ordered.slice(0, max).forEach(it => out.push({ text: wording(it, cfg), bullet: true }));
-    if (ordered.length > max) out.push({ text: _digestText(T.riskMore, { n: ordered.length - max }), bullet: false });
+    out.push({ kind: 'sub', text: sub });
+    digestRiskGroups(ordered.slice(0, max), ordered, wording, cfg).forEach(g => {
+      out.push({ kind: 'group', text: _digestText(T.riskGroup, { customer: g.customer, n: g.count }) });
+      g.rows.forEach(t => out.push({ kind: 'row', text: t }));
+    });
+    if (ordered.length > max) out.push({ kind: 'more', text: _digestText(T.riskMore, { n: ordered.length - max }) });
   });
   const cleared = digestClearedTexts(diff, model, roles, cfg);
-  if (cleared.length) out.push({ text: _digestText(T.riskCleared, { day: digestDayLabel(prevDay, cfg), items: cleared.join('; ') }), bullet: false });
+  if (cleared.length) out.push({ kind: 'cleared', text: _digestText(T.riskCleared, { day: digestDayLabel(prevDay, cfg), items: cleared.join('; ') }) });
   return out;
 }
 
@@ -230,44 +271,60 @@ function digestRender(briefing, { day, baselineDay, cfg, risk } = {}) {
   const lines = groups.reduce((a, g) => a.concat(g.lines), []);
   const clear = lines.length === 0;
   const diff = digestRiskDiff(risk ? risk.model : null, risk ? risk.prev : null, c);
-  const detail = risk ? digestRiskItems(diff, risk.model, risk.roles, risk.prevDay, c) : [];
+  // The risk group's detail: the card's note (captions + comparison) and the rest of the items. The loose card has no briefing lines, so no captions.
+  const itemsFor = (caps) => (risk ? digestRiskItems(diff, risk.model, risk.roles, risk.prevDay, c, caps) : []);
+  const split = (items, caps) => {
+    const n = items.find(x => x.kind === 'note') || (caps.length ? { kind: 'note', text: caps.join(T.riskNoteJoin) } : null);
+    return { note: n, rest: items.filter(x => x.kind !== 'note') };
+  };
+  const cardOf = g => {
+    const caps = _digestCaptions(g.lines);
+    return g.key === 'risk' ? split(itemsFor(caps), caps) : split([], caps);
+  };
+  const looseCard = split(itemsFor([]), []);
   const counts = Object.assign({}, (briefing && briefing.counts) || { needsYou: 0, risk: 0, movement: 0 },
     { unavailable: lines.filter(l => l.state === 'unavailable').length }, diff.counts);
   const subject = _digestText(clear ? T.subjectClear : T.subject, { day: dayLabel });
   const links = c.LINKS.map(l => ({ key: l.key, label: T[l.text], href: B.LOGO_BASE + l.path }));
   const btn = emailBrandButtonRow(links);
   const riskLabel = (CONFIG.BRIEFING.GROUPS.find(g => g.key === 'risk') || {}).label || '';
-  const item = x => emailBrandText(escHtml(x.text), 'item');
+  const kinds = { note: 'note', sub: 'sub', group: 'group', row: 'row', more: 'row', cleared: 'foot' };
+  const part = x => emailBrandText(escHtml(x.text), kinds[x.kind] || 'item');
   const sections = [];
   if (sinceLabel) sections.push(emailBrandText(escHtml(_digestText(T.baselineCaption, { day: sinceLabel })), 'p'));
   if (clear) {
     sections.push(emailBrandCard(emailBrandText(escHtml(T.clearBody), 'item')));
   } else {
     groups.forEach(g => {
-      sections.push(emailBrandCard(emailBrandText(escHtml(g.label), 'cardTitle') + g.lines.map(l => emailBrandText(escHtml(_digestLineText(l, c)), 'item')).join('')
-        + (g.key === 'risk' ? detail.map(item).join('') : '')));
+      const k = cardOf(g);
+      sections.push(emailBrandCard(emailBrandText(escHtml(g.label), 'cardTitle') + (k.note ? part(k.note) : '')
+        + g.lines.map(l => emailBrandText(escHtml(_digestLineText(l, c)), 'item')).join('') + k.rest.map(part).join('')));
     });
     const quiet = (briefing.clear || []).filter(Boolean);
     if (quiet.length) sections.push(emailBrandText(escHtml(CONFIG.BRIEFING.TEXT.clearHead + ': ' + quiet.join(', ')), 'p'));
   }
   // Risk detail with no risk group to sit in (nothing at risk today, but something cleared): its own card.
-  const loose = !groups.some(g => g.key === 'risk') && detail.length;
-  if (loose) sections.push(emailBrandCard(emailBrandText(escHtml(riskLabel), 'cardTitle') + detail.map(item).join('')));
+  const loose = !groups.some(g => g.key === 'risk') && (looseCard.note || looseCard.rest.length);
+  if (loose) sections.push(emailBrandCard(emailBrandText(escHtml(riskLabel), 'cardTitle') + (looseCard.note ? part(looseCard.note) : '') + looseCard.rest.map(part).join('')));
   sections.push(btn);
-  const emailHtml = emailBrandHtml({ eyebrow: T.eyebrow, headline: _digestText(T.headline, { day: dayLabel }), sections, footer: T.footer });
+  const emailHtml = emailBrandHtml({ eyebrow: T.eyebrow, headline: _digestText(T.headline, { day: dayLabel }), sections, footer: T.footer, maxWidth: c.EMAIL_MAX_WIDTH });
   const teams = [_digestText(T.teamsHead, { day: dayLabel })];
   if (sinceLabel) teams.push(_digestText(T.baselineCaption, { day: sinceLabel }));
-  const teamsDetail = detail.map(x => (x.bullet ? '• ' : '') + x.text);
+  // Teams: one line per item; a blank line before each sub-heading and customer; rows are bullets. No indent (Teams collapses it).
+  const teamsOf = items => items.reduce((a, x) => a.concat(x.kind === 'sub' || x.kind === 'group' ? ['', x.text] : [x.kind === 'row' ? '• ' + x.text : x.text]), []);
+  const teamsCard = k => (k.note ? [k.note.text] : []);
   if (clear) {
     teams.push('', T.teamsClear);
-    if (loose) teams.push('', ...teamsDetail);
+    if (loose) teams.push('', ...teamsCard(looseCard), ...teamsOf(looseCard.rest));
   } else {
     teams.push('');
     groups.forEach(g => {
+      const k = cardOf(g);
+      teams.push(...teamsCard(k));
       g.lines.forEach(l => teams.push('• ' + _digestLineText(l, c)));
-      if (g.key === 'risk') teamsDetail.forEach(t => teams.push(t));
+      teams.push(...teamsOf(k.rest));
     });
-    if (loose) teams.push('', ...teamsDetail);
+    if (loose) teams.push('', ...teamsCard(looseCard), ...teamsOf(looseCard.rest));
     const quiet = (briefing.clear || []).filter(Boolean);
     if (quiet.length) teams.push('', CONFIG.BRIEFING.TEXT.clearHead + ': ' + quiet.join(', '));
   }

@@ -15,6 +15,7 @@
 //   LINKS               the email's buttons, in order (N-613): each on CONFIG.EMAIL_BRAND.LOGO_BASE + path. desktop = the Command Centre (SLA
 //                       roll-up and project health, the same data as the digest's risk rows); phone = mobile.html (opens Today). `text` /
 //                       `teamsText` name the CONFIG.DIGEST.TEXT keys for the button label and the Teams line.
+//   EMAIL_MAX_WIDTH     the digest email's maximum width in px (N-613.1): fluid below it, centred, with an Outlook-only fixed-width wrapper.
 //   RISK                the risk detail rows (N-613): MAX_ROWS per section before "+N more"; STEP_DAYS = the whole-week step that makes a row
 //                       "worse" (days past target, days over a stage budget); PREV_TRIES = how many earlier send days are searched for a
 //                       stored RiskState to compare with.
@@ -34,6 +35,7 @@ CONFIG.DIGEST = {
     { key: 'phone',   path: 'mobile.html',         text: 'buttonPhone',   teamsText: 'teamsPhone' },
   ],
   RISK: { MAX_ROWS: 10, STEP_DAYS: 7, PREV_TRIES: 5 },
+  EMAIL_MAX_WIDTH: 720,   // N-613.1: the digest email is fluid up to this many px (the other kit emails stay at EMAIL_BRAND.WIDTH)
   DAYS_SHORT: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
   MONTHS: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
   TEXT: {
@@ -55,6 +57,10 @@ CONFIG.DIGEST = {
     riskCompared:    'Change since {day}',
     riskNoCompare:   'No earlier digest to compare with',
     riskGone:        'a role no longer on the list',
+    subSla:          'SLA breaches',
+    subFlagged:      'Flagged roles',
+    riskGroup:       '{customer} ({n})',
+    riskNoteJoin:    ' · ',
     footer:          'Newton · Momentum Global · Sent to you only',
     teamsHead:       'Newton morning briefing · {day}',
     teamsClear:      'Nothing needs you this morning.',
@@ -74,6 +80,7 @@ function digestConfigCheck(cfg = CONFIG.DIGEST) {
   if (!R || !Number.isInteger(R.MAX_ROWS) || R.MAX_ROWS < 1 || R.MAX_ROWS > 50) throw new Error('DIGEST.RISK.MAX_ROWS must be an integer from 1 to 50');
   if (!Number.isInteger(R.STEP_DAYS) || R.STEP_DAYS < 1 || R.STEP_DAYS > 31) throw new Error('DIGEST.RISK.STEP_DAYS must be an integer from 1 to 31');
   if (!Number.isInteger(R.PREV_TRIES) || R.PREV_TRIES < 1 || R.PREV_TRIES > 10) throw new Error('DIGEST.RISK.PREV_TRIES must be an integer from 1 to 10');
+  if (!Number.isInteger(cfg.EMAIL_MAX_WIDTH) || cfg.EMAIL_MAX_WIDTH < 560 || cfg.EMAIL_MAX_WIDTH > 900) throw new Error('DIGEST.EMAIL_MAX_WIDTH must be an integer from 560 to 900');
   const links = cfg.LINKS;
   if (!Array.isArray(links) || links.length !== 2 || links[0].key !== 'desktop' || links[1].key !== 'phone' ||
       !links.every(l => typeof l.path === 'string' && /\.html$/.test(l.path) && l.text && l.teamsText)) {
@@ -93,14 +100,14 @@ function digestConfigCheck(cfg = CONFIG.DIGEST) {
   });
   if (typeof T.baselineCaption !== 'string' || !T.baselineCaption.includes('{day}')) throw new Error('DIGEST.TEXT.baselineCaption needs {day}');
   if (typeof T.unavailable !== 'string' || !T.unavailable.includes('{label}')) throw new Error('DIGEST.TEXT.unavailable needs {label}');
-  ['eyebrow', 'clearBody', 'footer', 'teamsClear', 'riskNew', 'riskWorse', 'riskGone', 'riskNoCompare'].forEach(k => {
+  ['eyebrow', 'clearBody', 'footer', 'teamsClear', 'riskNew', 'riskWorse', 'riskGone', 'riskNoCompare', 'subSla', 'subFlagged', 'riskNoteJoin'].forEach(k => {
     if (typeof T[k] !== 'string' || !T[k]) throw new Error('DIGEST.TEXT.' + k + ' is required');
   });
   links.forEach(l => {
     if (typeof T[l.text] !== 'string' || !T[l.text]) throw new Error('DIGEST.TEXT.' + l.text + ' is required');
     if (typeof T[l.teamsText] !== 'string' || !T[l.teamsText].includes('{url}')) throw new Error('DIGEST.TEXT.' + l.teamsText + ' needs {url}');
   });
-  const need = { riskSlaDays: ['{metric}', '{days}', '{target}'], riskMore: ['{n}'], riskCleared: ['{day}', '{items}'], riskCompared: ['{day}'] };
+  const need = { riskSlaDays: ['{metric}', '{days}', '{target}'], riskMore: ['{n}'], riskCleared: ['{day}', '{items}'], riskCompared: ['{day}'], riskGroup: ['{customer}', '{n}'] };
   Object.keys(need).forEach(k => {
     if (typeof T[k] !== 'string' || !need[k].every(ph => T[k].includes(ph))) throw new Error('DIGEST.TEXT.' + k + ' needs ' + need[k].join(' '));
   });

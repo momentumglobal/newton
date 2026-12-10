@@ -213,7 +213,7 @@ ASSERTIONS.push(
     },
   },
   {
-    name: 'N-604 AC14 wiring: three files on reporting.html and index.html in order, nowhere else; one start call each; no reminder written here',
+    name: 'N-604 AC14 wiring: three files on reporting.html and index.html in order, the two pure ones also on mobile.html (N-599), nowhere else; one start call each; no reminder written here',
     fn: function () {
       if (typeof ALL_HTML === 'undefined' || typeof ALL_SOURCES === 'undefined') _skip('AC14 source checks need the filesystem (node tests/run.js)');
       const files = ['activity-reminder-config.js', 'activity-reminder.js', 'api-activity-reminder.js'];
@@ -225,6 +225,11 @@ ASSERTIONS.push(
           _assertEqual(mine, files, 'AC14 ' + f + ' loads the three files in order');
           _assertEqual(l.indexOf('notifications.js') >= 0 && l.indexOf('notifications.js') < l.indexOf(files[0]), true, 'AC14 ' + f + ': after notifications.js');
           _assertEqual(l.indexOf(files[0]) < l.indexOf(files[1]) && l.indexOf(files[1]) < l.indexOf(files[2]), true, 'AC14 ' + f + ': config, logic, api');
+        } else if (f === 'mobile.html') {
+          // N-599: the nudge send reuses the pure rules, so mobile.html loads the config and the rules, in order, before the nudge files. It never
+          // loads api-activity-reminder.js: the mobile app starts no clear and writes no reminder.
+          _assertEqual(mine, files.slice(0, 2), 'AC14 ' + f + ' loads only the config and the pure rules (N-599), in order');
+          _assertEqual(l.indexOf(files[1]) < l.indexOf('nudge-config.js'), true, 'AC14 ' + f + ': before the nudge files');
         } else {
           _assertEqual(mine, [], 'AC14 ' + f + ' does not load them');
         }

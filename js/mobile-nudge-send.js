@@ -50,17 +50,23 @@ function _mNsRow(st, personId) {
 }
 
 // One person: their roster row, the active templates filled for them (blocked ones say why). -> { row, today, list } or { error }.
+// Never throws: anything unexpected becomes { error } so the screen ends on its Retry error, not on the loading skeleton.
 async function _mNsPrepare(personId) {
-  const st = await _mNsRoster();
-  if (!st) return { error: _mNsT('peopleError') };
-  const row = _mNsRow(st, personId);
-  if (!row) return { error: _mNsT('notFound') };
-  let templates;
-  try { templates = await getNudgeTemplates(); } catch (e) { return { error: (e && e.message) || CONFIG.NUDGE.TEXT.loadError }; }
-  const today = localDayISO();
-  const missing = row.group === 'tp' ? await getNudgeMissing(row.email, nudgeWeek(today)) : null;
-  const ctx = nudgeContext({ row, sender: getCurrentUser(), missing, today });
-  return { row, today, list: nudgePickList({ templates, ctx }) };
+  try {
+    const st = await _mNsRoster();
+    if (!st) return { error: _mNsT('peopleError') };
+    const row = _mNsRow(st, personId);
+    if (!row) return { error: _mNsT('notFound') };
+    let templates;
+    try { templates = await getNudgeTemplates(); } catch (e) { return { error: (e && e.message) || CONFIG.NUDGE.TEXT.loadError }; }
+    const today = localDayISO();
+    const missing = row.group === 'tp' ? await getNudgeMissing(row.email, nudgeWeek(today)) : null;
+    const ctx = nudgeContext({ row, sender: getCurrentUser(), missing, today });
+    return { row, today, list: nudgePickList({ templates, ctx }) };
+  } catch (e) {
+    console.warn('Nudge: could not prepare the message', e && e.message);
+    return { error: _mNsT('prepareError') };
+  }
 }
 
 // === Step 1: the person list ===

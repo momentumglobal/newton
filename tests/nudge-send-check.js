@@ -91,6 +91,44 @@ function makeAuth(o = {}) {
   return sb;
 }
 
+// ---- the screens (N-599 fix 1: the template list hung on the skeleton on the real page) ----
+// Loads the files the nudge screens need, but ONLY those mobile.html actually lists (parsed from its <script> tags), so a script missing from
+// the shell is missing here too. Everything else the screens call (the shell helpers, Team's roster, Graph reads) is stubbed.
+const MOBILE_HTML = fs.readFileSync(path.join(__dirname, '..', 'mobile.html'), 'utf8');
+const SCREEN_FILES = ['config.js', 'utils.js', 'headcount.js', 'graph-client.js', 'api.js', 'permissions.js', 'activity-reminder-config.js', 'activity-reminder.js',
+  'nudge-config.js', 'nudge-logic.js', 'api-nudge.js', 'mobile-nudge-send.js'];
+function makeScreens(o = {}) {
+  const html = o.html || MOBILE_HTML;
+  const listed = [...html.matchAll(/<script src="js\/([\w.-]+)"/g)].map(m => m[1]);
+  const files = SCREEN_FILES.filter(f => listed.includes(f));
+  const rows = [
+    { personId: '6', name: 'Declan Test', email: 'declan@x.com', level: 'STP', group: 'tp', roles: { state: 'ok', health: { total: 6, flagged: 2 } }, pdp: { state: 'none' }, onboarding: { state: 'none' } },
+    { personId: '8', name: 'Dana Test', email: 'dana@x.com', level: 'DM', group: 'dm', roles: { state: 'none' }, pdp: { state: 'none' }, onboarding: { state: 'none' } },
+  ];
+  const mkEl = () => ({ innerHTML: '', className: '', isConnected: false, appendChild(c) { c.isConnected = true; this.child = c; }, querySelector() { return null; } });
+  const sb = { console: { log() {}, warn() {}, error() {}, debug() {}, info() {} }, navigator: { userAgent: 'test-agent' }, setTimeout, clearTimeout, AbortController,
+    document: { createElement: mkEl }, registerActions() {} };
+  loadInto(sb, files);
+  const T = sb.CONFIG.NUDGE.TEXT;
+  Object.assign(sb, {
+    act: (n, ...a) => ` data-act="${n}" data-args="${a.join(',')}"`,
+    mobileSkeletonBlock: () => 'SKELETON',
+    mobilePageError: (m) => 'ERROR:' + m,
+    mobileEmptyState: (m) => 'EMPTY:' + m,
+    mobileOpenDetail() {},
+    _mTeamEnsure: async () => ({ model: { state: 'ok', groups: [{ label: 'Talent Partners', rows }] } }),
+    _mTeamEnsureHalves: async () => {},
+    getItems: async (l) => { if (o.templatesThrow && l === 'NudgeTemplates') throw new Error('denied'); return l === 'NudgeTemplates' ? [{ id: 5, Title: 'Thanks / well done', Body: 'Hi {firstName}, thanks. {senderFirstName}', IsActive: true }, { id: 1, Title: 'Weekly', Body: 'Hi {firstName} {missingRoleCount}', IsActive: true }] : []; },
+    wasListDenied: () => false,
+    getAllRoles: async () => [], getWeeklyActivityForWeek: async () => [],
+    getCurrentUser: () => ({ email: 'chris@x.com', name: 'Chris Friend' }),
+    localDayISO: () => TODAY,
+  });
+  sb.__T = T;
+  sb.__render = async (fn, ...args) => { const c = mkEl(); await sb[fn](c, ...args); return c.child ? c.child.innerHTML : c.innerHTML; };
+  return sb;
+}
+
 async function run() {
   const results = [];
   async function check(name, fn) {
@@ -205,6 +243,31 @@ async function run() {
     a = makeAuth();
     await a.nudgeAuthReturn();
     eq(a.__seen.calls, ['init', 'handle'], 'return');
+  });
+
+
+  await check('AC12/AC13 screens - the template list and the preview render for a TP and a DM through the files mobile.html really loads (never the skeleton)', async () => {
+    const sb = makeScreens();
+    let h = await sb.__render('mobileNudgeTemplates', '6');
+    eq([h.includes('SKELETON'), h.includes('ERROR:'), h.includes('Thanks / well done'), h.includes('data-act="mobileNudgeTemplate"')], [false, false, true, true], 'TP template list');
+    eq(h.includes('Weekly'), true, 'the weekly-activity template is listed for a TP');
+    h = await sb.__render('mobileNudgeTemplates', '8');
+    eq([h.includes('SKELETON'), h.includes('ERROR:'), h.includes('Thanks / well done'), h.includes('m-nudge-off')], [false, false, true, true], 'DM template list: Thanks open, the weekly template greyed');
+    h = await sb.__render('mobileNudgePreview', '6', '5');
+    eq([h.includes('SKELETON'), h.includes('ERROR:'), h.includes('Hi Declan, thanks. Chris'), h.includes('m-nudge-send-actions')], [false, false, true, true], 'TP preview');
+  });
+
+  await check('AC12 screens - a missing dependency or a failing read ends on the Retry error, never on the loading skeleton', async () => {
+    // Positive control: the same screen with the two Activity Reminder scripts taken out of mobile.html's list must fail loudly for a TP.
+    const noAr = MOBILE_HTML.replace(/\s*<script src="js\/activity-reminder(-config)?\.js"[^>]*><\/script>/g, '');
+    eq(noAr === MOBILE_HTML, false, 'control: the mutation changed mobile.html');
+    const broken = makeScreens({ html: noAr });
+    let h = await broken.__render('mobileNudgeTemplates', '6');
+    eq([h.includes('SKELETON'), h.includes('ERROR:' + broken.__T.prepareError)], [false, true], 'a TP with activity-reminder.js not loaded: the Retry error');
+    h = await makeScreens({ templatesThrow: true }).__render('mobileNudgeTemplates', '6');
+    eq([h.includes('SKELETON'), h.includes('ERROR:')], [false, true], 'templates unreadable: the Retry error');
+    h = await makeScreens({ templatesThrow: true }).__render('mobileNudgePreview', '6', '5');
+    eq([h.includes('SKELETON'), h.includes('ERROR:')], [false, true], 'preview with templates unreadable: the Retry error');
   });
 
   return results;

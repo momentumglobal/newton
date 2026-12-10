@@ -50,6 +50,7 @@ CONFIG.NUDGE = {
     newButton:      'New template',
     empty:          'No templates yet. Add one.',
     loadError:      'Could not load nudge templates.',
+    prepareError:   'Could not get this message ready.',
     denied:         'No access to nudge templates. Check the list permissions in SharePoint.',
     pending:        'Loading templates...',
     activeChip:     'Active',

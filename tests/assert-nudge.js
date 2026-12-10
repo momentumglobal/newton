@@ -308,12 +308,44 @@
         _assertEqual((ui.match(/sendNudge\(/g) || []).length, 1, 'one send call site');
         _assertEqual(/nudgeHtml\(t\.text\)/.test(ui) && /expectText: v\.text/.test(ui), true, 'the preview shows nudgeHtml of the text that sendNudge is then asked to match');
         _assertEqual(/nudgeHtml\(/.test(code('mobile-nudge.js')), true, 'the editor preview shows the message as Teams will');
-        const shell = ALL_SOURCES['../mobile.html'] || ALL_SOURCES['mobile.html'] || null;
-        if (shell) {
-          const order = [...shell.matchAll(/<script src="js\/([\w.-]+)"/g)].map(x => x[1]);
-          const at = f => order.indexOf(f);
-          _assertEqual([at('nudge-logic.js') < at('nudge-auth.js'), at('nudge-auth.js') < at('api-nudge.js'), at('mobile-team.js') < at('mobile-nudge-send.js'), at('mobile-nudge.js') < at('mobile-nudge-send.js'), at('mobile-nudge-send.js') < at('mobile-actions.js')], [true, true, true, true, true], 'mobile.html script order');
-        }
+        const shell = ALL_HTML['mobile.html'];
+        _assertEqual(typeof shell, 'string', 'mobile.html is read (this check must not pass by skipping)');
+        const order = [...shell.matchAll(/<script src="js\/([\w.-]+)"/g)].map(x => x[1]);
+        const at = f => order.indexOf(f);
+        _assertEqual([at('nudge-logic.js') < at('nudge-auth.js'), at('nudge-auth.js') < at('api-nudge.js'), at('mobile-team.js') < at('mobile-nudge-send.js'), at('mobile-nudge.js') < at('mobile-nudge-send.js'), at('mobile-nudge-send.js') < at('mobile-actions.js')], [true, true, true, true, true], 'mobile.html script order');
+        _assertEqual([at('config.js') < at('activity-reminder-config.js'), at('activity-reminder-config.js') < at('activity-reminder.js'), at('activity-reminder.js') < at('nudge-config.js'), at('activity-reminder.js') > -1], [true, true, true, true], 'the Activity Reminder rules the nudge reuses load on mobile.html, before the nudge files');
+        const ret = ALL_HTML['nudge-return.html'];
+        _assertEqual(typeof ret, 'string', 'nudge-return.html is read');
+        _assertEqual([...ret.matchAll(/<script src="js\/([\w./-]+)"/g)].map(x => x[1]), ['diag-buffer.js', 'frame-guard.js', 'vendor/msal-browser-5.24.0.min.js', 'config.js', 'nudge-config.js', 'nudge-auth.js', 'nudge-return.js'], 'nudge-return.html loads only the sign-in files');
+        _assertEqual(/<script(?![^>]*\bsrc=)/.test(ret), false, 'nudge-return.html has no inline script');
+      },
+    },
+    {
+      name: 'N-599 fix: every function the nudge files call from another js file is loaded on mobile.html (a script missing from the shell is invisible to the one-sandbox suite)',
+      fn: function () {
+        if (typeof ALL_SOURCES === 'undefined') _skip('Source scan needs filesystem access — runs under node tests/run.js, not in the browser runner.');
+        const NUDGE_FILES = ['nudge-logic.js', 'api-nudge.js', 'nudge-auth.js', 'mobile-nudge.js', 'mobile-nudge-send.js'];
+        const defs = {};   // top-level function name -> the js files that declare it
+        Object.keys(ALL_SOURCES).forEach(f => {
+          for (const m of code(f).matchAll(/^(?:async\s+)?function\s+([A-Za-z_$][\w$]*)\s*\(/gm)) (defs[m[1]] = defs[m[1]] || []).push(f);
+        });
+        const unloaded = (html) => {
+          const loaded = new Set([...html.matchAll(/<script src="js\/([\w.-]+)"/g)].map(m => m[1]));
+          const out = [];
+          NUDGE_FILES.forEach(f => {
+            const called = new Set([...code(f).matchAll(/(?<![.\w$])([A-Za-z_$][\w$]*)\s*\(/g)].map(m => m[1]));
+            called.forEach(n => {
+              const where = (defs[n] || []).filter(d => d !== f);
+              if (where.length && !(defs[n] || []).includes(f) && !where.some(d => loaded.has(d))) out.push(f + ' calls ' + n + ' (' + where[0] + ')');
+            });
+          });
+          return out.sort();
+        };
+        _assertEqual(unloaded(ALL_HTML['mobile.html']), [], 'every cross-file function the nudge files call is defined in a file mobile.html loads');
+        const noAr = ALL_HTML['mobile.html'].replace(/\s*<script src="js\/activity-reminder(-config)?\.js"[^>]*><\/script>/g, '');
+        _assertEqual(noAr === ALL_HTML['mobile.html'], false, 'control: the mutation changed mobile.html');
+        const hit = unloaded(noAr);
+        _assertEqual(hit.some(x => /activityReminderPlan/.test(x)) && hit.some(x => /activityReminderWeekLabel/.test(x)), true, 'control: without the Activity Reminder scripts the scan names activityReminderPlan and activityReminderWeekLabel');
       },
     }
   );

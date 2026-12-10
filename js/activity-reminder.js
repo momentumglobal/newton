@@ -3,7 +3,7 @@
 // No DOM, no network, nothing runs at load. Depends on config.js and activity-reminder-config.js (CONFIG.ACTIVITY_REMINDER,
 // CONFIG.SLA.ENGINE.activeWeekBand, CONFIG.ROLE_STAGES), api.js (tpList) and utils.js (spDateIn, addDaysISO, sundayOnOrAfterISO,
 // getISOWeek),
-// all called at run time only. Loaded on reporting.html and index.html after activity-reminder-config.js, and by the Friday
+// all called at run time only. Loaded on reporting.html, index.html and mobile.html (N-599, the nudge send) after activity-reminder-config.js, and by the Friday
 // worker (N-605), which passes the same plain arrays. Reads, writes and clearing live in api-activity-reminder.js; this file
 // only decides who is missing what. Pattern: pdp-reminders.js, onboarding-reminders.js.
 //

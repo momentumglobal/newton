@@ -3,7 +3,8 @@
 // scorecard, onboarding and open-role blocks are the Team person detail (teamPersonDetail, N-595) unchanged; weekly sums use
 // WEEKLY_COUNT_FIELDS, the email match tpMatches, the window addDaysISO / sundayOnOrAfterISO / weeksAgoDay.
 // Needs, at call time: team-logic.js (teamPersonDetail and its _teamDate / _teamDay), weekly-activity-logic.js, headcount.js
-// (headcountRoleLabel), api.js (tpMatches), utils.js, prep-config.js.
+// (headcountRoleLabel), api.js (tpMatches), utils.js, prep-config.js. The Project one-pager (N-609) also needs risk-logic.js
+// (riskProjectDetail) and project-team.js (ptSortTeam, ptMemberStatus, isLeadDmAssignment).
 //
 // Slot states, as Team (N-138): `undefined` = still loading ('pending'), `null` = the read failed ('unavailable'), never a zero.
 // 'hidden' = the block is off for this person (PDP gate off); 'na' = the block does not apply (a DM has no weekly activity).
@@ -94,6 +95,61 @@ function prepOneToOne({ detail, goals, activity, stageHistory, today } = {}) {
         weeks: prepRecentActivity({ activity, personEmail: detail.row.email, group: detail.group, today }),
         moves: prepStageMoves({ stageHistory, roles: roleRows, today }),
       },
+    },
+  };
+}
+
+// === Project one-pager (N-609 / MOB-6b) ===
+// Counts, RAG, SLA metrics, breach and flagged rows are riskProjectDetail (N-594) unchanged; the team rows are the Project Team rules in
+// project-team.js. Owned here: selection, ordering and one-line shape. `riskModel` = riskModel() result (null = the read failed, undefined
+// = still loading).
+
+// The Prep > Project list: the Risk project cards, worst first (Risk's own order), quiet ones (no open roles and SLA not rated) left out.
+// -> { state: 'pending' | 'unavailable' } | { state: 'ok', rows: [{ projectId, name, healthRag, slaRag, open, flagged, ongoingBreaches }] }
+function prepProjectRows(riskModel) {
+  if (riskModel === undefined) return { state: 'pending' };
+  if (!riskModel || !riskModel.projects || riskModel.projects.state !== 'ok') return { state: 'unavailable' };
+  return { state: 'ok', rows: riskModel.projects.rows.filter(c => !c.quiet).map(c => ({
+    projectId: c.projectId, name: c.name, healthRag: c.healthRag, slaRag: c.slaRag, open: c.open, flagged: c.flagged, ongoingBreaches: c.ongoingBreaches,
+  })) };
+}
+
+// The project's current and upcoming team, Lead DM first, then ptSortTeam order (bench rows are dropped by ptSortTeam; forecast and ended
+// are dropped here). A row with no usable ProjectID never matches. -> { state: 'unavailable' } | { state: 'ok', rows: [{ name, level, leadDm, status, startsOn }] }
+function prepProjectTeam({ assignments, projectId, today } = {}) {
+  if (!Array.isArray(assignments)) return { state: 'unavailable' };
+  const day = today || localDayISO();
+  const id = String(projectId);
+  const mine = assignments.filter(a => a && a.ProjectID !== null && a.ProjectID !== undefined && String(a.ProjectID) === id);
+  const rows = ptSortTeam(mine, day).filter(a => { const st = ptMemberStatus(a, day); return st === 'current' || st === 'upcoming'; })
+    .map(a => ({ name: String(a.EmployeeName || '').trim(), level: String(a.Level || '').trim(), leadDm: isLeadDmAssignment(a),
+      status: ptMemberStatus(a, day), startsOn: ptMemberStatus(a, day) === 'upcoming' ? spDateIn(a.StartDate) || '' : '' }));
+  return { state: 'ok', rows: rows.filter(r => r.leadDm).concat(rows.filter(r => !r.leadDm)) };
+}
+
+// The Pipeline block: the Risk card's open / flagged / behind (not recomputed) and the open roles counted per stage in CONFIG.ROLE_STAGES order.
+function prepProjectPipeline(core, card) {
+  const id = String(card.projectId);
+  const counts = new Map();
+  ((core && core.roles) || []).forEach(r => {
+    if (String(projectIdForRole(r)) === id && isOpenPipelineStage(r.Stage)) counts.set(r.Stage, (counts.get(r.Stage) || 0) + 1);
+  });
+  return { open: card.open, flagged: card.flagged, behind: card.behind,
+    stages: CONFIG.ROLE_STAGES.filter(s => counts.has(s)).map(s => ({ stage: s, n: counts.get(s) })) };
+}
+
+// The Project one-pager. null when the project is not on the Risk list. blocks = { pipeline, sla, risks, team }; `team` is pending while
+// `assignments` is undefined. -> null | { header: { name, healthRag, slaRag }, blocks }
+function prepProject({ model, core, projectId, assignments, today } = {}) {
+  const d = riskProjectDetail(model, core, projectId, today);
+  if (!d) return null;
+  return {
+    header: { name: d.name, healthRag: d.card.healthRag, slaRag: d.slaRag },
+    blocks: {
+      pipeline: prepProjectPipeline(core, d.card),
+      sla: { hasTargets: d.hasTargets, metrics: d.metrics, gapNotes: d.gapNotes },
+      risks: { breaches: d.breachRows.filter(r => r.ongoing), flagged: d.flaggedRows },
+      team: assignments === undefined ? { state: 'pending' } : prepProjectTeam({ assignments, projectId, today: (model && model.asOf) || today }),
     },
   };
 }

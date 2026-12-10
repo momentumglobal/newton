@@ -178,7 +178,8 @@ function _mRiskDetailHtml(st) {
   const counts = c.open ? T.cardCounts.replace('{open}', c.open).replace('{flagged}', c.flagged).replace('{behind}', c.behind) : T.noOpenRoles;
   let html = `<div class="m-risk-head"><div class="m-risk-head-name">${escHtml(d.name)}</div>` +
     `<div class="m-risk-meta">${escHtml(counts)}</div>` +
-    `<div class="m-risk-meta">${_mRiskRagHtml(c.healthRag, T.cardHealth)} · ${_mRiskRagHtml(d.slaRag, T.cardSla)}</div></div>`;
+    `<div class="m-risk-meta">${_mRiskRagHtml(c.healthRag, T.cardHealth)} · ${_mRiskRagHtml(d.slaRag, T.cardSla)}</div>` +
+    `<button class="m-btn-secondary m-team-more"${act('mobilePrepOpen', 'project', d.projectId)}>${escHtml(CONFIG.PREP.TEXT.openFromRisk)}</button></div>`;
   html += _mRiskDetailSub(T.detailSla);
   html += d.hasTargets ? d.metrics.map(_mRiskMetricHtml).join('') : _mRiskQuiet(T.slaNoTargets);
   if (d.gapNotes && d.gapNotes.length) html += d.gapNotes.map(n => _mRiskQuiet(n)).join('');

@@ -16,3 +16,14 @@ async function getPrepGoals(personId, year) {
     return null;
   }
 }
+
+// N-609: one project's Assignments rows (ProjectID is indexed, N-361); the Project one-pager's team block. null when the read fails, never [].
+// The message carries no names.
+async function getPrepAssignments(projectId) {
+  try {
+    return await getAssignments({ projectId });
+  } catch (e) {
+    console.warn('Prep: project team read failed', e && e.message);
+    return null;
+  }
+}

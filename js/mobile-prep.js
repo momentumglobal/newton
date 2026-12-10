@@ -4,13 +4,16 @@
 // _mTeamEnsureHalves in mobile-team.js, which loads first) and draws its blocks with Team's own section helpers, so there is one
 // implementation of each. mobile-shell-logic.js already names mobileRenderPrep / mobileRefreshPrep; each fills the container it is handed.
 // Every render appends its own wrapper node and every late paint targets that node: a paint that arrives after the container was handed
-// to another screen finds its wrapper detached (or replaced) and does nothing. Nothing is written. Only the 1:1 one-pager exists here;
-// the Project (N-609) and Board (N-610) one-pagers add their own functions and flip CONFIG.PREP.SECTIONS[].ready.
+// to another screen finds its wrapper detached (or replaced) and does nothing. Nothing is written. The 1:1 (N-596) and Project (N-609)
+// one-pagers live here; the Board one-pager (N-610) adds its own functions and flips CONFIG.PREP.SECTIONS[].ready. The Project one-pager
+// shares Risk's loaded state (_mRiskEnsure, mobile-risk.js, which loads first) and draws Risk's own metric and row helpers.
 
-let _mPrepState = null;   // { listEl, detailEl, detailId, goals: Map(personId -> rows | null), expanded: Set }
+// { listEl, detailEl, detailId, goals: Map(personId -> rows | null), expanded: Set,
+//   risk: undefined (pending) | null (failed) | Risk state, projEl, projId, assignments: Map(projectId -> rows | null) }
+let _mPrepState = null;
 
 function _mPrep() {
-  if (!_mPrepState) _mPrepState = { listEl: null, detailEl: null, detailId: '', goals: new Map(), expanded: new Set() };
+  if (!_mPrepState) _mPrepState = { listEl: null, detailEl: null, detailId: '', goals: new Map(), expanded: new Set(), risk: undefined, projEl: null, projId: '', assignments: new Map() };
   return _mPrepState;
 }
 
@@ -43,7 +46,27 @@ function _mPrepSoonHtml(s) {
     `<span class="m-team-meta">${escHtml(T.soon.replace('{task}', s.task))}</span></span></div>`;
 }
 
+function _mPrepProjectRowHtml(r) {
+  const T = CONFIG.PREP.TEXT;
+  const rag = _mRiskRagHtml(r.healthRag, T.projectRag.health) + ' · ' + _mRiskRagHtml(r.slaRag, T.projectRag.sla);
+  return `<button class="m-risk-row"${act('mobilePrepOpen', 'project', r.projectId)}><span class="m-risk-main"><span class="m-risk-title">${escHtml(r.name)}</span>` +
+    `<span class="m-risk-meta">${escHtml(T.projectCounts.replace('{open}', r.open).replace('{flagged}', r.flagged))}</span>` +
+    `<span class="m-risk-meta">${rag}</span></span>${_MRISK_CHEV}</button>`;
+}
+
+// The Project section: Risk's loaded state is the source, so it can still be loading (or have failed) while the 1:1 section is painted.
+function _mPrepProjectSectionHtml(s) {
+  const T = CONFIG.PREP.TEXT;
+  const risk = _mPrep().risk;
+  const p = prepProjectRows(risk === undefined ? undefined : (risk ? risk.model : null));
+  const head = `<div class="m-section-header">${escHtml(s.label)}</div>`;
+  if (p.state === 'pending') return head + _mTeamQuiet(T.projectPending);
+  if (p.state === 'unavailable') return head + _mTeamQuiet(T.projectsUnavailable);
+  return head + (p.rows.length ? p.rows.map(_mPrepProjectRowHtml).join('') : _mTeamQuiet(T.projectEmpty));
+}
+
 function _mPrepSectionHtml(s) {
+  if (s.key === 'project' && s.ready) return _mPrepProjectSectionHtml(s);
   let html = `<div class="m-section-header">${escHtml(s.label)}</div>`;
   if (!s.ready) return html + _mPrepSoonHtml(s);
   if (!s.rows.length) return html + _mTeamQuiet(CONFIG.PREP.TEXT.oneToOneEmpty);
@@ -142,6 +165,62 @@ function _mPrepDetailHtml(st) {
   return html;
 }
 
+// === Project one-pager (N-609) ===
+
+function _mPrepPipelineSection(p) {
+  const T = CONFIG.PREP.TEXT;
+  if (!p.open) return _mTeamQuiet(T.noOpenRoles);
+  return _mTeamFact(T.pipelineCounts.replace('{open}', p.open).replace('{flagged}', p.flagged).replace('{behind}', p.behind)) +
+    p.stages.map(x => _mPrepCard(T.stageLine.replace('{stage}', x.stage).replace('{n}', x.n), '')).join('');
+}
+
+function _mPrepSlaSection(b) {
+  const T = CONFIG.PREP.TEXT;
+  let html = b.hasTargets ? b.metrics.map(_mRiskMetricHtml).join('') : _mTeamQuiet(T.slaNoTargets);
+  if (b.gapNotes && b.gapNotes.length) html += b.gapNotes.map(n => _mTeamQuiet(n)).join('');
+  return html;
+}
+
+function _mPrepRisksSection(b) {
+  const T = CONFIG.PREP.TEXT, C = CONFIG.PREP.CAPS;
+  return `<div class="m-prep-group">${escHtml(T.breachesTitle)}</div>` +
+    (b.breaches.length ? _mPrepCapped('p:breaches', b.breaches, C.BREACHES, r => _mRiskRowHtml(r.title, [escHtml(r.metricLabel), escHtml(r.status)], null)) : _mTeamQuiet(T.noBreaches)) +
+    `<div class="m-prep-group">${escHtml(T.flaggedTitle)}</div>` +
+    (b.flagged.length ? _mPrepCapped('p:flagged', b.flagged, C.FLAGGED, r => _mRiskRowHtml(r.title, [escHtml(r.reasons.join(' · '))], null)) : _mTeamQuiet(T.noFlagged));
+}
+
+function _mPrepMemberRow(m) {
+  const T = CONFIG.PREP.TEXT;
+  const meta = [m.level, m.leadDm ? T.leadDm : '', m.startsOn ? T.startsOn.replace('{date}', m.startsOn) : ''].filter(Boolean).join(' · ');
+  return _mPrepCard(m.name, meta);
+}
+
+function _mPrepTeamSection(b) {
+  const T = CONFIG.PREP.TEXT;
+  if (b.state === 'pending') return _mTeamQuiet(T.pending);
+  if (b.state === 'unavailable') return _mTeamQuiet(T.teamUnavailable);
+  return b.rows.length ? _mPrepCapped('p:team', b.rows, CONFIG.PREP.CAPS.TEAM, _mPrepMemberRow) : _mTeamQuiet(T.noTeam);
+}
+
+function _mPrepProjectHtml(rs) {
+  const T = CONFIG.PREP.TEXT;
+  const ps = _mPrep();
+  const o = prepProject({ model: rs.model, core: rs.core, projectId: ps.projId, today: rs.model.asOf,
+    assignments: ps.assignments.has(ps.projId) ? ps.assignments.get(ps.projId) : undefined });
+  if (!o) return _mTeamQuiet(T.projectNotFound);
+  const S = T.projectSections;
+  const head = `<div class="m-risk-head"><div class="m-risk-head-name">${escHtml(o.header.name)}</div>` +
+    `<div class="m-risk-meta">${_mRiskRagHtml(o.header.healthRag, T.projectRag.health)} · ${_mRiskRagHtml(o.header.slaRag, T.projectRag.sla)}</div></div>`;
+  return head + _mTeamSub(S.pipeline) + _mPrepPipelineSection(o.blocks.pipeline) + _mTeamSub(S.sla) + _mPrepSlaSection(o.blocks.sla) +
+    _mTeamSub(S.risks) + _mPrepRisksSection(o.blocks.risks) + _mTeamSub(S.team) + _mPrepTeamSection(o.blocks.team);
+}
+
+function _mPrepPaintProject(rs, wrap) {
+  const ps = _mPrep();
+  if (!ps.projEl || ps.projEl !== wrap || !wrap.isConnected) return;
+  wrap.innerHTML = _mPrepProjectHtml(rs);
+}
+
 // === Painting (always from the state; a detached or replaced wrapper is skipped) ===
 
 function _mPrepPaintList(st) {
@@ -175,12 +254,14 @@ async function mobileRenderPrep(container) {
   _mPrep().listEl = wrap;
   _mPrepPaintList(st);
   if (!st.halves) _mTeamEnsureHalves(st).then(() => _mPrepPaintList(st));
+  _mRiskEnsure().then(rs => { _mPrep().risk = rs.model ? rs : null; _mPrepPaintList(st); });
 }
 
 // Pull-to-refresh: drop the read cache and both loaded states, read again.
 async function mobileRefreshPrep(container) {
   dropTodayCaches();
   _mTeamReset();
+  _mRiskReset();
   _mPrepReset();
   return mobileRenderPrep(container);
 }
@@ -205,10 +286,33 @@ async function mobilePrepOneToOne(container, personId) {
   });
 }
 
+// The Project one-pager (renderer handed to mobileOpenDetail): the Risk-derived blocks paint at once, the project team when its read arrives.
+async function mobilePrepProject(container, projectId) {
+  const wrap = _mPrepWrap(container, 'm-prep-detail');
+  wrap.innerHTML = mobileSkeletonBlock();
+  const rs = await _mRiskEnsure();
+  if (!wrap.isConnected) return;
+  if (!rs.model) { wrap.innerHTML = mobilePageError(CONFIG.PREP.TEXT.loadError, ['mobilePrepRetry']); return; }
+  const ps = _mPrep();
+  const id = String(projectId);
+  if (ps.projId !== id) [...ps.expanded].filter(k => k.indexOf('p:') === 0).forEach(k => ps.expanded.delete(k));   // Show all is per project
+  ps.projEl = wrap;
+  ps.projId = id;
+  _mPrepPaintProject(rs, wrap);
+  if (!ps.assignments.has(id)) ps.assignments.set(id, await getPrepAssignments(id));
+  _mPrepPaintProject(rs, wrap);
+}
+
 // === Actions ===
 
-// Opens a one-pager. Only 'oneToOne' exists until N-609 / N-610; called from the Prep list and from the Team person detail.
+// Opens a one-pager ('oneToOne' or 'project'); called from the Prep list, the Team person detail and the Risk project detail.
 function mobilePrepOpen(kind, id) {
+  if (kind === 'project') {
+    const rs = _mRiskState;
+    const card = rs && rs.model ? rs.model.projects.rows.find(c => c.projectId === String(id)) : null;
+    mobileOpenDetail(card ? card.name : CONFIG.PREP.TEXT.projectTitle, mobilePrepProject, String(id));
+    return;
+  }
   if (kind !== 'oneToOne') return;
   const st = _mTeamState;
   let name = '';
@@ -220,11 +324,13 @@ function mobilePrepOpen(kind, id) {
 function mobilePrepMore(key) {
   const ps = _mPrep();
   ps.expanded.add(String(key));
+  if (String(key).indexOf('p:') === 0) { if (_mRiskState && _mRiskState.model) _mPrepPaintProject(_mRiskState, ps.projEl); return; }
   if (_mTeamState) _mPrepPaintDetail(_mTeamState, ps.detailEl);
 }
 
 function mobilePrepRetry() {
   _mTeamReset();
+  _mRiskReset();
   _mPrepReset();
   mobileRenderShell();
 }

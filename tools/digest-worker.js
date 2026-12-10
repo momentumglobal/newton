@@ -57,6 +57,28 @@ function makeWrite(recipient) {
 
 function stderrLine(...args) { core.stderrLine(...args); }
 
+// N-600.1: why a Graph call failed, for the failure line of a public log. A failed Graph call reaches the catch below as an Error with
+// status, graphCode, graphRequestId and graphPath (path without its query string): graph-client.js sets them while
+// CONFIG.DIAGNOSTICS.tracing is on, status and graphCode always. Only fixed shapes are printed: the number, Graph's code, a list label
+// from READ_LISTS (anything else is 'other': never a site id, a GUID link or a query string) and Graph's request id as a GUID.
+// '' when the error has no HTTP status (a token failure, a network error, a plain Error): those lines stay as they were.
+function errorDetail(e) {
+  const status = e && Number.isInteger(e.status) ? e.status : 0;
+  if (status < 100 || status > 599) return '';
+  const parts = [`HTTP ${status}`];
+  const code = String(e.graphCode || '');
+  if (/^[A-Za-z0-9_.-]{1,60}$/.test(code)) parts.push(code);
+  const m = /\/lists\/([^/]+)\/items/.exec(String(e.graphPath || ''));
+  if (m) {
+    let name = m[1];
+    try { name = decodeURIComponent(name); } catch (x) { /* keep it raw: it will not match the list labels */ }
+    parts.push('list ' + (READ_LISTS.includes(name) ? name : 'other'));
+  }
+  const rid = String(e.graphRequestId || '');
+  if (core.GUID_RE.test(rid)) parts.push('request-id ' + rid);
+  return ` (${parts.join('; ')})`;
+}
+
 // run({ env, jsDir, realFetch, log, now }) -> exit code (0 ok, 1 failure). Never throws.
 async function run({ env = process.env, jsDir = path.join(__dirname, '..', 'js'), realFetch = (u, o) => fetch(u, o),
                      log = stderrLine, now = Date.now } = {}) {
@@ -93,8 +115,8 @@ async function run({ env = process.env, jsDir = path.join(__dirname, '..', 'js')
       : `[${TAG}] ${r.day}: ${kind} (${counts}; ${r.created} created, ${r.skipped} skipped)${tail}`);
     return 0;
   } catch (e) {
-    // Message only, capped: no stack. Graph error text can carry list names and ids, never row values.
-    log(`[${TAG}] failed: ${String(e && e.message ? e.message : e).slice(0, 200)}`);
+    // Message only, capped: no stack. Graph error text can carry list names and ids, never row values. N-600.1: then status, code, list, request id.
+    log(`[${TAG}] failed: ${String(e && e.message ? e.message : e).slice(0, 200)}${errorDetail(e)}`);
     return 1;
   }
 }
@@ -103,4 +125,4 @@ if (require.main === module) {
   run().then(code => { process.exitCode = code; });
 }
 
-module.exports = { run, makeWrite, READ_LISTS, SCRIPTS, CREDENTIAL_ENV };
+module.exports = { run, makeWrite, errorDetail, READ_LISTS, SCRIPTS, CREDENTIAL_ENV };

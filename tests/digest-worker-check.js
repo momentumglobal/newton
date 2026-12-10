@@ -368,6 +368,59 @@ async function run() {
     ok(!/client_secret|[A-Za-z0-9~_.-]{34,}/.test(code.replace(/NEWTON_DIGEST_CLIENT_SECRET/g, '')), 'no literal secret-shaped value');
   });
 
+  // ── N-600.1: the failure line says why a Graph call failed ─────────────────────────────────────────────────────────────────────────────
+  const RID = '3f2b1c9e-7a4d-4e1b-9c55-0d8a6e2f1a77';
+  const graphErr = (status, code, message) => new Response(JSON.stringify({ error: { code, message, innerError: { 'request-id': RID } } }),
+    { status, headers: { 'content-type': 'application/json' } });
+  const onQueue = (method, make) => (u, o) => (String((o && o.method) || 'GET').toUpperCase() === method && /\/lists\/DigestQueue\/items(\?|$)/.test(u)) ? make() : null;
+  const LEAKS = [SECRET, TOKEN, CLIENT, RCPT, 'dg:', 'sharepoint.com', 'talentpoint', 'ZZQ', '$filter', '$expand'];
+  const noLeak = (text, label) => LEAKS.forEach(s => ok(!text.includes(s), label + ': the log must not contain ' + s + ' (' + text + ')'));
+
+  await check('AC17 (N-600.1) a 500 on the dedupe read: the failure line carries status, Graph code, list and request id; exit 1; nothing written', async () => {
+    const world = makeWorld(scenarioLists(), {}, 200, onQueue('GET', () => graphErr(500, 'generalException', 'General exception while processing')));
+    const r = await runWorker(world);
+    eq(r.code, 1, 'exit code');
+    eq(r.logs.filter(l => /failed:/.test(l)), ['[digest-worker] failed: General exception while processing (HTTP 500; generalException; list DigestQueue; request-id ' + RID + ')'], 'the failure line');
+    eq(world.writes.length, 0, 'nothing written');
+    noLeak(r.text, 'a 500');
+  });
+
+  await check('AC18 (N-600.1) a 403 on the dedupe read and a 400 on the create each say their status, code and list', async () => {
+    const denied = makeWorld(scenarioLists(), {}, 200, onQueue('GET', () => graphErr(403, 'accessDenied', 'Access denied')));
+    let r = await runWorker(denied);
+    eq(r.code, 1, 'exit code (403)');
+    ok(r.text.includes('failed: Access denied (HTTP 403; accessDenied; list DigestQueue; request-id ' + RID + ')'), 'the 403 line: ' + r.text);
+    noLeak(r.text, 'a 403');
+    // Not the unique-column message, so it is not a clash and is rethrown.
+    const bad = makeWorld(scenarioLists(), {}, 200, onQueue('POST', () => graphErr(400, 'invalidRequest', 'Field is not recognized')));
+    r = await runWorker(bad);
+    eq(r.code, 1, 'exit code (400)');
+    ok(r.text.includes('failed: Field is not recognized (HTTP 400; invalidRequest; list DigestQueue; request-id ' + RID + ')'), 'the 400 line: ' + r.text);
+    noLeak(r.text, 'a 400');
+  });
+
+  await check('AC19 (N-600.1) errorDetail: only the allow-listed list label, a GUID request id and a safe code are printed; anything else is dropped', async () => {
+    const site = '/sites/talentpoint.sharepoint.com,330e562f-0ba1-4fd8-ae06-ffe3a9287271,b864c9c9-6fe0-4837-9713-5aaa4530de0d';
+    const d = worker.errorDetail;
+    eq(d({ status: 403, graphCode: 'accessDenied', graphPath: site + '/lists/Roles/items', graphRequestId: RID }), ' (HTTP 403; accessDenied; list Roles; request-id ' + RID + ')', 'a read list');
+    eq(d({ status: 403, graphCode: 'accessDenied', graphPath: site + '/lists/PeoplePay/items' }), ' (HTTP 403; accessDenied; list other)', 'a list outside READ_LISTS');
+    eq(d({ status: 404, graphPath: site + '/lists/0f9f5b52-1c34-4c3a-9a0c-6a1f3f0c2b11/items/12' }), ' (HTTP 404; list other)', 'a GUID link');
+    eq(d({ status: 500, graphCode: 'generalException', graphPath: site + '/lists/DigestQueue/items' }), ' (HTTP 500; generalException; list DigestQueue)', 'tracing off: no request id, no throw');
+    eq(d({ status: 500, graphCode: 'bad code <b>', graphRequestId: 'not-a-guid', graphPath: site }), ' (HTTP 500)', 'a code with markup, a request id that is not a GUID and a path with no list are dropped');
+    ok(!d({ status: 500, graphPath: site + '/lists/DigestQueue/items?$filter=fields/TriggerKey eq \'dg:x\'' }).includes('dg:'), 'the query string never prints');
+    ok(!/sharepoint|talentpoint|330e562f/.test(d({ status: 500, graphCode: 'generalException', graphPath: site + '/lists/Roles/items', graphRequestId: RID })), 'the site id never prints');
+  });
+
+  await check('AC20 (N-600.1) no HTTP status, no suffix: a token failure and a plain error keep their lines', async () => {
+    const d = worker.errorDetail;
+    eq([d(null), d(undefined), d(new Error('socket hang up')), d({ status: '500' }), d({ status: 99 }), d({ status: 600 }), d({ status: 500.5 })], ['', '', '', '', '', '', ''], 'not a status');
+    const world = makeWorld(scenarioLists(), {}, 401);
+    const r = await runWorker(world);
+    eq(r.code, 1, 'exit code');
+    ok(/failed: token request failed \(HTTP 401, AADSTS7000215\)$/m.test(r.text), 'the token line is as before: ' + r.text);
+    noLeak(r.text, 'a token failure');
+  });
+
   return results;
 }
 

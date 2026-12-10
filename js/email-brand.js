@@ -48,6 +48,8 @@ function _ebStyles() {
     spacer:    'padding:0;height:28px;line-height:28px;font-size:1px;',
     footer:    'background-color:' + C.navy + ';padding:18px 32px;text-align:center;' + f + 'font-size:12px;line-height:1.4;color:' + C.navyMuted + ';',
     docBody:   'margin:0;padding:16px;background-color:' + C.white + ';',
+    button:    'background-color:' + C.navy + ';padding:10px 22px;',
+    buttonLink: f + 'font-size:15px;line-height:1.4;font-weight:bold;color:' + C.white + ';text-decoration:none;',
   };
 }
 
@@ -70,6 +72,14 @@ function emailBrandCard(html) {
   const C = CONFIG.EMAIL_BRAND.COLOURS;
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${C.card}"${_ebStyle('cardTable')}>`
     + `<tr><td bgcolor="${C.card}"${_ebStyle('cardCell')}>${html}</td></tr></table>`;
+}
+
+// A link button (N-600): a one-cell table with the fill on the cell, which Outlook's Word engine draws; a styled <a> alone it would not.
+// The label and the address are escaped here.
+function emailBrandButton(label, href) {
+  const C = CONFIG.EMAIL_BRAND.COLOURS;
+  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="${C.navy}"${_ebStyle('button')}>`
+    + `<a href="${escHtml(href)}"${_ebStyle('buttonLink')}>${escHtml(label)}</a></td></tr></table>`;
 }
 
 // The email fragment: what goes on the clipboard and is pasted into a mail body. sections = html strings (already escaped), one table row

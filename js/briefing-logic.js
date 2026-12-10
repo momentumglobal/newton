@@ -102,7 +102,9 @@ function briefingNextVisit({ stored, nowMs, cfg } = {}) {
 
 // Sign-offs awaiting the viewer. Both halves are the per-person rows the PDP team and onboarding team models already decide
 // (pdpTeamRows toSign; onbTeamModel canSign): a plan with two open sign-offs is one row there, so it counts once here.
+// signoffs: false = not offered (N-600: the morning digest has no sign-offs line); the line is neither drawn nor listed as clear.
 function briefingSignoffs({ signoffs }) {
+  if (signoffs === false) return null;
   const nr = _briefingNotReady('signoffs', signoffs);
   if (nr) return nr;
   if (signoffs.pdp === null || signoffs.onboarding === null) return _briefingNotReady('signoffs', null);
@@ -231,7 +233,7 @@ function buildBriefing(input) {
   const clear = [];
   const lines = CONFIG.BRIEFING.LINES.map(def => {
     const line = by[def.key]();
-    if (!line && def.key !== 'dataHealth') clear.push(def.label);
+    if (!line && def.key !== 'dataHealth' && !(def.key === 'signoffs' && i.signoffs === false)) clear.push(def.label);
     return line;
   }).filter(Boolean);
   const groups = CONFIG.BRIEFING.GROUPS.map(g => ({ key: g.key, label: g.label, lines: lines.filter(l => l.group === g.key) }))

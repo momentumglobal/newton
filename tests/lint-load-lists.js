@@ -40,6 +40,15 @@ var LOAD_LISTS_INDEX_ONLY = {
   'js/theme-init.js': 'the browser harness applies the theme before it renders; the Node runner has no DOM',
 };
 
+// In both test lists but loaded by NO shell, because a Node worker loads them (N-600: the morning digest's scripts, which tools/digest-worker.js
+// reads from the checkout), with the reason. Not a way to park dead code: an entry is flagged when a shell now loads the file, when it left a
+// test list, and a file missing from disk is left to check 3. So the baseline cannot rot silently.
+var LOAD_LISTS_WORKER_ONLY = {
+  'js/digest-config.js': 'N-600: CONFIG.DIGEST, loaded by tools/digest-worker.js (never a page)',
+  'js/digest-logic.js': 'N-600: digest rules and rendering, loaded by tools/digest-worker.js (never a page)',
+  'js/api-digest.js': 'N-600: the digest writer, loaded by tools/digest-worker.js (never a page)',
+};
+
 // Shell-loaded first-party scripts that neither test list loads (R3-1 baseline, 18 Nov 2026).
 var LOAD_LISTS_SHELL_ONLY = [
   'js/admin-overview.js',   // N-584: page renderer (DOM); its logic is unit-loaded as admin-overview-logic.js
@@ -172,6 +181,7 @@ function lintLoadLists(data, config) {
   var cfg = config || {};
   var indexOnly = cfg.indexOnly || LOAD_LISTS_INDEX_ONLY;
   var shellOnlyBase = cfg.shellOnly || LOAD_LISTS_SHELL_ONLY;
+  var workerOnly = cfg.workerOnly || LOAD_LISTS_WORKER_ONLY;
   var out = [];
   var files = {};
   (data.files || []).forEach(function (f) { files[f] = true; });
@@ -199,7 +209,12 @@ function lintLoadLists(data, config) {
   var listed = {};
   Object.keys(run).concat(Object.keys(idx)).forEach(function (f) { listed[f] = true; });
   Object.keys(listed).sort().forEach(function (f) {
-    if (!loaded[f]) out.push(f + ' is in a test list but no shell loads it');
+    if (!loaded[f] && !workerOnly[f]) out.push(f + ' is in a test list but no shell loads it');
+  });
+  Object.keys(workerOnly).sort().forEach(function (f) {
+    if (!files[f]) return;
+    if (loaded[f]) out.push('LOAD_LISTS_WORKER_ONLY names ' + f + ', which is now loaded by ' + loaded[f][0] + ' - delete the entry');
+    else if (!run[f] && !idx[f]) out.push('LOAD_LISTS_WORKER_ONLY names ' + f + ', which is in no test list - delete the entry or list it');
   });
 
   Object.keys(loaded).sort().forEach(function (f) {

@@ -438,6 +438,7 @@ const FIELD_ALIASES = {
   BusinessGoals: {}, BusinessActions: {}, BusinessGoalUpdates: {},
   NudgeTemplates: {},   // N-598 (MOB-8)
   NudgeLog: {},         // N-599 (MOB-9)
+  DigestQueue: {},      // N-600 (MOB-10)
   // ── Client-side error telemetry (N-172 / F-7a) ────────────
   // {} is deliberate — every Diagnostics column is already the display name
   // Newton wants. A self-mapping alias would DELETE the field, for the

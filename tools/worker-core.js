@@ -196,15 +196,19 @@ function buildContext({ getToken, graphFetch, log }) {
   return vm.createContext(sandbox);
 }
 
-// openSession({ env, jsDir, realFetch, log, now, tag, scripts, readLists, write })
+// openSession({ env, jsDir, realFetch, log, now, tag, scripts, readLists, write, credentialEnv })
+//   credentialEnv  optional { id, secret }: the names of the env variables holding the client id and secret (N-600: the digest worker
+//                  has an Entra app of its own). Default: NEWTON_WORKER_CLIENT_ID / NEWTON_WORKER_CLIENT_SECRET, as before.
 //   -> { ok: false, message }                 a missing credential (the caller logs the message and exits 1)
 //   -> { ok: true, ctx, call(expr) }          Newton's scripts are loaded into ctx; call(expr) evaluates in it
 // Throws on a script that will not load; the caller's catch logs a capped message.
-function openSession({ env, jsDir, realFetch, log, now, tag, scripts, readLists, write }) {
-  const clientId = env.NEWTON_WORKER_CLIENT_ID;
-  const clientSecret = env.NEWTON_WORKER_CLIENT_SECRET;
-  if (!clientId) return { ok: false, message: `[${tag}] NEWTON_WORKER_CLIENT_ID is not set` };
-  if (!clientSecret) return { ok: false, message: `[${tag}] NEWTON_WORKER_CLIENT_SECRET is not set` };
+function openSession({ env, jsDir, realFetch, log, now, tag, scripts, readLists, write, credentialEnv }) {
+  const idVar = (credentialEnv && credentialEnv.id) || 'NEWTON_WORKER_CLIENT_ID';
+  const secretVar = (credentialEnv && credentialEnv.secret) || 'NEWTON_WORKER_CLIENT_SECRET';
+  const clientId = env[idVar];
+  const clientSecret = env[secretVar];
+  if (!clientId) return { ok: false, message: `[${tag}] ${idVar} is not set` };
+  if (!clientSecret) return { ok: false, message: `[${tag}] ${secretVar} is not set` };
 
   let ctx = null;
   const getConfig = () => { try { return vm.runInContext('CONFIG', ctx); } catch (e) { return null; } };

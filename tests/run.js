@@ -110,6 +110,9 @@ const SOURCE_FILES = [
   path.join(JS_DIR, 'api-bizgoals.js'),      // N-532: declarations only (Graph calls run only when a function is called)
   path.join(JS_DIR, 'briefing-config.js'),   // N-593: CONFIG.BRIEFING (declarations only; extends CONFIG)
   path.join(JS_DIR, 'briefing-logic.js'),    // N-593: Today briefing rules (pure; declarations only; also the N-600 worker's)
+  path.join(JS_DIR, 'digest-config.js'),     // N-600: CONFIG.DIGEST (declarations only; extends CONFIG; the load check calls addDaysISO)
+  path.join(JS_DIR, 'digest-logic.js'),      // N-600: morning digest rules + rendering (pure; declarations only; after email-brand.js and briefing-config.js)
+  path.join(JS_DIR, 'api-digest.js'),        // N-600: the digest writer (declarations only; the worker is its one caller)
   path.join(JS_DIR, 'risk-config.js'),       // N-594: CONFIG.RISK (declarations only; extends CONFIG)
   path.join(JS_DIR, 'risk-logic.js'),        // N-594: Risk screen rules (pure; declarations only; after briefing-logic.js)
   path.join(JS_DIR, 'team-config.js'),       // N-595: CONFIG.TEAM (declarations only; extends CONFIG)
@@ -277,6 +280,7 @@ const SOURCE_FILES = [
   path.join(TESTS_DIR, 'assert-onboarding-team.js'),    // N-502
   path.join(TESTS_DIR, 'assert-onboarding-reminders.js'), // N-503
   path.join(TESTS_DIR, 'assert-activity-reminder.js'),   // N-604
+  path.join(TESTS_DIR, 'assert-digest.js'),             // N-600
   path.join(TESTS_DIR, 'assert-long-functions.js'),     // N-477
   path.join(TESTS_DIR, 'assert-snapshots.js'),          // N-086.1 (pure parts + source guards; the worker, its shim and the workflow are tests/snapshot-worker-check.js)
 ];
@@ -355,6 +359,7 @@ sandbox.REPO_FILES = {
   mcpLoader: _readIfExists(path.join(ROOT_DIR, 'mcp', 'bootstrap', 'loader.js')),   // N-547: GUIDE_FILES must match MCP_GUIDE_FILES
   workerCore: _readIfExists(path.join(ROOT_DIR, 'tools', 'worker-core.js')),   // N-605: assert-snapshots.js checks the shared core holds no row logic
   reminderWorker: _readIfExists(path.join(ROOT_DIR, 'tools', 'reminder-worker.js')),   // N-605: ...nor does the Friday reminder worker; assert-activity-reminder.js checks it is the writer's only caller
+  digestWorker: _readIfExists(path.join(ROOT_DIR, 'tools', 'digest-worker.js')),   // N-600: assert-digest.js checks it builds no briefing and calls the one writer
   snapshotWorker: _readIfExists(path.join(ROOT_DIR, 'tools', 'snapshot-worker.js')),   // N-086.1: assert-snapshots.js checks it holds no metric logic
 };
 
@@ -463,6 +468,7 @@ const mcpWatchdog = setTimeout(() => {
     .concat(await require('./concurrency-check.js').run())   // N-571: If-Match on the wire, ConflictError, writers pass / return eTags, optimisticWrite conflict branch
     .concat(await require('./snapshot-worker-check.js').run())   // N-086.1: the weekly Snapshots worker end to end against the fixture Graph, the Graph shim, failure paths, log hygiene, the workflow file
     .concat(await require('./reminder-worker-check.js').run())   // N-605: the Friday reminder worker end to end against the fixture Graph, its shim, the skipped week, dry run, failure paths, log hygiene, the workflow file
+    .concat(await require('./digest-worker-check.js').run())   // N-600: the morning digest producer end to end against the fixture Graph, its shim, skipped days, dry run, failure paths, log hygiene, the workflow file
     .concat(await require('./nudge-send-check.js').run());   // N-599: sendNudge against stubbed Graph / fetch / token (order, guard, refusals, failure mapping, timeouts, no retry) and the second sign-in
   clearTimeout(mcpWatchdog);
   for (const c of mcpChecks) {

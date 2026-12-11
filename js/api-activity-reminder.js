@@ -76,6 +76,9 @@ async function writeActivityRemindersForWeek(week, opts = {}) {
     getAllRoles(), getWeeklyActivityForWeek(week),
     getItems('Notifications', `fields/TriggerType eq '${odataStr(R.TYPE)}'`),
   ]);
+  // N-617: a week with no activity rows at all is a read that failed to see them (N-617: the Friday 11 Dec 2026 cards chased
+  // everyone), not a week nobody logged. Refuse before any create, in a dry run too; the worker logs the message and exits 1.
+  if (!weekRows.length) throw new Error('no weekly activity rows were read for week ending ' + week + '; reminders not written');
   const plan = activityReminderPlan({ roles, weekRows, week });
   const have = new Set(existing.map(r => String(r.TriggerKey || '').toLowerCase()));
   let created = 0, wouldCreate = 0, skipped = 0;

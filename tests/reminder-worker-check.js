@@ -30,14 +30,19 @@ function eq(a, b, msg) {
 // -> 1 missing; C all logged; D has only a Backlog role; the unowned role is skipped; the E+F co-owned role has F's row.
 function scenarioLists() {
   const role = (id, stage, tp, title) => ({ id: String(id), Title: title || TITLES[id % 2], Stage: stage, TalentPartner: tp });
-  const act = (roleId, tp) => ({ id: 'wa' + roleId, RoleIDLookupId: String(roleId), TalentPartner: tp, WeekEndingDate: WEEK });
+  // N-617: stored the way isoDate() writes them (T12:00:00Z), so the fixture Graph answers as SharePoint does.
+  const act = (roleId, tp) => ({ id: 'wa' + roleId, RoleIDLookupId: String(roleId), TalentPartner: tp, WeekEndingDate: WEEK + 'T12:00:00Z' });
+  // One row on the unowned role 7 for each other week a check below runs (no TP's count changes), so those weeks are not
+  // "no rows at all", which the writer refuses (N-617).
+  const other = ['2026-07-12', '2026-07-19', '2026-12-20', '2026-12-27', '2027-01-03', '2027-01-10']
+    .map(w => ({ id: 'wo' + w, RoleIDLookupId: '7', TalentPartner: '', WeekEndingDate: w + 'T12:00:00Z' }));
   return {
     Roles: [
       role(1, 'Sourcing', A), role(2, 'Interview 1', A), role(3, 'Final Interview', A),
       role(4, 'Submitted', B), role(5, 'Sourcing', C), role(6, 'Backlog', D), role(7, 'Sourcing', ''),
       role(8, 'Interview 2+', E + ';' + F),
     ],
-    WeeklyActivity: [act(1, A), act(2, A), act(5, C), act(8, F), { id: 'wa-old', RoleIDLookupId: '3', TalentPartner: A, WeekEndingDate: '2026-12-06' }],
+    WeeklyActivity: [act(1, A), act(2, A), act(5, C), act(8, F), { id: 'wa-old', RoleIDLookupId: '3', TalentPartner: A, WeekEndingDate: '2026-12-06T12:00:00Z' }].concat(other),
     Notifications: [],
     Projects: [], People: [{ id: '1', Title: 'ZZQ-Person' }],
   };
@@ -315,6 +320,31 @@ async function run() {
       ok(/2 TPs \(0 created, 2 skipped\)/.test(r.text), 'repeat slot summary: ' + r.text);
     }
     eq(world.writes.length, 0, 'no write of any kind after the first slot');
+  });
+
+  await check('AC8 (N-617) a TP whose every in-band role has a T12:00:00Z row for the week gets no reminder; the others are still chased (the 11 Dec 2026 Declan / Alex case)', async () => {
+    const lists = scenarioLists();
+    lists.Roles.push({ id: '21', Title: TITLES[1], Stage: 'Sourcing', TalentPartner: D }, { id: '22', Title: TITLES[0], Stage: 'Interview 1', TalentPartner: D });
+    ['21', '22'].forEach(id => lists.WeeklyActivity.push({ id: 'wa' + id, RoleIDLookupId: id, TalentPartner: D, WeekEndingDate: WEEK + 'T12:00:00Z' }));
+    const world = makeWorld(lists);
+    const r = await runWorker(world);
+    eq(r.code, 0, 'exit code (log: ' + r.text.slice(0, 300) + ')');
+    eq(posts(world).map(w => w.fields.RecipientEmail), [A, B], 'dan logged both his roles, so only ann and ben are chased');
+  });
+
+  await check('AC9 (N-617) no weekly activity rows for the week: exit 1 before any create, live and dry run; the log names the week and no one', async () => {
+    const empty = () => { const l = scenarioLists(); l.WeeklyActivity = []; return l; };
+    const otherWeeksOnly = () => { const l = scenarioLists(); l.WeeklyActivity = l.WeeklyActivity.filter(x => !String(x.WeekEndingDate).startsWith(WEEK)); return l; };
+    for (const make of [empty, otherWeeksOnly]) {
+      for (const extra of [{}, { DRY_RUN: 'true' }]) {
+        const world = makeWorld(make());
+        const r = await runWorker(world, extra);
+        eq(r.code, 1, 'exit 1 (log: ' + r.text.slice(0, 200) + ')');
+        eq(world.writes.length, 0, 'nothing written');
+        ok(/week ending 2026-12-13/.test(r.text) && /no weekly activity rows/.test(r.text), 'the message names the week: ' + r.text);
+        ok(![A, B, C, D, E, F].some(e => r.text.includes(e)), 'no email in the log');
+      }
+    }
   });
 
   return results;

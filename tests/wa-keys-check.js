@@ -48,7 +48,12 @@ function makeCtx(opts = {}) {
   Object.assign(sb, {
     getCurrentUser: () => ({ email: 'Chris@Example.com' }),
     _cacheInvalidate: l => log.invalidated.push(l),
-    getItems: async (l, f, s) => { log.getItems.push([l, f, s]); return store.filter(r => !f || f.includes(String(r.WeekEndingDate))).map(r => Object.assign({}, r)); },
+    // N-617: the week read is a Saturday-to-Monday day range; serve it the way SharePoint compares a stored datetime to a bare day.
+    getItems: async (l, f, s) => {
+      log.getItems.push([l, f, s]);
+      const rg = /fields\/WeekEndingDate ge '([^']+)' and fields\/WeekEndingDate lt '([^']+)'/.exec(f || '');
+      return store.filter(r => !rg || (String(r.WeekEndingDate) >= rg[1] + 'T00:00:00Z' && String(r.WeekEndingDate) < rg[2] + 'T00:00:00Z')).map(r => Object.assign({}, r));
+    },
     getItem: async (l, id) => Object.assign({}, store.find(r => String(r.id) === String(id)) || {}),
     createItem: async (l, f) => {
       if (opts.createThrows) throw opts.createThrows;
@@ -135,7 +140,7 @@ async function run() {
     const sb2 = makeCtx({ rows: [stored] });
     const e = await rejects(sb2.saveWeeklyRow({ existingId: null, fields, onClash: 'refuse' }));
     ok(e.duplicate && sb2.__log.updated.length === 0, 'refuse: rethrown, nothing updated');
-    const sb3 = makeCtx({ rows: [Object.assign({}, stored, { WeekEndingDate: '2026-11-22T00:00:00Z' })] });
+    const sb3 = makeCtx({ rows: [Object.assign({}, stored, { WeekEndingDate: '2026-11-29T12:00:00Z' })] });   // N-617: the read now sees a T00:00:00Z row, so the unreadable case is another week
     const e3 = await rejects(sb3.saveWeeklyRow({ existingId: null, fields }));
     ok(e3.duplicate && sb3.__log.updated.length === 0, 'clash with no readable match: rethrown');
     const sb4 = makeCtx();

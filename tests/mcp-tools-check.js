@@ -93,7 +93,7 @@ function splitTop(s, sep) {
   return out;
 }
 function atom(a) {
-  const m = /^fields\/(\w+) (eq|ge) (?:'((?:[^']|'')*)'|(-?\d+))$/.exec(a.trim());
+  const m = /^fields\/(\w+) (eq|ge|lt) (?:'((?:[^']|'')*)'|(-?\d+))$/.exec(a.trim());
   if (!m) throw new Error('fixture graph: unsupported $filter clause: ' + a);
   const field = m[1], op = m[2];
   const want = m[3] !== undefined ? m[3].replace(/''/g, '\'') : Number(m[4]);
@@ -101,7 +101,14 @@ function atom(a) {
     let v = row[field];
     if (v === undefined) v = row[field + 'LookupId'];
     if (v === undefined || v === null || v === '') return false;
-    if (op === 'eq') return typeof want === 'number' ? Number(v) === want : String(v) === want;
+    // N-617: SharePoint reads a bare day in a date filter as midnight UTC. So `eq` of a bare day against a stored datetime
+    // matches only '<day>T00:00:00Z' (never the 'T12:00:00Z' isoDate() shape); this is what the old string equality hid.
+    if (op === 'eq') {
+      if (typeof want === 'number') return Number(v) === want;
+      if (/^\d{4}-\d{2}-\d{2}$/.test(want) && /^\d{4}-\d{2}-\d{2}T/.test(String(v))) return String(v) === want + 'T00:00:00Z';
+      return String(v) === want;
+    }
+    if (op === 'lt') return String(v).slice(0, 10) < String(want);   // lt a day's midnight: the value's day is earlier
     return String(v).slice(0, 10) >= String(want);   // ge on a day: SharePoint compares dates
   };
 }

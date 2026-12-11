@@ -550,16 +550,25 @@ async function getWeeklyActivity(projectId, roleId, opts = {}) {
   return getItems("WeeklyActivity", filter);
 }
 
-// N-147 (T-2a): every WeeklyActivity row for ONE week, for the bulk-entry
-// grid's pre-fill. `weekEndingISO` is a plain 'YYYY-MM-DD' SUNDAY — the same
-// bare day-string shape _odataDateFrom and getActivityForAnalytics use as a
-// bound, and NOT spDateOut output. WeekEndingDate buckets on the Sunday
-// boundary, so an equality filter here is exact, not a range.
+// N-147 (T-2a), reworked by N-617: every WeeklyActivity row for ONE week, for the bulk-entry grid's pre-fill, the
+// duplicate pre-checks, the Friday reminder and the bell-clear. `weekEndingISO` is the SUNDAY, as 'YYYY-MM-DD' or in the
+// isoDate() shape (createWeeklyActivity passes that one); the day is taken with spDateIn either way.
+// WeekEndingDate is stored 'YYYY-MM-DDT12:00:00Z' (isoDate). To SharePoint a bare-date equality is midnight, so
+// `eq '2026-12-13'` matched nothing and the Friday reminder never saw a logged row (N-617). So this reads the day range
+// Saturday 00:00 up to Monday 00:00, which holds the noon shape, the old midnight shape and the BST bare-date shape
+// (Saturday 23:00Z), then keeps the rows whose stored day is the Sunday, or that Saturday 23:00Z shape.
 // No `select` list, matching getWeeklyActivity above — deliberately on '*'
 // until N-052's field audit.
 async function getWeeklyActivityForWeek(weekEndingISO) {
-  if (!weekEndingISO) return [];
-  return getItems("WeeklyActivity", `fields/WeekEndingDate eq '${odataStr(weekEndingISO)}'`);
+  const sun = weekEndingISO ? spDateIn(weekEndingISO) : null;
+  if (!sun) return [];
+  const sat = addDaysISO(sun, -1);
+  const rows = await getItems("WeeklyActivity", _odataAnd(
+    `fields/WeekEndingDate ge '${odataStr(sat)}'`,
+    `fields/WeekEndingDate lt '${odataStr(addDaysISO(sun, 1))}'`
+  ));
+  const bst = sat + 'T23:00:00Z';
+  return rows.filter(r => { const v = String((r && r.WeekEndingDate) || ''); return spDateIn(v) === sun || v === bst; });
 }
  
 // N-093 (F-2a): `opts.fromDay` ('YYYY-MM-DD') adds an OfferAcceptedDate lower

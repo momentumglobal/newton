@@ -1851,6 +1851,16 @@ js/diag-buffer.js &rarr; js/frame-guard.js &rarr; js/theme-init.js &rarr; js/ven
 
       <div class="changelog-entry">
         <div class="changelog-date">December 2026</div>
+        <div class="changelog-title">Friday reminder no longer chases people who have logged (N-617)</div>
+        <ul>
+          <li>The week read behind the Friday Activity Reminder, the bulk-grid pre-fill and the duplicate pre-checks compared <code>WeekEndingDate</code> to a bare date, but rows are stored at noon UTC, so it found no rows at all and the first reminder (11 Dec) counted every active role as missing. <code>getWeeklyActivityForWeek</code> now reads the Saturday-to-Monday day range and keeps the rows whose stored day is that Sunday.</li>
+          <li>The reminder writer now refuses to write when a week has no activity rows at all, so a failed read ends the run red instead of sending cards. The fixture Graph used by the tests now treats a bare-date <code>eq</code> as midnight, as SharePoint does.</li>
+          <li>No SharePoint change. Cards already sent on 11 Dec cannot be recalled; the bell entries clear on each person's next page load.</li>
+        </ul>
+      </div>
+
+      <div class="changelog-entry">
+        <div class="changelog-date">December 2026</div>
         <div class="changelog-title">Scheduled workflows retry through a window (N-614)</div>
         <ul>
           <li>Morning Digest, Friday Activity Reminder and Weekly Snapshots each fire five times, ten minutes apart (digest 08:07 to 08:47, reminder Fridays 12:07 to 12:47, snapshots Mondays 09:07 to 09:47, London time), so one dropped GitHub event no longer loses the day. The first slot does the work; the others end green and write nothing.</li>

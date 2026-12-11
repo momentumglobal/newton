@@ -29,7 +29,7 @@ function note(id, email, key, extra) {
   return Object.assign({ id: String(id), RecipientEmail: email, TriggerType: 'activityReminder', TriggerKey: key, Status: 'active' }, extra || {});
 }
 const role = (id, stage, tp) => ({ id: String(id), Stage: stage, TalentPartner: tp });
-const act = (roleId, week) => ({ RoleIDLookupId: String(roleId), WeekEndingDate: week + 'T00:00:00Z' });
+const act = (roleId, week) => ({ RoleIDLookupId: String(roleId), WeekEndingDate: week + 'T12:00:00Z' });   // N-617: the isoDate() shape
 
 // opts: { notes, roles, weekRows: { week: [rows] }, email, today, ghost, notesThrows, rolesThrows }
 function makeCtx(opts = {}) {
@@ -193,6 +193,62 @@ async function run() {
     const b = makeCtx({ notes: [note(1, ME, KEY(ME, WK))], rolesThrows: true });
     await b.runActivityReminderClear();
     eq([b.__log.updates, b.__notes[0].Status], [[], 'active'], 'roles read failed: reminder kept');
+  });
+
+  // N-617: the real getWeeklyActivityForWeek (api.js) against a stand-in for SharePoint's date filter. `serve` models the
+  // server: a ge/lt day range returns rows stored inside it; a bare-date eq returns only 'T00:00:00Z' values; overReturn
+  // ignores the filter, to prove the client backstop.
+  function makeReadCtx(rows, overReturn) {
+    const sb = { console: { log() {}, warn() {}, error() {}, debug() {}, info() {} }, navigator: { userAgent: 'test-agent' }, setTimeout, clearTimeout };
+    vm.createContext(sb);
+    ['config.js', 'utils.js', 'headcount.js', 'graph-client.js', 'api.js'].forEach(f => vm.runInContext(fs.readFileSync(path.join(JS, f), 'utf8'), sb, { filename: f }));
+    const log = { reads: [] };
+    sb.getItems = async (list, filter) => {
+      log.reads.push([list, filter]);
+      if (overReturn) return rows.map(r => Object.assign({}, r));
+      const range = /^fields\/WeekEndingDate ge '([^']+)' and fields\/WeekEndingDate lt '([^']+)'$/.exec(filter || '');
+      const bare = /^fields\/WeekEndingDate eq '(\d{4}-\d{2}-\d{2})'$/.exec(filter || '');
+      return rows.filter(r => {
+        const v = r.WeekEndingDate;
+        if (!v) return false;
+        if (range) return v >= range[1] + 'T00:00:00Z' && v < range[2] + 'T00:00:00Z';
+        return !!bare && v === bare[1] + 'T00:00:00Z';
+      }).map(r => Object.assign({}, r));
+    };
+    sb.__log = log;
+    return sb;
+  }
+  const wrow = (id, v) => ({ id: String(id), WeekEndingDate: v });
+  const WROWS = [wrow(1, '2026-12-13T12:00:00Z'), wrow(2, '2026-12-13T00:00:00Z'), wrow(3, '2026-12-12T23:00:00Z'),
+    wrow(4, '2026-12-12T12:00:00Z'), wrow(5, '2026-12-14T12:00:00Z'), wrow(6, '2026-12-06T12:00:00Z'), wrow(7, null)];
+  const ids = rows => rows.map(r => r.id);
+  async function check617(name, fn) {
+    try { await fn(); results.push({ name: 'N-617 ' + name, ok: true }); }
+    catch (e) { results.push({ name: 'N-617 ' + name, ok: false, message: e.message }); }
+  }
+
+  await check617('AC1/AC2/AC6 getWeeklyActivityForWeek reads the Saturday-to-Monday day range and returns the noon, midnight and BST bare-date rows of that Sunday', async () => {
+    const sb = makeReadCtx(WROWS);
+    eq(ids(await sb.getWeeklyActivityForWeek(WK)), ['1', '2', '3'], 'the three stored shapes of 13 Dec');
+    eq(sb.__log.reads, [['WeeklyActivity', "fields/WeekEndingDate ge '2026-12-12' and fields/WeekEndingDate lt '2026-12-14'"]], 'one read, exact filter');
+  });
+
+  await check617('AC3 a Saturday-noon or Monday row the server over-returns is dropped by the client backstop', async () => {
+    const sb = makeReadCtx(WROWS, true);
+    eq(ids(await sb.getWeeklyActivityForWeek(WK)), ['1', '2', '3'], 'only the Sunday shapes survive');
+  });
+
+  await check617('AC4 the isoDate() shape of the week gives the same rows and the same filter as the bare day', async () => {
+    const sb = makeReadCtx(WROWS);
+    const a = ids(await sb.getWeeklyActivityForWeek(WK + 'T12:00:00Z'));
+    eq(a, ['1', '2', '3'], 'same rows');
+    eq(sb.__log.reads[0][1], "fields/WeekEndingDate ge '2026-12-12' and fields/WeekEndingDate lt '2026-12-14'", 'same filter');
+  });
+
+  await check617('AC5 an empty, null or non-date week returns [] with no read', async () => {
+    const sb = makeReadCtx(WROWS);
+    for (const bad of ['', null, undefined, 'last week']) eq(await sb.getWeeklyActivityForWeek(bad), [], 'bad week ' + String(bad));
+    eq(sb.__log.reads, [], 'no read');
   });
 
   return results;

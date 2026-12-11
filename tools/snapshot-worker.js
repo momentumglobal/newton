@@ -1,5 +1,5 @@
 // tools/snapshot-worker.js — N-086.1: the weekly Snapshots writer. Run by .github/workflows/snapshots-weekly.yml
-// on Mondays at 09:00 UK time; writes the week that has just ended. Node built-ins only: no npm install.
+// on Mondays from 09:07 UK time (five slots, N-614); writes the week that has just ended. Node built-ins only: no npm install.
 //
 // NO SECOND IMPLEMENTATION. This file contains no metric, filter or row logic. It loads Newton's own scripts
 // from this checkout into a vm context (tools/worker-core.js, N-605: shared with tools/reminder-worker.js) and calls
@@ -10,6 +10,8 @@
 //   NEWTON_WORKER_CLIENT_ID      the app (client) id (a GitHub repository variable)
 //   NEWTON_WORKER_CLIENT_SECRET  its client secret (a GitHub repository secret)
 //   WEEK_ENDING                  optional 'YYYY-MM-DD' Sunday; default = the Sunday just gone
+//   GITHUB_EVENT_NAME            set by Actions; 'schedule' = skipExisting (N-614): rows that already exist are left alone, so only the
+//                                first slot writes. Anything else (a manual run) updates the rows as before.
 //
 // Public repo = public Actions logs. This file logs the week, counts and project ids ONLY: never a customer
 // name (project titles are customer names), a row value, a token or the secret.
@@ -59,8 +61,9 @@ async function run({ env = process.env, jsDir = path.join(__dirname, '..', 'js')
     }
 
     ctx.__we = weekEnding;
-    const res = await call('writeSnapshotsForWeek(__we)');
-    log(`[snapshot-worker] week ending ${res.weekEnding}: ${res.written} projects (${res.created} created, ${res.updated} updated); project ids ${res.projectIds.join(',') || 'none'}`);
+    ctx.__skip = String(env.GITHUB_EVENT_NAME || '') === 'schedule';
+    const res = await call('writeSnapshotsForWeek(__we, { skipExisting: __skip })');
+    log(`[snapshot-worker] week ending ${res.weekEnding}: ${res.written} projects (${res.created} created, ${res.updated} updated, ${res.skipped} skipped); project ids ${res.projectIds.join(',') || 'none'}`);
     return 0;
   } catch (e) {
     // Message only, capped: no stack. Graph error text can carry list names and ids, never row values.

@@ -5,21 +5,23 @@ name: Friday Activity Reminder (N-605)
 # what shows in the TP's bell. The write is writeActivityRemindersForWeek() in js/api-activity-reminder.js, run by
 # tools/reminder-worker.js; who is missing and what the row says come from js/activity-reminder.js. No second implementation.
 #
-# cron is UTC only: 12:00 UK is 11:00 UTC in BST and 12:00 UTC in GMT. Both lines fire (at :07, not on the hour, where GitHub
-# delays scheduled runs most); the first step lets only the run whose London hour is 12 continue. Re-running is safe: a row that
-# already exists for a TP and week, in any status, is never written again. A run delayed past 13:00 London is skipped and that
-# Friday is missed: run it by hand (Actions > Run workflow), which skips the gate.
+# Five slots (N-614): 12:07, :17, :27, :37 and :47 London time, one schedule entry with `timezone: Europe/London` (GitHub, March 2026),
+# so daylight saving is GitHub's job. The :07 offset avoids the top of the hour, where GitHub delays or drops scheduled runs most.
+# Scheduled events are best-effort and a dropped one leaves no log, so the first slot that runs does the work and the rest end green:
+# a row that already exists for a TP and week, in any status, is never written again. The first step still lets only a run whose
+# London hour is 12 continue and prints the London time: it skips a run delayed out of the window (that Friday is missed: run it by
+# hand, Actions > Run workflow, which skips the gate) and shows in the log if the timezone key is ever ignored (N-615).
 #
 # One week is never sent (AR-D12, CONFIG.ACTIVITY_REMINDER.SKIP_WEEKS: the week of Fri 1 Jan 2027): the run ends green and writes
 # nothing. A manual run that names a week bypasses that list.
 #
 # This repo is public, so these logs are public: the worker logs the week and counts only (no names, emails or role ids).
-# Failure emails go to whoever last edited the schedule lines below. GitHub disables scheduled workflows after 60 days without
+# Failure emails go to whoever last edited the schedule lines below, one per failing slot (up to five). GitHub disables scheduled workflows after 60 days without
 # repo activity and sends no email when it does. Same app, variable and secret as the Weekly Snapshots workflow.
 on:
   schedule:
-    - cron: '7 11 * * 5'
-    - cron: '7 12 * * 5'
+    - cron: '7,17,27,37,47 12 * * 5'
+      timezone: 'Europe/London'
   workflow_dispatch:
     inputs:
       week_ending:
@@ -45,13 +47,14 @@ jobs:
     env:
       TZ: Europe/London
     steps:
-      - name: Only the 12:00 London run continues (scheduled runs)
+      - name: Only runs in the 12:xx London window continue (scheduled runs)
         id: gate
         run: |
           if [ "${{ github.event_name }}" = "schedule" ] && [ "$(date +%H)" != "12" ]; then
-            echo "London hour is $(date +%H), not 12: the other cron line handles this week."
+            echo "London time $(date +%H:%M): outside the 12 window, skipped."
             echo "go=false" >> "$GITHUB_OUTPUT"
           else
+            echo "London time $(date +%H:%M): in the window, running."
             echo "go=true" >> "$GITHUB_OUTPUT"
           fi
       - name: Checkout

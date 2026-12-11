@@ -137,4 +137,19 @@ ASSERTIONS.push(
       _assertEqual(/N-086\.1/.test(ALL_SOURCES['analytics.js']), true, 'the analytics.js CONTRACT note names N-086.1');
     },
   },
+  {
+    name: 'N-614 skipExisting: an opt on writeSnapshotsForWeek (true only, off by default); the worker sets it for scheduled runs only; the Admin button never passes it',
+    fn: function () {
+      if (typeof ALL_SOURCES === 'undefined') _skip('ALL_SOURCES not available (browser harness)');
+      const w = ALL_SOURCES['api-snapshots.js'];
+      _assertEqual(/opts\.skipExisting === true/.test(w), true, 'the writer acts on opts.skipExisting === true only');
+      const a = ALL_SOURCES['admin.js'];
+      const i = a.indexOf('async function writeSnapshotsNow(');
+      _assertEqual(a.slice(i, a.indexOf('registerActions({', i)).includes('skipExisting'), false, 'the Admin button does not pass skipExisting');
+      if (typeof REPO_FILES !== 'undefined' && REPO_FILES.snapshotWorker !== undefined) {
+        const s = REPO_FILES.snapshotWorker;
+        _assertEqual(/GITHUB_EVENT_NAME[^\n]*'schedule'/.test(s) && /skipExisting: __skip/.test(s), true, 'the worker derives skipExisting from the scheduled event');
+      }
+    },
+  },
 );

@@ -1,19 +1,22 @@
 name: Weekly Snapshots (N-086.1)
 
-# Writes one Snapshots row per active project for the week that has just ended, every Monday at 09:00
-# UK time. The write is js/api-snapshots.js writeSnapshotsForWeek() - the same function the Admin
+# Writes one Snapshots row per active project for the week that has just ended, every Monday from 09:07
+# UK time (five slots, below). The write is js/api-snapshots.js writeSnapshotsForWeek() - the same function the Admin
 # "Write Snapshot Now" button calls - run by tools/snapshot-worker.js. No second implementation.
 #
-# cron is UTC only: 09:00 UK is 08:00 UTC in BST and 09:00 UTC in GMT. Both lines fire; the first step
-# lets only the run whose London hour is 09 continue. Re-running is safe: rows are updated, not added.
+# Five slots (N-614): 09:07, :17, :27, :37 and :47 London time, one schedule entry with `timezone: Europe/London` (GitHub, March 2026),
+# so daylight saving is GitHub's job. Scheduled events are best-effort and a dropped one leaves no log: the first slot that runs does
+# the work, and a scheduled run skips rows that already exist (skipExisting), so the other slots end green and write nothing. A
+# manual run still updates the rows. The first step still lets only a run whose London hour is 09 continue and prints the London time:
+# it skips a run delayed out of the window (run it by hand) and shows in the log if the timezone key is ever ignored (N-615).
 #
 # This repo is public, so these logs are public: the worker logs the week, counts and project ids only.
-# Failure emails go to whoever last edited the schedule lines below. GitHub disables scheduled workflows
+# Failure emails go to whoever last edited the schedule lines below, one per failing slot (up to five). GitHub disables scheduled workflows
 # after 60 days without repo activity and sends no email when it does (see the N-086.1 build guide).
 on:
   schedule:
-    - cron: '0 8 * * 1'
-    - cron: '0 9 * * 1'
+    - cron: '7,17,27,37,47 9 * * 1'
+      timezone: 'Europe/London'
   workflow_dispatch:
     inputs:
       week_ending:
@@ -34,13 +37,14 @@ jobs:
     env:
       TZ: Europe/London
     steps:
-      - name: Only the 09:00 London run continues (scheduled runs)
+      - name: Only runs in the 09:xx London window continue (scheduled runs)
         id: gate
         run: |
           if [ "${{ github.event_name }}" = "schedule" ] && [ "$(date +%H)" != "09" ]; then
-            echo "London hour is $(date +%H), not 09: the other cron line handles this week."
+            echo "London time $(date +%H:%M): outside the 09 window, skipped."
             echo "go=false" >> "$GITHUB_OUTPUT"
           else
+            echo "London time $(date +%H:%M): in the window, running."
             echo "go=true" >> "$GITHUB_OUTPUT"
           fi
       - name: Checkout

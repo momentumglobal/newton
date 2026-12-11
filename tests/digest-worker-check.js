@@ -348,10 +348,16 @@ async function run() {
     ['Notifications', 'PeoplePay', 'PDPPlans', 'OnboardingPlans'].forEach(l => ok(!listsRead.has(l), 'must not read ' + l));
   });
 
-  await check('AC16 workflow file: both weekday crons, London-hour 08 guard before the run, dispatch inputs bypass it, least permissions, concurrency, TZ, pinned actions, no installs, its own credentials', async () => {
+  await check('AC16 workflow file: one timezone entry with five weekday slots, London-hour 08 guard before the run, dispatch inputs bypass it, least permissions, concurrency, TZ, pinned actions, no installs, its own credentials', async () => {
     const y = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'morning-digest.yml'), 'utf8');
     const code = y.split('\n').filter(l => !/^\s*#/.test(l)).join('\n');
-    ok(code.includes("- cron: '7 7 * * 1-5'") && code.includes("- cron: '7 8 * * 1-5'"), 'both cron lines');
+    const crons = code.match(/^\s*- cron: .*$/gm) || [];
+    eq(crons.length, 1, 'exactly one cron entry (N-614)');
+    ok(code.includes("- cron: '7,17,27,37,47 8 * * 1-5'\n      timezone: 'Europe/London'\n"), 'the entry carries timezone Europe/London in the same item');
+    const cf = /- cron: '([^']+)'/.exec(code)[1].split(' ');
+    const mins = cf[0].split(',').map(Number);
+    ok(mins.length === 5 && mins.every((m, i) => m > 0 && m < 60 && (i === 0 || m - mins[i - 1] >= 10)), 'five slots at least 10 minutes apart, none on the hour');
+    ok(cf[1] === '8', 'every slot is in the gate hour (08 London)');
     ok(/workflow_dispatch:\s*\n\s*inputs:\s*\n\s*dry_run:/.test(code) && /resend:\s*\n(\s+.*\n)*?\s+type: boolean/.test(code) && /dry_run:\s*\n(\s+.*\n)*?\s+type: boolean/.test(code), 'dispatch inputs dry_run and resend (boolean)');
     ok(/permissions:\s*\n\s*contents: read\s*\n/.test(code) && !/(contents|pages|id-token|actions|issues|pull-requests): write/.test(code), 'permissions: contents read only');
     ok(/concurrency:\s*\n\s*group: morning-digest/.test(code), 'concurrency group');
@@ -359,6 +365,7 @@ async function run() {
     const gate = code.indexOf('id: gate'), runAt = code.indexOf('node tools/digest-worker.js');
     ok(gate > 0 && runAt > gate, 'guard step precedes the run step');
     ok(/github\.event_name }}" = "schedule"/.test(code) && /date \+%H\)" != "08"/.test(code), 'guard is for scheduled runs only and tests London hour 08');
+    ok((code.match(/London time \$\(date \+%H:%M\)/g) || []).length === 2, 'the gate prints the London time on both branches (N-614)');
     ok((code.match(/steps\.gate\.outputs\.go == 'true'/g) || []).length === 3, 'checkout, setup and run are all gated');
     ok(/actions\/checkout@v\d+/.test(code) && /actions\/setup-node@v\d+/.test(code), 'actions pinned to a version');
     ok(!/\b(npm|npx|pip|yarn|pnpm)\b/.test(code), 'no package install step');
@@ -367,6 +374,22 @@ async function run() {
     ok(!/NEWTON_WORKER_CLIENT/.test(code), 'not the other workers\' credentials');
     ok(/DRY_RUN: \$\{\{ github\.event\.inputs\.dry_run }}/.test(code) && /RESEND: \$\{\{ github\.event\.inputs\.resend }}/.test(code), 'inputs reach the worker');
     ok(!/client_secret|[A-Za-z0-9~_.-]{34,}/.test(code.replace(/NEWTON_DIGEST_CLIENT_SECRET/g, '')), 'no literal secret-shaped value');
+  });
+
+  await check('AC21 (N-614) five slots: the first queues the day; the other four end green with already queued and write nothing', async () => {
+    const world = makeWorld(scenarioLists());
+    const slots = [0, 1, 2, 3, 4].map(k => THU + k * 600000);   // 08:07, :17, :27, :37, :47
+    const first = await runWorker(world, {}, slots[0]);
+    eq(first.code, 0, 'first slot exit (log: ' + first.text.slice(0, 300) + ')');
+    eq(posts(world).length, 1, 'the first slot queues the day');
+    world.writes.length = 0;
+    for (const at of slots.slice(1)) {
+      const r = await runWorker(world, {}, at);
+      eq(r.code, 0, 'repeat slot exit');
+      ok(/already queued/.test(r.text) && /0 created, 1 skipped/.test(r.text), 'repeat slot summary: ' + r.text);
+    }
+    eq(world.writes.length, 0, 'no write of any kind after the first slot');
+    eq(world.lists.DigestQueue.length, 1, 'one row for the day');
   });
 
   // ── N-600.1: the failure line says why a Graph call failed ─────────────────────────────────────────────────────────────────────────────

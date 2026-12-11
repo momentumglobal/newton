@@ -109,6 +109,46 @@ async function run() {
     eq(world.lists.Snapshots.length, before, 'row count unchanged');
   });
 
+  await check('AC11 (N-614) scheduled slots: the first creates every row; the next four write nothing and say N skipped; a manual run still updates every row', async () => {
+    const world = makeWorld(freshLists());
+    const sched = { GITHUB_EVENT_NAME: 'schedule' };
+    const n = expectedIds.length;
+    const first = await runWorker(world, sched);
+    eq(first.code, 0, 'first slot exit (log: ' + first.text.slice(0, 300) + ')');
+    eq(world.writes.filter(w => w.method === 'POST').length, n, 'the first slot creates one row per project');
+    ok(new RegExp(n + ' projects \\(' + n + ' created, 0 updated, 0 skipped\\)').test(first.text), 'first summary: ' + first.text);
+    const rows = world.lists.Snapshots.length;
+    world.writes.length = 0;
+    for (let i = 0; i < 4; i++) {
+      const r = await runWorker(world, sched);
+      eq(r.code, 0, 'repeat slot exit');
+      ok(new RegExp('\\(0 created, 0 updated, ' + n + ' skipped\\)').test(r.text), 'repeat summary: ' + r.text);
+      expectedIds.forEach(id => ok(r.text.includes(id), 'project ids are still logged'));
+    }
+    eq(world.writes.length, 0, 'no write of any kind after the first slot');
+    eq(world.lists.Snapshots.length, rows, 'row count unchanged');
+    const m = await runWorker(world, { GITHUB_EVENT_NAME: 'workflow_dispatch' });
+    eq(world.writes.filter(w => w.method === 'PATCH').length, n, 'a manual run updates every row');
+    eq(world.writes.filter(w => w.method === 'POST').length, 0, 'and creates none');
+    ok(new RegExp(n + ' projects \\(0 created, ' + n + ' updated, 0 skipped\\)').test(m.text), 'manual summary (written = projects, skipped 0): ' + m.text);
+  });
+
+  await check('AC12 (N-614) a scheduled slot after a part-written week creates only the missing row and patches nothing', async () => {
+    const world = makeWorld(freshLists());
+    const sched = { GITHUB_EVENT_NAME: 'schedule' };
+    await runWorker(world, sched);
+    const n = expectedIds.length;
+    ok(n >= 2, 'fixture sanity');
+    world.lists.Snapshots.pop();
+    world.writes.length = 0;
+    const r = await runWorker(world, sched);
+    eq(r.code, 0, 'exit');
+    eq(world.writes.filter(w => w.method === 'POST').length, 1, 'one row created');
+    eq(world.writes.filter(w => w.method === 'PATCH').length, 0, 'no existing row patched');
+    ok(new RegExp('\\(1 created, 0 updated, ' + (n - 1) + ' skipped\\)').test(r.text), 'summary: ' + r.text);
+    eq(world.lists.Snapshots.length, n, 'the week is whole again');
+  });
+
   await check('AC4 parity: the worker (shimmed) writes the same fields as writeSnapshotsForWeek in a plain context', async () => {
     const wWorld = makeWorld(freshLists());
     await runWorker(wWorld);
@@ -210,10 +250,16 @@ async function run() {
     ok(world.calls.filter(c => c.url.startsWith('https://login.microsoftonline.com/')).length === 1, 'one token request for the whole run');
   });
 
-  await check('AC10 workflow file: both crons, London-hour guard before the run, dispatch input bypasses it, least permissions, concurrency, TZ, pinned actions, no installs, no literal secret', async () => {
+  await check('AC10 workflow file: one timezone entry with five Monday slots, London-hour guard before the run, dispatch input bypasses it, least permissions, concurrency, TZ, pinned actions, no installs, no literal secret', async () => {
     const y = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'snapshots-weekly.yml'), 'utf8');
     const code = y.split('\n').filter(l => !/^\s*#/.test(l)).join('\n');
-    ok(code.includes("- cron: '0 8 * * 1'") && code.includes("- cron: '0 9 * * 1'"), 'both cron lines');
+    const crons = code.match(/^\s*- cron: .*$/gm) || [];
+    eq(crons.length, 1, 'exactly one cron entry (N-614)');
+    ok(code.includes("- cron: '7,17,27,37,47 9 * * 1'\n      timezone: 'Europe/London'\n"), 'the entry carries timezone Europe/London in the same item');
+    const cf = /- cron: '([^']+)'/.exec(code)[1].split(' ');
+    const mins = cf[0].split(',').map(Number);
+    ok(mins.length === 5 && mins.every((m, i) => m > 0 && m < 60 && (i === 0 || m - mins[i - 1] >= 10)), 'five slots at least 10 minutes apart, none on the hour');
+    ok(cf[1] === '9', 'every slot is in the gate hour (09 London)');
     ok(/workflow_dispatch:\s*\n\s*inputs:\s*\n\s*week_ending:/.test(code), 'dispatch input week_ending');
     ok(/permissions:\s*\n\s*contents: read\s*\n/.test(code) && !/(contents|pages|id-token|actions|issues|pull-requests): write/.test(code), 'permissions: contents read only');
     ok(/concurrency:\s*\n\s*group: snapshots-weekly/.test(code), 'concurrency group');
@@ -221,6 +267,7 @@ async function run() {
     const gate = code.indexOf('id: gate'), runAt = code.indexOf('node tools/snapshot-worker.js');
     ok(gate > 0 && runAt > gate, 'guard step precedes the run step');
     ok(/github\.event_name }}" = "schedule"/.test(code) && /date \+%H\)" != "09"/.test(code), 'guard is for scheduled runs only and tests London hour 09');
+    ok((code.match(/London time \$\(date \+%H:%M\)/g) || []).length === 2, 'the gate prints the London time on both branches (N-614)');
     ok((code.match(/steps\.gate\.outputs\.go == 'true'/g) || []).length === 3, 'checkout, setup and run are all gated');
     ok(/actions\/checkout@v\d+/.test(code) && /actions\/setup-node@v\d+/.test(code), 'actions pinned to a version');
     ok(!/\b(npm|npx|pip|yarn|pnpm)\b/.test(code), 'no package install step');

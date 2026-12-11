@@ -275,10 +275,16 @@ async function run() {
     eq(world.calls.filter(c => c.url.startsWith('https://login.microsoftonline.com/')).length, 2, 'one token request for each run that reached Graph (the skipped run makes none)');
   });
 
-  await check('AC11 workflow file: both Friday crons, London-hour 12 guard before the run, dispatch inputs bypass it, least permissions, concurrency, TZ, pinned actions, no installs, no literal secret, shared credentials', async () => {
+  await check('AC11 workflow file: one timezone entry with five Friday slots, London-hour 12 guard before the run, dispatch inputs bypass it, least permissions, concurrency, TZ, pinned actions, no installs, no literal secret, shared credentials', async () => {
     const y = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'activity-reminder-weekly.yml'), 'utf8');
     const code = y.split('\n').filter(l => !/^\s*#/.test(l)).join('\n');
-    ok(code.includes("- cron: '7 11 * * 5'") && code.includes("- cron: '7 12 * * 5'"), 'both cron lines');
+    const crons = code.match(/^\s*- cron: .*$/gm) || [];
+    eq(crons.length, 1, 'exactly one cron entry (N-614)');
+    ok(code.includes("- cron: '7,17,27,37,47 12 * * 5'\n      timezone: 'Europe/London'\n"), 'the entry carries timezone Europe/London in the same item');
+    const cf = /- cron: '([^']+)'/.exec(code)[1].split(' ');
+    const mins = cf[0].split(',').map(Number);
+    ok(mins.length === 5 && mins.every((m, i) => m > 0 && m < 60 && (i === 0 || m - mins[i - 1] >= 10)), 'five slots at least 10 minutes apart, none on the hour');
+    ok(cf[1] === '12', 'every slot is in the gate hour (12 London)');
     ok(/workflow_dispatch:\s*\n\s*inputs:\s*\n\s*week_ending:/.test(code) && /dry_run:\s*\n(\s+.*\n)*?\s+type: boolean/.test(code), 'dispatch inputs week_ending and dry_run (boolean)');
     ok(/permissions:\s*\n\s*contents: read\s*\n/.test(code) && !/(contents|pages|id-token|actions|issues|pull-requests): write/.test(code), 'permissions: contents read only');
     ok(/concurrency:\s*\n\s*group: activity-reminder-weekly/.test(code), 'concurrency group');
@@ -286,6 +292,7 @@ async function run() {
     const gate = code.indexOf('id: gate'), runAt = code.indexOf('node tools/reminder-worker.js');
     ok(gate > 0 && runAt > gate, 'guard step precedes the run step');
     ok(/github\.event_name }}" = "schedule"/.test(code) && /date \+%H\)" != "12"/.test(code), 'guard is for scheduled runs only and tests London hour 12');
+    ok((code.match(/London time \$\(date \+%H:%M\)/g) || []).length === 2, 'the gate prints the London time on both branches (N-614)');
     ok((code.match(/steps\.gate\.outputs\.go == 'true'/g) || []).length === 3, 'checkout, setup and run are all gated');
     ok(/actions\/checkout@v\d+/.test(code) && /actions\/setup-node@v\d+/.test(code), 'actions pinned to a version');
     ok(!/\b(npm|npx|pip|yarn|pnpm)\b/.test(code), 'no package install step');
@@ -293,6 +300,21 @@ async function run() {
     ok(/vars\.NEWTON_WORKER_CLIENT_ID/.test(code) && /secrets\.NEWTON_WORKER_CLIENT_SECRET/.test(code), 'the existing repo variable and secret');
     ok(/WEEK_ENDING: \$\{\{ github\.event\.inputs\.week_ending }}/.test(code) && /DRY_RUN: \$\{\{ github\.event\.inputs\.dry_run }}/.test(code), 'inputs reach the worker');
     ok(!/client_secret|[A-Za-z0-9~_.-]{34,}/.test(code.replace(/NEWTON_WORKER_CLIENT_SECRET/g, '')), 'no literal secret-shaped value');
+  });
+
+  await check('AC16 (N-614) five slots: the first writes the week\'s rows; the other four end green with every row skipped and write nothing', async () => {
+    const world = makeWorld(scenarioLists());
+    const slots = [0, 1, 2, 3, 4].map(k => FRI + k * 600000);   // 12:07, :17, :27, :37, :47
+    const first = await runWorker(world, {}, slots[0]);
+    eq(first.code, 0, 'first slot exit (log: ' + first.text.slice(0, 300) + ')');
+    eq(posts(world).length, 2, 'the first slot writes a row per TP');
+    world.writes.length = 0;
+    for (const at of slots.slice(1)) {
+      const r = await runWorker(world, {}, at);
+      eq(r.code, 0, 'repeat slot exit');
+      ok(/2 TPs \(0 created, 2 skipped\)/.test(r.text), 'repeat slot summary: ' + r.text);
+    }
+    eq(world.writes.length, 0, 'no write of any kind after the first slot');
   });
 
   return results;

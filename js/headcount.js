@@ -623,6 +623,38 @@ function placementClashError() {
   return e;
 }
 
+// N-620: Placements.SalaryAgreed is a SharePoint Currency column, but the form's box is free text. A typed salary
+// (55000, 55,000, £55,000, 55k, 55.5k) becomes a positive number; blank is allowed (salary is optional). Anything else
+// is refused with a reason rather than sent to Graph, which answers 400 badArgument. More than two decimals is refused:
+// 55.000 is a European thousands separator and would silently store 55.
+function parseSalaryInput(raw) {
+  const bad = { ok: false, value: null, reason: 'Enter salary as a number, e.g. 55000' };
+  if (raw === null || raw === undefined) return { ok: true, value: null };
+  const t = String(raw).replace(/[\s,£$€]/g, '');
+  if (!t) return { ok: true, value: null };
+  const m = /^(\d+)(?:\.(\d+))?(k?)$/i.exec(t);
+  if (!m || (m[2] && m[2].length > 2)) return bad;
+  const n = Number(m[1] + (m[2] ? '.' + m[2] : '')) * (m[3] ? 1000 : 1);
+  return n > 0 ? { ok: true, value: Math.round(n * 100) / 100 } : bad;
+}
+
+// N-620: SharePoint refused a placement value (400 badArgument) after the form's own checks. Its own message, no
+// Retry (a retry would fail the same way). The Graph trace fields are copied so Error Telemetry can still name the call.
+const PLACEMENT_REJECTED_MESSAGE = 'SharePoint rejected a value on this placement. Check Salary Agreed, the dates and Time to hire, then save again.';
+function placementRejectedError(cause) {
+  const e = new Error(PLACEMENT_REJECTED_MESSAGE);
+  e.noRetry = true;
+  e.cause = cause;
+  if (cause) {
+    e.status = cause.status;
+    e.graphCode = cause.graphCode;
+    e.graphPath = cause.graphPath;
+    e.graphRequestId = cause.graphRequestId;
+    e.clientRequestId = cause.clientRequestId;
+  }
+  return e;
+}
+
 // Placements.TimeToHire: days from the headcount's OpenDate to the offer
 // accepted day; null when either is blank ("not opened" → blank, D-5).
 function placementTimeToHire(hcOpenDate, offerDate) {

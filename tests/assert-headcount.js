@@ -1130,5 +1130,31 @@ ASSERTIONS.push(
         { id: 4, OpenDate: '2026-05-01T12:00:00Z', Status: 'Open' },
       ]), '2026-01-15', 'cancelled earlier headcount still anchors');
     },
+  },
+  {
+    name: 'N-620 parseSalaryInput — blank ok, typed forms clean to a number, junk refused',
+    fn: function () {
+      ['', '  ', null, undefined].forEach(v => _assertEqual(parseSalaryInput(v), { ok: true, value: null }, 'blank ' + JSON.stringify(v)));
+      [['55000', 55000], ['55,000', 55000], ['£55,000', 55000], [' 55 000 ', 55000], ['$55000.50', 55000.5],
+        ['55k', 55000], ['55K', 55000], ['55.5k', 55500], [55000, 55000]].forEach(([raw, want]) => {
+        _assertEqual(parseSalaryInput(raw), { ok: true, value: want }, 'accepts ' + raw);
+      });
+      ['abc', '0', '-5', '55.000', '55k+', '1.234.567', '55,000 GBP', '0k', '.5'].forEach(raw => {
+        const r = parseSalaryInput(raw);
+        _assertEqual([r.ok, r.value, typeof r.reason], [false, null, 'string'], 'refuses ' + raw);
+      });
+    },
+  },
+  {
+    name: 'N-620 graphIsBadArgument — only the 400 invalidRequest "not acceptable" refusal',
+    fn: function () {
+      const E = (status, code, msg) => Object.assign(new Error(msg), { status, graphCode: code });
+      const bad = 'One of the provided arguments is not acceptable.';
+      _assertEqual(graphIsBadArgument(E(400, 'invalidRequest', bad)), true, 'the refusal');
+      _assertEqual(graphIsBadArgument(E(400, 'invalidRequest', 'One or more fields with unique constraints already has the provided value.')), false, 'unique clash');
+      _assertEqual(graphIsBadArgument(E(500, 'invalidRequest', bad)), false, 'other status');
+      _assertEqual(graphIsBadArgument(E(400, 'generalException', bad)), false, 'other code');
+      _assertEqual(graphIsBadArgument(null), false, 'null');
+    },
   }
 );

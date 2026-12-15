@@ -331,21 +331,26 @@ async function getPlacementTarget(headcountId) {
 // create / update goes through these two. The pre-check (getPlacementTarget + validatePlacementHeadcount) stays the
 // friendly path; this catches the race. A failed create does not invalidate the cache, so drop Placements here, or
 // the revert re-render and the next picker read still show the headcount open. Other errors propagate unchanged.
+// N-620: a value SharePoint refused (graphIsBadArgument) becomes placementRejectedError; Placements stays cached as
+// it was (nothing was written). Anything else propagates unchanged.
+function _placementWriteFailure(e) {
+  if (graphIsUniqueClash(e)) {
+    _cacheInvalidate('Placements');
+    return placementClashError();
+  }
+  return graphIsBadArgument(e) ? placementRejectedError(e) : e;
+}
 async function createPlacement(fields) {
   try {
     return await createItem('Placements', fields);
   } catch (e) {
-    if (!graphIsUniqueClash(e)) throw e;
-    _cacheInvalidate('Placements');
-    throw placementClashError();
+    throw _placementWriteFailure(e);
   }
 }
 async function updatePlacement(id, fields) {
   try {
     return await updateItem('Placements', id, fields);
   } catch (e) {
-    if (!graphIsUniqueClash(e)) throw e;
-    _cacheInvalidate('Placements');
-    throw placementClashError();
+    throw _placementWriteFailure(e);
   }
 }

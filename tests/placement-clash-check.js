@@ -170,6 +170,30 @@ async function run() {
     eq([okRun.fail, okRun.nav, okRun.freed, okRun.follow], [[], 1, 1, 1], 'success still navigates and frees the old headcount');
   });
 
+  await check('N-620 createPlacement / updatePlacement: a bad-argument 400 becomes placementRejectedError (noRetry, trace kept); clash and other errors unchanged', async () => {
+    const BAD = 'One of the provided arguments is not acceptable.';
+    const mk = () => Object.assign(new Error(BAD), { status: 400, graphCode: 'invalidRequest', graphPath: '/lists/Placements/items', graphRequestId: 'r1', clientRequestId: 'c1' });
+    const REJECTED = 'SharePoint rejected a value on this placement. Check Salary Agreed, the dates and Time to hire, then save again.';
+    for (const mode of ['create', 'update']) {
+      const err = mk();
+      const sb = makeCtx(mode === 'create' ? { createThrows: err } : { updateThrows: err });
+      const e = await rejects(mode === 'create' ? sb.createPlacement({ HeadcountID: 20 }) : sb.updatePlacement('9', { HeadcountID: 20 }));
+      eq([e.message, e.noRetry, e.cause === err, e.graphPath, e.graphRequestId, e.clientRequestId, e.status], [REJECTED, true, true, '/lists/Placements/items', 'r1', 'c1', 400], mode + ': translated, trace kept');
+      eq(sb.__log.invalidated, [], mode + ': cache untouched');
+      const sbc = makeCtx(mode === 'create' ? { createThrows: clash() } : { updateThrows: clash() });
+      const ec = await rejects(mode === 'create' ? sbc.createPlacement({}) : sbc.updatePlacement('9', {}));
+      eq([ec.message, ec.duplicate], [PLACEMENT_MSG, true], mode + ': a clash still maps to the clash error');
+    }
+  });
+
+  await check('N-620 forms-placement.js: _placementBuildFields writes SalaryAgreed as a number, omitted when blank', async () => {
+    const sb = makeCtx({ files: ['config.js', 'utils.js', 'headcount.js', 'graph-client.js', 'api-headcount.js', 'forms-placement.js'] });
+    const target = { roleId: 7, headcount: { id: 3, OpenDate: '2026-10-01T12:00:00Z' } };
+    const base = { CandidateName: 'Ann', OfferAcceptedDate: '2026-11-02' };
+    eq(sb._placementBuildFields(Object.assign({}, base, { SalaryAgreed: '£55k' }), target, null).SalaryAgreed, 55000, 'k and symbol cleaned');
+    eq(sb._placementBuildFields(Object.assign({}, base, { SalaryAgreed: '' }), target, null).SalaryAgreed, undefined, 'blank omitted');
+  });
+
   await check('AC9/10 call sites: no raw Placements create/update outside api-headcount.js', async () => {
     const bad = [];
     fs.readdirSync(JS).filter(f => f.endsWith('.js') && f !== 'api-headcount.js').forEach(f => {

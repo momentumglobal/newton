@@ -95,7 +95,7 @@ async function renderPlacementForm(existingData = null, preselectedRoleId = null
         <div class="form-row">
           <div class="form-group">
             <label>Salary Agreed</label>
-            <input type="text" name="SalaryAgreed"
+            <input type="text" name="SalaryAgreed" inputmode="decimal" placeholder="e.g. 55000"
               value="${escAttr(existingData?.SalaryAgreed || '')}">
           </div>
           <div class="form-group">
@@ -196,6 +196,10 @@ async function submitPlacementForm(event, editId = null) {
   const data = Object.fromEntries(new FormData(form));
   const fail = msg => { clearButtonLoading(btn); showFormError('placement-form', msg); };
 
+  // N-620: Salary Agreed is a Currency column — refuse text SharePoint would reject, before any read or write.
+  const salary = parseSalaryInput(data.SalaryAgreed);
+  if (!salary.ok) { fail(salary.reason); return; }
+
   // N-308 S-3: validate the chosen headcount against a fresh read BEFORE any
   // write or optimistic apply. Fail closed — nothing is saved on a refusal.
   const checked = await _placementValidate(data, editId, fail);
@@ -244,7 +248,7 @@ function _placementBuildFields(data, target, editId) {
     RoleIDLookupId:       target.roleId,
     Title:                data.CandidateName,
     TalentPartner:        data.TalentPartnerName || undefined,
-    SalaryAgreed:         data.SalaryAgreed || undefined,
+    SalaryAgreed:         parseSalaryInput(data.SalaryAgreed).value ?? undefined,   // N-620: a number, never the raw text
     Currency:             data.Currency || undefined,
     OfferAcceptedDate:    offerDate || undefined,
     ProvisionalStartDate: startDate || undefined,

@@ -630,6 +630,14 @@ function graphIsUniqueClash(err) {
     && /unique constraints/i.test(String(err.message || ''));
 }
 
+// N-620: a write refused for an unacceptable field value (e.g. text sent to a Currency column): HTTP 400,
+// code invalidRequest, "One of the provided arguments is not acceptable." A unique-constraint refusal is a
+// different 400 and is excluded, so a caller can test this after graphIsUniqueClash.
+function graphIsBadArgument(err) {
+  return !!err && err.status === 400 && err.graphCode === 'invalidRequest'
+    && /not acceptable/i.test(String(err.message || '')) && !graphIsUniqueClash(err);
+}
+
 // ── Optimistic concurrency (N-571 / R4-9 / S-2) ──────────────────────
 // A row's eTag, quoted, or null. Rows carry it as '@odata.etag' (spread from `fields`); a write response
 // carries it as `eTag` (and in fields). Measured in the N-571 spike (specs/N-571-spike.md): every read path

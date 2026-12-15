@@ -364,7 +364,10 @@ async function run() {
     ok(/TZ: Europe\/London/.test(code), 'TZ set');
     const gate = code.indexOf('id: gate'), runAt = code.indexOf('node tools/digest-worker.js');
     ok(gate > 0 && runAt > gate, 'guard step precedes the run step');
-    ok(/github\.event_name }}" = "schedule"/.test(code) && /date \+%H\)" != "08"/.test(code), 'guard is for scheduled runs only and tests London hour 08');
+    ok(/github\.event_name }}" = "schedule"/.test(code) && /github\.event_name }}" = "repository_dispatch"/.test(code) && /date \+%H\)" != "08"/.test(code), 'guard is for scheduled and dispatched runs (N-618) and tests London hour 08');
+    ok(!/github\.event_name }}" = "workflow_dispatch"/.test(code), 'a manual run still bypasses the guard (N-618)');
+    ok(/repository_dispatch:\s*\n\s*types: \[newton-digest]\s*\n/.test(code) && (code.match(/repository_dispatch:/g) || []).length === 1, 'one repository_dispatch trigger with the single type newton-digest (N-618)');
+    ok(!/client_payload/.test(y), 'the dispatch payload is never read (N-618)');
     ok((code.match(/London time \$\(date \+%H:%M\)/g) || []).length === 2, 'the gate prints the London time on both branches (N-614)');
     ok((code.match(/steps\.gate\.outputs\.go == 'true'/g) || []).length === 3, 'checkout, setup and run are all gated');
     ok(/actions\/checkout@v\d+/.test(code) && /actions\/setup-node@v\d+/.test(code), 'actions pinned to a version');
@@ -389,6 +392,36 @@ async function run() {
       ok(/already queued/.test(r.text) && /0 created, 1 skipped/.test(r.text), 'repeat slot summary: ' + r.text);
     }
     eq(world.writes.length, 0, 'no write of any kind after the first slot');
+    eq(world.lists.DigestQueue.length, 1, 'one row for the day');
+  });
+
+  await check('AC22 (N-618) a repository_dispatch run is automatic: Sat 12 Dec, 25 Dec, 29 Dec and 1 Jan end green with no Graph call; a workflow_dispatch run on the same days still runs and says so', async () => {
+    const dispatch = { GITHUB_EVENT_NAME: 'repository_dispatch' };
+    for (const [label, ms, why] of [['Sat 12 Dec', utc(2026, 12, 12), 'weekend'], ['Fri 25 Dec', utc(2026, 12, 25), 'excluded day'], ['Tue 29 Dec', utc(2026, 12, 29), 'excluded day'], ['Fri 1 Jan', utc(2027, 1, 1), 'excluded day']]) {
+      const skipped = makeWorld(scenarioLists());
+      const r = await runWorker(skipped, dispatch, ms);
+      eq(r.code, 0, label + ' dispatched exit 0');
+      eq(skipped.calls.length, 0, label + ': dispatched, no token request, no read, no write');
+      ok(r.logs.length === 1 && r.text.includes(`skipped (${why}), nothing written`), label + ' one skipped line: ' + r.text);
+      const manual = makeWorld(scenarioLists());
+      const m = await runWorker(manual, { GITHUB_EVENT_NAME: 'workflow_dispatch', DRY_RUN: 'true' }, ms);
+      eq(m.code, 0, label + ' manual exit 0');
+      ok(/dry run/.test(m.text) && /run by choice/.test(m.text) && graphCalls(manual).length > 0, label + ' a manual run still runs and says so: ' + m.text);
+    }
+  });
+
+  await check('AC23 (N-618) a repository_dispatch run on a working day queues the day once; the second dispatch (the :37 slot) says already queued and writes nothing', async () => {
+    const world = makeWorld(scenarioLists());
+    const dispatch = { GITHUB_EVENT_NAME: 'repository_dispatch' };
+    const first = await runWorker(world, dispatch, THU);
+    eq(first.code, 0, 'first dispatch exit (log: ' + first.text.slice(0, 300) + ')');
+    eq(posts(world).length, 1, 'the first dispatch queues the day');
+    ok(/1 created, 0 skipped/.test(first.text) && !/run by choice/.test(first.text), 'first summary: ' + first.text);
+    world.writes.length = 0;
+    const second = await runWorker(world, dispatch, THU + 30 * 60000);   // 08:37
+    eq(second.code, 0, 'second dispatch exit');
+    ok(/already queued/.test(second.text) && /0 created, 1 skipped/.test(second.text), 'second summary: ' + second.text);
+    eq(world.writes.length, 0, 'no write of any kind after the first dispatch');
     eq(world.lists.DigestQueue.length, 1, 'one row for the day');
   });
 

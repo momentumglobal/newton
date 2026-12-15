@@ -19,10 +19,17 @@ name: Morning Digest (N-600)
 # repo activity and sends no email when it does: a missed run writes no row and sends no error, so the digest itself is the heartbeat
 # (a quiet day still sends a short all-clear). No digest by about 08:30: look at the Actions tab.
 # Its own Entra app, variable and secret (NEWTON_DIGEST_*): not the Snapshots / Friday reminder worker app.
+#
+# Started by Power Automate (N-618): GitHub's scheduler has dropped or delayed most of these events (Dec 2026), so the flow
+# `Newton - Digest trigger` (Mon to Fri, 08:07 and 08:37 London time) sends a repository_dispatch event of type `newton-digest`, which
+# starts this workflow. The schedule below stays as a backup. Both pass the same London-hour gate, so a late run is skipped rather than
+# run at the wrong hour, and the dispatch payload is never read. However many triggers arrive, the day is queued once.
 on:
   schedule:
     - cron: '7,17,27,37,47 8 * * 1-5'
       timezone: 'Europe/London'
+  repository_dispatch:
+    types: [newton-digest]
   workflow_dispatch:
     inputs:
       dry_run:
@@ -49,10 +56,10 @@ jobs:
     env:
       TZ: Europe/London
     steps:
-      - name: Only runs in the 08:xx London window continue (scheduled runs)
+      - name: Only runs in the 08:xx London window continue (scheduled and dispatched runs)
         id: gate
         run: |
-          if [ "${{ github.event_name }}" = "schedule" ] && [ "$(date +%H)" != "08" ]; then
+          if { [ "${{ github.event_name }}" = "schedule" ] || [ "${{ github.event_name }}" = "repository_dispatch" ]; } && [ "$(date +%H)" != "08" ]; then
             echo "London time $(date +%H:%M): outside the 08 window, skipped."
             echo "go=false" >> "$GITHUB_OUTPUT"
           else

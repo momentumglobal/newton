@@ -296,7 +296,10 @@ async function run() {
     ok(/TZ: Europe\/London/.test(code), 'TZ set');
     const gate = code.indexOf('id: gate'), runAt = code.indexOf('node tools/reminder-worker.js');
     ok(gate > 0 && runAt > gate, 'guard step precedes the run step');
-    ok(/github\.event_name }}" = "schedule"/.test(code) && /date \+%H\)" != "12"/.test(code), 'guard is for scheduled runs only and tests London hour 12');
+    ok(/github\.event_name }}" = "schedule"/.test(code) && /github\.event_name }}" = "repository_dispatch"/.test(code) && /date \+%H\)" != "12"/.test(code), 'guard is for scheduled and dispatched runs (N-618) and tests London hour 12');
+    ok(!/github\.event_name }}" = "workflow_dispatch"/.test(code), 'a manual run still bypasses the guard (N-618)');
+    ok(/repository_dispatch:\s*\n\s*types: \[newton-reminder]\s*\n/.test(code) && (code.match(/repository_dispatch:/g) || []).length === 1, 'one repository_dispatch trigger with the single type newton-reminder (N-618)');
+    ok(!/client_payload/.test(y), 'the dispatch payload is never read (N-618)');
     ok((code.match(/London time \$\(date \+%H:%M\)/g) || []).length === 2, 'the gate prints the London time on both branches (N-614)');
     ok((code.match(/steps\.gate\.outputs\.go == 'true'/g) || []).length === 3, 'checkout, setup and run are all gated');
     ok(/actions\/checkout@v\d+/.test(code) && /actions\/setup-node@v\d+/.test(code), 'actions pinned to a version');
@@ -320,6 +323,27 @@ async function run() {
       ok(/2 TPs \(0 created, 2 skipped\)/.test(r.text), 'repeat slot summary: ' + r.text);
     }
     eq(world.writes.length, 0, 'no write of any kind after the first slot');
+  });
+
+  await check('AC18 (N-618) a repository_dispatch run (no WEEK_ENDING, no DRY_RUN) writes what a scheduled run writes; the :37 dispatch writes nothing; the skipped week is still skipped', async () => {
+    const dispatch = { GITHUB_EVENT_NAME: 'repository_dispatch' };
+    const viaSchedule = makeWorld(scenarioLists());
+    const s = await runWorker(viaSchedule, { GITHUB_EVENT_NAME: 'schedule' });
+    const world = makeWorld(scenarioLists());
+    const first = await runWorker(world, dispatch);
+    eq(first.code, 0, 'first dispatch exit (log: ' + first.text.slice(0, 300) + ')');
+    eq(posts(world).map(w => w.fields), posts(viaSchedule).map(w => w.fields), 'the same rows as a scheduled run');
+    eq(first.text, s.text, 'the same log line as a scheduled run');
+    eq(posts(world).length, 2, 'a row per TP');
+    world.writes.length = 0;
+    const second = await runWorker(world, dispatch, FRI + 30 * 60000);   // 12:37
+    eq(second.code, 0, 'second dispatch exit');
+    ok(/2 TPs \(0 created, 2 skipped\)/.test(second.text), 'second summary: ' + second.text);
+    eq(world.writes.length, 0, 'no write of any kind after the first dispatch');
+    const skip = makeWorld(scenarioLists());
+    const k = await runWorker(skip, dispatch, Date.UTC(2027, 0, 1, 12, 7));
+    eq(k.code, 0, 'skipped week exit 0');
+    eq(skip.calls.length, 0, 'the skipped week makes no token request, no read, no write');
   });
 
   await check('AC8 (N-617) a TP whose every in-band role has a T12:00:00Z row for the week gets no reminder; the others are still chased (the 11 Dec 2026 Declan / Alex case)', async () => {

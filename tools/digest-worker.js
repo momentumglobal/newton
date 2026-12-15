@@ -12,8 +12,8 @@
 //   NEWTON_DIGEST_CLIENT_ID      the app (client) id (a GitHub repository variable)
 //   NEWTON_DIGEST_CLIENT_SECRET  its client secret (a GitHub repository secret)
 //   NEWTON_DIGEST_RECIPIENT      who the digest is for (a GitHub repository variable); also the viewer the reads are scoped for
-//   GITHUB_EVENT_NAME            set by GitHub: 'schedule' = a scheduled run (weekends and SKIP_DAYS send nothing); anything else is a
-//                                manual run, which bypasses both and says so in the log
+//   GITHUB_EVENT_NAME            set by GitHub: 'schedule' or 'repository_dispatch' (the Power Automate trigger, N-618) = an automatic run
+//                                (weekends and SKIP_DAYS send nothing); anything else is a manual run, which bypasses both and says so in the log
 //   DRY_RUN                      'true' = read, render and count, write nothing
 //   RESEND                       'true' = a deliberate second row for the day (key gets the London HHMM)
 //
@@ -93,7 +93,7 @@ async function run({ env = process.env, jsDir = path.join(__dirname, '..', 'js')
     ctx.__ms = now();
     const day = call('digestLondonDay(__ms)');
     ctx.__day = day;
-    const scheduled = String(env.GITHUB_EVENT_NAME || '') === 'schedule';
+    const ev = String(env.GITHUB_EVENT_NAME || ''), scheduled = ev === 'schedule' || ev === 'repository_dispatch';
     const reason = call('digestSkipReason(__day)');
     if (reason && scheduled) {
       log(`[${TAG}] ${day}: skipped (${reason === 'weekend' ? 'weekend' : 'excluded day'}), nothing written`);

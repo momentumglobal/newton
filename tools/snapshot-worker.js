@@ -10,8 +10,9 @@
 //   NEWTON_WORKER_CLIENT_ID      the app (client) id (a GitHub repository variable)
 //   NEWTON_WORKER_CLIENT_SECRET  its client secret (a GitHub repository secret)
 //   WEEK_ENDING                  optional 'YYYY-MM-DD' Sunday; default = the Sunday just gone
-//   GITHUB_EVENT_NAME            set by Actions; 'schedule' = skipExisting (N-614): rows that already exist are left alone, so only the
-//                                first slot writes. Anything else (a manual run) updates the rows as before.
+//   GITHUB_EVENT_NAME            set by Actions; 'schedule' or 'repository_dispatch' (the Power Automate trigger, N-618) = skipExisting
+//                                (N-614): rows that already exist are left alone, so only the first slot writes. Anything else (a manual
+//                                run) updates the rows as before.
 //
 // Public repo = public Actions logs. This file logs the week, counts and project ids ONLY: never a customer
 // name (project titles are customer names), a row value, a token or the secret.
@@ -61,7 +62,8 @@ async function run({ env = process.env, jsDir = path.join(__dirname, '..', 'js')
     }
 
     ctx.__we = weekEnding;
-    ctx.__skip = String(env.GITHUB_EVENT_NAME || '') === 'schedule';
+    const ev = String(env.GITHUB_EVENT_NAME || ''), automatic = ev === 'schedule' || ev === 'repository_dispatch';
+    ctx.__skip = automatic;
     const res = await call('writeSnapshotsForWeek(__we, { skipExisting: __skip })');
     log(`[snapshot-worker] week ending ${res.weekEnding}: ${res.written} projects (${res.created} created, ${res.updated} updated, ${res.skipped} skipped); project ids ${res.projectIds.join(',') || 'none'}`);
     return 0;

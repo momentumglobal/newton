@@ -149,6 +149,26 @@ async function run() {
     eq(world.lists.Snapshots.length, n, 'the week is whole again');
   });
 
+  await check('AC13 (N-618) a repository_dispatch run behaves like a scheduled one: the first creates every row, the second writes nothing and says N skipped; a manual run still updates every row', async () => {
+    const world = makeWorld(freshLists());
+    const dispatch = { GITHUB_EVENT_NAME: 'repository_dispatch' };
+    const n = expectedIds.length;
+    const first = await runWorker(world, dispatch);
+    eq(first.code, 0, 'first dispatch exit (log: ' + first.text.slice(0, 300) + ')');
+    eq(world.writes.filter(w => w.method === 'POST').length, n, 'the first dispatch creates one row per project');
+    ok(new RegExp(n + ' projects \\(' + n + ' created, 0 updated, 0 skipped\\)').test(first.text), 'first summary: ' + first.text);
+    const rows = world.lists.Snapshots.length;
+    world.writes.length = 0;
+    const again = await runWorker(world, dispatch);
+    eq(again.code, 0, 'second dispatch exit');
+    ok(new RegExp('\\(0 created, 0 updated, ' + n + ' skipped\\)').test(again.text), 'second summary: ' + again.text);
+    eq(world.writes.length, 0, 'no write of any kind on the second dispatch');
+    eq(world.lists.Snapshots.length, rows, 'row count unchanged');
+    await runWorker(world, { GITHUB_EVENT_NAME: 'workflow_dispatch' });
+    eq(world.writes.filter(w => w.method === 'PATCH').length, n, 'a manual run updates every row');
+    eq(world.writes.filter(w => w.method === 'POST').length, 0, 'and creates none');
+  });
+
   await check('AC4 parity: the worker (shimmed) writes the same fields as writeSnapshotsForWeek in a plain context', async () => {
     const wWorld = makeWorld(freshLists());
     await runWorker(wWorld);
@@ -266,7 +286,10 @@ async function run() {
     ok(/TZ: Europe\/London/.test(code), 'TZ set');
     const gate = code.indexOf('id: gate'), runAt = code.indexOf('node tools/snapshot-worker.js');
     ok(gate > 0 && runAt > gate, 'guard step precedes the run step');
-    ok(/github\.event_name }}" = "schedule"/.test(code) && /date \+%H\)" != "09"/.test(code), 'guard is for scheduled runs only and tests London hour 09');
+    ok(/github\.event_name }}" = "schedule"/.test(code) && /github\.event_name }}" = "repository_dispatch"/.test(code) && /date \+%H\)" != "09"/.test(code), 'guard is for scheduled and dispatched runs (N-618) and tests London hour 09');
+    ok(!/github\.event_name }}" = "workflow_dispatch"/.test(code), 'a manual run still bypasses the guard (N-618)');
+    ok(/repository_dispatch:\s*\n\s*types: \[newton-snapshots]\s*\n/.test(code) && (code.match(/repository_dispatch:/g) || []).length === 1, 'one repository_dispatch trigger with the single type newton-snapshots (N-618)');
+    ok(!/client_payload/.test(y), 'the dispatch payload is never read (N-618)');
     ok((code.match(/London time \$\(date \+%H:%M\)/g) || []).length === 2, 'the gate prints the London time on both branches (N-614)');
     ok((code.match(/steps\.gate\.outputs\.go == 'true'/g) || []).length === 3, 'checkout, setup and run are all gated');
     ok(/actions\/checkout@v\d+/.test(code) && /actions\/setup-node@v\d+/.test(code), 'actions pinned to a version');

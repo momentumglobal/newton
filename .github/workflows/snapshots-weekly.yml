@@ -13,10 +13,17 @@ name: Weekly Snapshots (N-086.1)
 # This repo is public, so these logs are public: the worker logs the week, counts and project ids only.
 # Failure emails go to whoever last edited the schedule lines below, one per failing slot (up to five). GitHub disables scheduled workflows
 # after 60 days without repo activity and sends no email when it does (see the N-086.1 build guide).
+#
+# Started by Power Automate (N-618): GitHub's scheduler has dropped or delayed most of these events (Dec 2026), so the flow
+# `Newton - Snapshots trigger` (Mondays, 09:07 and 09:37 London time) sends a repository_dispatch event of type `newton-snapshots`,
+# which starts this workflow. The schedule below stays as a backup. Both pass the same London-hour gate, so a late run is skipped rather
+# than run at the wrong hour, and the dispatch payload is never read. A dispatched run skips rows that already exist, like a scheduled one.
 on:
   schedule:
     - cron: '7,17,27,37,47 9 * * 1'
       timezone: 'Europe/London'
+  repository_dispatch:
+    types: [newton-snapshots]
   workflow_dispatch:
     inputs:
       week_ending:
@@ -37,10 +44,10 @@ jobs:
     env:
       TZ: Europe/London
     steps:
-      - name: Only runs in the 09:xx London window continue (scheduled runs)
+      - name: Only runs in the 09:xx London window continue (scheduled and dispatched runs)
         id: gate
         run: |
-          if [ "${{ github.event_name }}" = "schedule" ] && [ "$(date +%H)" != "09" ]; then
+          if { [ "${{ github.event_name }}" = "schedule" ] || [ "${{ github.event_name }}" = "repository_dispatch" ]; } && [ "$(date +%H)" != "09" ]; then
             echo "London time $(date +%H:%M): outside the 09 window, skipped."
             echo "go=false" >> "$GITHUB_OUTPUT"
           else

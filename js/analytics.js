@@ -839,7 +839,7 @@ function buildAnomalyAckFields({ checkType, subjectKey, signature, note }, email
 
 
 // ── Role flag helpers (shared by cc-pages.js, buildScorecardCards,
-//    mobile-scorecards.js, index.html and computeSnapshotMetrics) ──
+//    the mobile Team screen (team-logic.js), index.html and computeSnapshotMetrics) ──
 // Snapshots contract list (read by computeSnapshotMetrics; no flow mirrors it any more, N-086.1) — values deliberately
 // left as-is (N-305): 'Placed' is legacy/dead; 'Closed' is live since N-306
 // and 'Hired' is kept as its pre-migration value — harmless, because the
@@ -1060,7 +1060,7 @@ function listScorecardHires({ placements, placementsRaw, allRoles, allProjects, 
 }
 
 // Scorecards data load — shared by My Momentum (my-momentum-scorecard.js) and
-// the mobile carousel (mobile-scorecards.js) so the two can't drift (N-351).
+// the mobile Team screen (team-logic.js) so the two can't drift (N-351).
 // N-270: the benchmark pool window fetched once — it feeds the learned
 // benchmarks; everything on the cards stays on its own period slice.
 // N-453: no argument = the default read (scorecardFetchWeeks() weeks: the 52-week pool plus 1 January), unchanged

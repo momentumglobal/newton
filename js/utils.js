@@ -24,17 +24,15 @@ function isMacPlatform() {
 }
 
 // N-241 follow-up: the one-line lookup shared by getCurrencyForRole (api.js)
-// and mobileRenderPlacementForm's role-preselected prefill (mobile-pages.js).
+// (the mobile placement form that also used it was retired in N-591).
 function currencyForRole(role) {
   return CONFIG.COUNTRY_CURRENCY[role.Location] || '';
 }
 
 // ── Sales forecast form logic (N-241) ───────────────────────────────────
-// Shared by saveForecast (sales-pages.js) and mobileSaveForecast
-// (mobile-sales.js) — desktop and mobile forms read fields with different
-// element IDs and show errors differently, so each caller still does its
-// own form-reading and error display; only the pure validation/shape logic
-// below was identical between them.
+// Used by saveForecast (sales-pages.js). It was shared with a mobile form (retired in
+// N-591); the caller does its own form-reading and error display, and only the pure
+// validation/shape logic lives below.
 
 // Returns an error message string, or null if the form is valid.
 function validateForecastForm({ title, start, end, hc, isSplit }) {
@@ -256,7 +254,7 @@ function nextSortState(current, key) {
 
 // ── Date helpers (N-054: consolidated from forms.js + five duplicate/
 // shim copies previously scattered across people-forms.js, mobile-app.js,
-// lci-link.js, mobile-pages.js and mobile-roleform.js) ─────────────────
+// lci-link.js and the since-retired mobile forms) ─────────────────
 
 // Extracts 'YYYY-MM-DDT12:00:00Z' from a date-input value (or any string
 // starting with YYYY-MM-DD); null if none. Midday UTC avoids the

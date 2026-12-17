@@ -329,35 +329,6 @@
     .m-two-pane .m-detail { display: block; flex: 1; padding: 16px; overflow-y: auto; }
     .m-detail-empty { padding-top: 24px; }
 
-    /* -- Role cards -- */
-    .m-role-card {
-      background: var(--surface);
-      border-radius: var(--r-2xl);
-      border: 1px solid var(--border);
-      padding: 16px;
-      margin-bottom: 12px;
-      box-shadow: var(--elev-card);
-      cursor: pointer;
-      transition: box-shadow var(--dur-base) var(--ease-standard);
-    }
-    .m-role-card:active { box-shadow: var(--elev-raised); }
-    .m-role-card.row-pending { opacity: 0.6; cursor: default; }
-    .m-role-title  { font-size: 15px; font-weight: 600; color: var(--text-heading); margin-bottom: 4px; }
-    .m-role-meta   { font-size: 13px; color: var(--text-muted); margin-bottom: 10px; }
-    .m-role-footer { display: flex; align-items: center; justify-content: space-between; }
-    .m-stage-badge {
-      display: inline-block;
-      padding: 3px 10px;
-      border-radius: var(--r-pill);
-      font-size: 12px;
-      font-weight: 600;
-      background: var(--surface-alt);
-      color: var(--text-heading);
-    }
-    .m-days-open { font-size: 12px; color: var(--text-muted); }
-    .m-days-open.warn  { color: var(--status-warn-text); }
-    .m-days-open.alert { color: var(--status-danger-text); }
-
     /* -- Section header -- */
     .m-section-header {
       font-size: 12px;
@@ -572,64 +543,10 @@
     .m-nudge-send-actions { margin-bottom: var(--sp-6); }
     .m-nudge-send-warn { color: var(--text-heading); }
     .m-nudge-send-connect { margin-bottom: var(--sp-4); }
-
-    /* -- Role detail -- */
-    .m-detail-panel {
-      background: var(--surface);
-      border-radius: var(--r-2xl);
-      border: 1px solid var(--border);
-      padding: 20px 16px;
-      margin-bottom: 12px;
-      box-shadow: var(--elev-card);
-    }
-    .m-detail-label { font-size: 12px; color: var(--text-muted); margin-bottom: 2px; }
-    .m-detail-value { font-size: 15px; font-weight: 600; color: var(--text-heading); margin-bottom: 12px; }
-    .m-detail-value:last-child { margin-bottom: 0; }
-
-    /* -- Stage selector -- */
-    .m-stage-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px;
-      margin-top: 8px;
-    }
-    .m-stage-btn {
-      padding: 12px 8px;
-      border-radius: var(--r-lg);
-      border: 2px solid var(--border-control);
-      background: var(--surface);
-      font-family: inherit;
-      font-size: 13px;
-      font-weight: 600;
-      color: var(--text-secondary);
-      cursor: pointer;
-      text-align: center;
-      min-height: 44px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      transition: border-color var(--dur-base) var(--ease-standard), background var(--dur-base) var(--ease-standard);
-    }
-
-    .m-stage-btn.active {
-      border-color: var(--brand);
-      background: var(--surface-alt);
-      color: var(--text-heading);
-    }
-    .m-stage-btn:active { background: var(--surface-alt-border); }
-    /* N-307: Closed is disabled while headcount is open (D-2). */
-    .m-stage-btn:disabled { opacity: 0.5; cursor: not-allowed; }
     /* N-307: stage-update hints - the D-2 Close block and D-1 cascade warning. */
     .m-form-hint { font-size: 13px; color: var(--text-label); margin-top: 8px; }
     .m-form-hint[hidden] { display: none; }
-
     /* -- Action buttons -- */
-    .m-action-row {
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-      margin-top: 8px;
-    }
     .m-btn-primary {
       background: var(--brand);
       color: var(--text-on-brand);
@@ -690,29 +607,12 @@
       box-shadow: 0 0 0 3px color-mix(in srgb, var(--border-focus) 18%, transparent);
     }
     .m-input[readonly] { background: var(--surface-muted); color: var(--text-muted); }
-    .m-input-row {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 10px;
-    }
     .m-form-error {
       color: var(--status-danger-text);
       font-size: 13px;
       margin-top: 6px;
       display: none;
     }
-
-    /* Add Role team picker (N-418: was an inline style string in mobile-roleform.js) */
-    .m-tp-box {
-      border: 1px solid var(--border-control);
-      border-radius: var(--r-lg);
-      padding: 10px;
-      max-height: 180px;
-      overflow-y: auto;
-      background: var(--surface);
-    }
-    .m-tp-note { color: var(--text-muted); }
-    .m-tp-note--error { color: var(--status-danger-text); }
 
     /* -- Bottom nav -- */
     .m-bottom-nav {
@@ -831,7 +731,7 @@
       .m-empty-state > :nth-child(2) { animation-delay: var(--stagger-step); }
     }
 
-    /* N-322: toggled by _msfTypeChange (mobile-sales.js); mobile never loads css/style.css */
+    /* N-322: utility class (mobile never loads css/style.css) */
     .is-hidden { display: none !important; }
 
     /* -- Skeleton loading shimmer (N-192; shapes N-418, mirror style.css) -- */
@@ -939,234 +839,12 @@
     @media (prefers-reduced-motion: reduce) {
       .m-ptr.spinning .m-ptr-spinner { animation: none; }
     }
-
-    /* -- Module switcher (top bar) -- */
-    .m-switcher-btn {
-      display: flex;
-      align-items: center;
-      gap: 4px;
-      background: var(--c-wa-12);
-      border: 1px solid var(--c-wa-20);
-      color: var(--inverse-text);
-      font-family: inherit;
-      font-size: 13px;
-      font-weight: 600;
-      padding: 7px 12px;
-      border-radius: var(--r-lg);
-      cursor: pointer;
-      min-height: 44px;
-    }
-    .m-switcher-btn:active { background: var(--c-wa-15); }
-    .m-switcher-menu {
-      position: absolute;
-      top: calc(100% + 8px);
-      right: 0;
-      background: var(--surface-raised);
-      border: 1px solid var(--border);
-      border-radius: var(--r-xl);
-      box-shadow: var(--elev-overlay);
-      overflow: hidden;
-      min-width: 180px;
-      z-index: 300;
-    }
-    .m-switcher-item {
-      display: flex;
-      align-items: center;
-      width: 100%;
-      text-align: left;
-      background: none;
-      border: none;
-      font-family: inherit;
-      font-size: 14px;
-      color: var(--text-heading);
-      padding: 13px 16px;
-      cursor: pointer;
-      border-bottom: 1px solid var(--border-subtle);
-      min-height: 44px;
-      box-sizing: border-box;
-    }
-    .m-switcher-item:last-child { border-bottom: none; }
-    .m-switcher-item.active { background: var(--surface-alt); font-weight: 600; }
-    .m-switcher-item:active { background: var(--surface-alt-border); }
-
-    /* -- Home launcher -- */
-    .m-home-greeting { margin: 4px 2px 18px; }
-    .m-home-hello { font-size: 20px; font-weight: 600; color: var(--text-heading); }
-    .m-home-sub   { font-size: 13px; color: var(--text-muted); margin-top: 2px; }
-    .m-module-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 12px;
-    }
-    .m-module-card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--r-3xl);
-      padding: 22px 16px;
-      display: flex;
-      flex-direction: column;
-      align-items: flex-start;
-      gap: 14px;
-      cursor: pointer;
-      font-family: inherit;
-      text-align: left;
-      box-shadow: var(--elev-card);
-      transition: box-shadow var(--dur-base) var(--ease-standard), transform var(--dur-fast) var(--ease-standard);
-    }
-    .m-module-card:active {
-      box-shadow: var(--elev-overlay);
-      transform: scale(0.98);
-    }
-    .m-module-icon {
-      width: 40px; height: 40px;
-      border-radius: var(--r-xl);
-      background: var(--surface-alt);
-      color: var(--text-heading);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-    .m-module-icon svg { width: 22px; height: 22px; }
-    .m-module-name {
-      font-size: 15px;
-      font-weight: 600;
-      color: var(--text-heading);
-    }
-
-    /* -- People KPI tiles (N-418: were inline style strings in mobile-people.js) -- */
-    .m-kpi-label { text-transform: uppercase; letter-spacing: .05em; font-weight: 700; }
-    .m-kpi-value { font-size: 26px; font-weight: 700; color: var(--text-heading); margin: 2px 0; }
-    .m-kpi-sub   { margin-bottom: 0; }
-    .m-kpi--success { background: var(--status-success-bg); }
-    .m-kpi--warn    { background: var(--status-warn-bg); }
-    .m-kpi--danger  { background: var(--status-danger-bg); }
-    /* QA N-418: the 12px labels on a tinted tile use --text-secondary (--text-muted is 4.3:1 on the dark tints) */
-    .m-kpi--success .m-kpi-label, .m-kpi--success .m-kpi-sub,
-    .m-kpi--warn .m-kpi-label, .m-kpi--warn .m-kpi-sub,
-    .m-kpi--danger .m-kpi-label, .m-kpi--danger .m-kpi-sub { color: var(--text-secondary); }
     .m-delta { font-size: 15px; }
     .m-delta--up   { color: var(--status-success-text); }
     .m-delta--down { color: var(--status-danger-text); }
     .m-delta--flat { color: var(--text-muted); }
-
-    /* -- People Scorecards (mobile) -- */
-    .m-sc-table { width: 100%; border-collapse: collapse; margin-top: 8px; }
-    .m-sc-table td { padding: 9px 0; border-bottom: 1px solid var(--border-subtle); font-size: 14px; }
-    .m-sc-table tr:last-child td { border-bottom: none; }
-    .m-sc-metric { color: var(--text-label); }
-    .m-sc-val { text-align: right; font-weight: 700; white-space: nowrap; }
-    /* N-418: RAG value colour as classes on the single status set (VF-D9) */
-    .m-sc-val--green { color: var(--status-success-text); }
-    .m-sc-val--amber { color: var(--status-warn-text); }
-    .m-sc-val--red   { color: var(--status-danger-text); }
-    .m-sc-val--grey  { color: var(--text-muted); }
-    .m-sc-val--brand { color: var(--text-heading); }
-    .m-sc-pill {
-      background: var(--status-neutral-on-pale);
-      color: var(--text-on-brand);
-      font-size: 11px;
-      font-weight: 700;
-      padding: 3px 10px;
-      border-radius: var(--r-pill);
-      letter-spacing: .04em;
-    }
     /* N-254 RAG marker - mirrors .rag-marker in css/style.css (not loaded here) */
     .rag-marker { display: inline-flex; align-items: center; font-weight: 700; line-height: 1; color: inherit; margin-right: 4px; }
-
-    /* Carousel */
-    .m-sc-carousel { overflow: hidden; width: 100%; }
-    .m-sc-track {
-      display: flex;
-      transition: transform var(--dur-slow) var(--ease-out);
-    }
-    .m-sc-slide {
-      flex: 0 0 100%;
-      min-width: 100%;
-      box-sizing: border-box;
-    }
-    .m-sc-controls {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      margin-top: 14px;
-    }
-    .m-sc-arrow {
-      background: var(--surface);
-      border: 1.5px solid var(--brand);
-      color: var(--text-heading);
-      width: 44px; height: 44px;
-      border-radius: var(--r-xl);
-      font-size: 22px;
-      line-height: 1;
-      cursor: pointer;
-      flex: 0 0 auto;
-    }
-    .m-sc-arrow:disabled { opacity: 0.3; cursor: default; }
-    .m-sc-arrow:active { background: var(--surface-alt); }
-    .m-sc-counter {
-      flex: 1;
-      text-align: center;
-      font-size: 13px;
-      font-weight: 600;
-      color: var(--text-heading);
-    }
-    .m-sc-dots {
-      display: flex;
-      justify-content: center;
-      gap: 7px;
-      margin-top: 12px;
-    }
-    .m-sc-dot {
-      width: 8px; height: 8px;
-      border-radius: var(--r-round);
-      border: none;
-      background: var(--border-control);
-      cursor: pointer;
-      padding: 0;
-      position: relative;
-    }
-    .m-sc-dot::before {
-      content: '';
-      position: absolute;
-      top: 50%; left: 50%;
-      transform: translate(-50%, -50%);
-      width: 44px; height: 44px;
-    }
-    .m-sc-dot.active { background: var(--brand); }
-    .m-sc-dot:active { background: var(--text-faint); }
-
-    /* -- Placement Analytics tiles (mobile) -- */
-    .m-an-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 10px;
-      margin-bottom: 8px;
-    }
-    .m-an-tile {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--r-2xl);
-      padding: 14px 14px 12px;
-      box-shadow: var(--elev-card);
-    }
-    .m-an-tile-value {
-      font-size: 22px;
-      font-weight: 700;
-      color: var(--text-heading);
-      line-height: 1.1;
-    }
-    .m-an-tile-label {
-      font-size: 12px;
-      color: var(--text-label);
-      margin-top: 5px;
-      font-weight: 600;
-    }
-    .m-an-tile-sub {
-      font-size: 11px;
-      color: var(--text-muted);
-      margin-top: 4px;
-    }
     /* N-418: funnel RAG dot on the single status set (was an inline style on Palette B) */
     .m-an-dot { display: inline-block; width: 9px; height: 9px; border-radius: var(--r-round); margin-right: 5px; }
     .m-an-dot--green { background: var(--status-success); }
@@ -1200,7 +878,8 @@
     }
     .m-sheet.open { transform: translateY(0); pointer-events: auto; }
     @media (prefers-reduced-motion: reduce) {
-      .m-sheet-scrim, .m-sheet, .m-sc-track { transition: none; }
+      .m-sheet-scrim,
+    .m-sheet { transition: none; }
     }
     .m-sheet-header {
       display: flex;

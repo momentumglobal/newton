@@ -10,7 +10,7 @@ ASSERTIONS.push(
       var counts = { Outreach: '12', Responses: 3, Screened: '', Submitted: undefined, Interview1: '2', Interview2Plus: '1', FinalInterview: 0, Offers: 'x', Hires: '1' };
       var now = '2026-11-27T09:00:00.000Z';
       // Expected values written out by hand from the old builders (forms-weekly.js submitWeeklyForm, bulk-activity.js
-      // _bulkFieldsFor, mobile-pages.js): year off the day STRING, ISO week, parseInt(...)||0, write names.
+      // _bulkFieldsFor; the mobile quick-log builder was retired in N-591): year off the day STRING, ISO week, parseInt(...)||0, write names.
       [
         ['2026-10-25', 2026, 43],   // BST ends
         ['2026-03-29', 2026, 13],   // BST starts

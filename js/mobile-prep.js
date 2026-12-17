@@ -41,12 +41,6 @@ function _mPrepRowHtml(r) {
     (chips ? `<span class="m-team-chips">${chips}</span>` : '') + `</span>${_MTEAM_CHEV}</button>`;
 }
 
-function _mPrepSoonHtml(s) {
-  const T = CONFIG.PREP.TEXT;
-  return `<div class="m-team-card"><span class="m-team-main"><span class="m-team-title">${escHtml(T.soonTitle[s.key] || s.label)}</span>` +
-    `<span class="m-team-meta">${escHtml(T.soon.replace('{task}', s.task))}</span></span></div>`;
-}
-
 function _mPrepProjectRowHtml(r) {
   const T = CONFIG.PREP.TEXT;
   const rag = _mRiskRagHtml(r.healthRag, T.projectRag.health) + ' · ' + _mRiskRagHtml(r.slaRag, T.projectRag.sla);
@@ -78,7 +72,7 @@ function _mPrepSectionHtml(s) {
   if (s.key === 'project' && s.ready) return _mPrepProjectSectionHtml(s);
   if (s.key === 'board' && s.ready) return _mPrepBoardSectionHtml(s);
   let html = `<div class="m-section-header">${escHtml(s.label)}</div>`;
-  if (!s.ready) return html + _mPrepSoonHtml(s);
+  if (!s.ready) return html;
   if (!s.rows.length) return html + _mTeamQuiet(CONFIG.PREP.TEXT.oneToOneEmpty);
   let group = '';
   s.rows.forEach(r => {

@@ -32,9 +32,8 @@ function tpDisplay(val, nameMap = {}) {
   return names.length ? names.join(', ') : '—';
 }
 
-// N-241: shared by loadCurrencyForPlacement (forms-placement.js) and
-// mobileLoadCurrencyForPlacement (mobile-pages.js) — identical fetch/shape
-// logic, only the target DOM element differs, which stays with each caller.
+// N-241: the currency lookup behind loadCurrencyForPlacement (forms-placement.js); the
+// fetch/shape logic is shared, the target DOM element stays with the caller.
 async function getCurrencyForRole(roleId) {
   try {
     const role = await getItem('Roles', roleId);

@@ -9,13 +9,13 @@
 // WHAT IS BANNED — the day-truncating suffixes only:
 //     .split('T')[0]     .slice(0, 10)     .substring(0, 10)     .substr(0, 10)
 // substring/substr are included deliberately: every F-12 survey grepped only
-// for split/slice/toISOString, and three live sites survived in mobile-sales.js
-// and sales-pages.js precisely because substring matched none of those. That
+// for split/slice/toISOString, and three live sites survived in sales-pages.js
+// and a since-retired mobile view (N-591) precisely because substring matched none of those. That
 // blind spot is the reason this file exists rather than a grep in a checklist.
 //
 // WHAT IS NOT BANNED — bare toISOString(). A full UTC timestamp is the correct
 // representation of a genuine INSTANT, and six such calls are legitimate:
-// SubmittedAt (api.js, forms-weekly.js, mobile-pages.js), CreatedAt (admin.js,
+// SubmittedAt (api.js, forms-weekly.js), CreatedAt (admin.js,
 // notifications.js) and benchSyncLast (people-tracker.js). Banning the call
 // itself would need an allowlist; banning the suffix needs none.
 //

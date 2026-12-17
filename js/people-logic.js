@@ -139,7 +139,7 @@ function assignmentOverlapsDays(a, fromISO, toISO) {
 }
 
 // People dashboard KPI figures — the shaping half shared by the desktop strip
-// (people-dashboard.js) and the mobile tiles (mobile-people.js); each keeps its
+// (people-dashboard.js); the mobile tiles were retired in N-591. It keeps its
 // own markup (N-351). `now` is a parameter so tests can pin it. Forecast
 // assignments are excluded from both counts, as on desktop.
 function peopleKpiFigures(allRows, assignments, now) {

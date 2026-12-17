@@ -131,7 +131,6 @@ function _roleFormStageOptionsHtml(c) {
                     // New roles start at Backlog by design (Pipeline Backlog KPI, Roles page
                     // Backlog tab). State it explicitly — don't rely on the browser
                     // selecting the first option, which a reorder would silently change.
-                    // Matches mobile-roleform.js:59.
                     const sel = isEdit ? existingData.Stage === s : s === 'Backlog';
                     const closeBlocked = isEdit && s === CONFIG.ROLE_STAGE_CLOSED &&
                       existingData.Stage !== s && hcCounts && hcCounts.open > 0;

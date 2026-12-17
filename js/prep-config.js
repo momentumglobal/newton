@@ -3,8 +3,8 @@
 // (prep-logic.js rules, mobile-prep.js screen) and both are mobile-only, so it stays out of config.js (lint-shared-files ratchets that
 // file's top-level keys), the team-config.js pattern.
 //
-//   SECTIONS         the Prep list in draw order: { key, label, task, ready }. `ready: false` draws a "built in <task>" placeholder row;
-//                    N-609 (Project) and N-610 (Board) flipped their own entry; no section is a placeholder any more.
+//   SECTIONS         the Prep list in draw order: { key, label, task, ready }. `ready: false` draws the heading only (the
+//                    N-609 and N-610 placeholder rows were removed in N-621); every section is ready today.
 //   ACTIVITY_WEEKS   how many week-ending rows the 1:1 recent-activity block shows, counting the week in progress (Chris, 9 Dec 2026: 4).
 //   CAPS             rows shown before "Show all": goals, open roles, stage moves (1:1); project team, ongoing breaches, flagged roles (Project, N-609);
 //                    BOARD_PROJECTS / BOARD_GOALS / BOARD_OVERDUE rows (Board, N-610); UPDATE_CHARS = characters of a goal's latest update shown.
@@ -27,8 +27,6 @@ CONFIG.PREP = {
     pending:         'Loading',
     unavailable:     'unavailable',
     oneToOneEmpty:   'No Delivery Managers or Talent Partners found',
-    soon:            'Built in {task}',
-    soonTitle:       { project: 'Project one-pager', board: 'Board one-pager' },
     openFromTeam:    'Open 1:1 prep',
     sections:        { scorecard: 'Scorecard', goals: 'PDP goals', onboarding: 'Onboarding', roles: 'Open roles', recent: 'Recent activity', moves: 'Stage moves' },
     goalsUnavailable: 'PDP goals unavailable',

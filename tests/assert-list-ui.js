@@ -404,12 +404,10 @@ ASSERTIONS.push(
       const css = ALL_CSS['mobile.css'];
       _assertEqual(lintMobileMotion(css), [], 'motion guards');
       _assertEqual(lintMobileMotion(css.replace('.m-empty-state > * { animation: m-rise', '.m-empty-state > * { animation: m-skel-sweep 1s; } .y { animation: m-rise').replace('@media (prefers-reduced-motion: no-preference) {', '@media (min-width: 1px) {')).length > 0, true, 'control: removing the guard is reported');
-      ['.btn-signin', '.m-back-btn', '.m-btn-primary', '.m-btn-secondary', '.m-module-card', '.m-nav-item', '.m-role-card',
-       '.m-sc-arrow', '.m-sc-dot', '.m-sheet-close', '.m-stage-btn', '.m-switcher-btn', '.m-switcher-item'].forEach(sel =>
+      ['.btn-signin', '.m-back-btn', '.m-btn-primary', '.m-btn-secondary', '.m-nav-item', '.m-sheet-close'].forEach(sel =>
         _assertEqual(mobileRuleBody(css, sel + ':active') !== null, true, sel + ':active is still defined'));
-      [['.m-back-btn', /min-width:\s*44px[\s\S]*min-height:\s*44px|min-height:\s*44px[\s\S]*min-width:\s*44px/], ['.m-stage-btn', /min-height:\s*44px/], ['.m-switcher-btn', /min-height:\s*44px/],
-       ['.m-switcher-item', /min-height:\s*44px/], ['.m-desktop-link a', /min-height:\s*44px/], ['.m-sheet-close', /min-width:\s*44px[\s\S]*min-height:\s*44px/],
-       ['.m-sc-arrow', /width:\s*44px;\s*height:\s*44px/], ['.m-sc-dot::before', /width:\s*44px;\s*height:\s*44px/]].forEach(p =>
+      [['.m-back-btn', /min-width:\s*44px[\s\S]*min-height:\s*44px|min-height:\s*44px[\s\S]*min-width:\s*44px/], ['.m-desktop-link a', /min-height:\s*44px/],
+       ['.m-sheet-close', /min-width:\s*44px[\s\S]*min-height:\s*44px/]].forEach(p =>
         _assertEqual(p[1].test(mobileRuleBody(css, p[0]) || ''), true, p[0] + ' keeps its 44px target'));
     },
   },
@@ -424,7 +422,6 @@ ASSERTIONS.push(
       const dark = mobileContrastAudit(css, 'dark', MOBILE_EDGE_PAIRS);
       _assertEqual(dark.length === 1 && /2\.7\d:1/.test(dark[0]), true, 'brand-blue edge on the dark surface is the documented 2.7:1 exception (VF-D2)');
       _assertEqual(mobileContrastAudit(':root { --a: #888888; --b: #ffffff; }', 'light', [['--a', '--b', 4.5, 'old grey text']]).length, 1, 'control: the old #888 on white (3.5:1) fails text contrast');
-      _assertEqual(/--text-secondary/.test(mobileRuleBody(css, '.m-kpi--warn .m-kpi-label') || ''), true, 'tinted-tile labels use --text-secondary (--text-muted is 4.3:1 on the dark warn tint)');
       _assertEqual(/--text-muted/.test(mobileRuleBody(css, '.m-delta--flat') || ''), true, 'the flat delta chip uses --text-muted, not the 3:1 --text-faint');
     },
   },

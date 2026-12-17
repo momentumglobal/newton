@@ -1,9 +1,9 @@
 // js/weekly-activity-logic.js — N-548 (AMCP-4): the weekly-activity rules, DOM-free.
 //
 // One rule set for every writer of a WeeklyActivity row: the single-role form (forms-weekly.js),
-// the bulk grid (bulk-activity.js), mobile quick-log (mobile-pages.js) and the Newton for Claude
+// the bulk grid (bulk-activity.js) and the Newton for Claude
 // log_weekly_activity tool (mcp/newton-write-tools.js). Declarations only — no DOM, no Graph, nothing
-// runs at load. Loads after utils.js and before forms-weekly.js / bulk-activity.js / mobile-pages.js
+// runs at load. Loads after utils.js and before forms-weekly.js / bulk-activity.js
 // in reporting.html and mobile.html, and in CONFIG.MCP.scripts. Runtime dependencies (call time only):
 // getISOWeek / isoDate / spDateIn / addDaysISO / sundayOnOrAfterISO (utils.js), tpList (api.js).
 // N-568 adds the ActivityKey rules (bottom of the file).

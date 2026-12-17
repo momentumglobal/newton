@@ -421,10 +421,7 @@ const CONFIG = {
 
   // RAG status colour map (N-123). Token NAMES, not hex — consolidates the
   // duplicated {green,amber,red,grey} object literal previously hardcoded in
-  // cc-pages.js. mobile-scorecards.js keeps its own distinct amber
-  // (var(--c-warn-text)) — do not repoint it at this map, its amber is a
-  // different shade. mobile-analytics.js uses a different palette entirely
-  // (Palette B) and is NOT consolidated here; placement-analytics.js moved to
+  // cc-pages.js. The retired mobile views (N-591) are not covered here; placement-analytics.js moved to
   // the status set via .pa-rag-* classes in style.css (N-411).
   RAG_COLOUR_VARS: {
     green: 'var(--status-success)',
@@ -1235,7 +1232,7 @@ const CONFIG = {
   },
 
   // N-387: the five offer-rejection reasons, in display order. Single source:
-  // forms.js, mobile-reporting-ext.js, renderRejectionPanel and the engine.
+  // forms.js, renderRejectionPanel and the engine.
   REJECTION_REASONS: ['Salary', 'Motivations', 'Counter-offer', 'Took another opportunity', 'Other'],
 
   // N-387 (DA-7): Rejection Intelligence engine (rejection-engine.js rejectionIntelSummary).
@@ -1463,8 +1460,7 @@ const CONFIG = {
   //   null filter), getWeeklyActivityForWeek (exact-week lookup; N-568 also
   //   runs it for the duplicate-week pre-check), every
   //   getActivityForAnalytics() caller (api.js resolveScorecardNav + analytics.js loadScorecardData, cc-pages.js x2,
-  //   dashboard-project.js, mobile-analytics.js, mobile-scorecards.js,
-  //   placement-analytics.js — all pass a real weeksBack, never 0).
+  //   dashboard-project.js, mobile-team.js, placement-analytics.js — all pass a real weeksBack, never 0).
   //
   // Placements — delta-eligible (unfiltered): admin.js:196 (Config Panel
   //   delete-records list), admin.js:326 (Data Health/Snapshots sweep),

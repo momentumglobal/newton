@@ -7,6 +7,8 @@
 let _mTodayRun = 0;        // render token: a paint from an older run is dropped
 let _mTodayState = null;   // { container, visit, core, people, goals, actions, signoffs }
 let _mTodayMem = null;     // { key, next }: the visit record when storage is blocked
+let _mTodayBundle = null;  // N-608: the in-flight / settled sign-off bundle load; the Data Health run waits for it (shared files, one insert each)
+let _mTodayHealth = null;  // N-608: the Data Health row, { state, flags, caption }; page session only, a refresh keeps it and never re-runs it
 
 const _MTODAY_DOT = { danger: 'red', warn: 'amber', info: 'grey', ok: 'green' };
 
@@ -50,8 +52,9 @@ function _mTodayLineHtml(line) {
   const sub = line.caption ? `<span class="m-today-caption">${escHtml(line.caption)}</span>` : '';
   // N-594: a line with a `focus` lands on that section of its tab; a single-project line opens that project.
   const one = line.detail && line.detail.ids && line.detail.ids.length === 1 ? String(line.detail.ids[0]) : '';
-  const spec = line.focus ? ['mobileTodayOpen', line.tab, line.focus, one] : ['mobileTodayOpen', line.tab];
-  const off = line.state === 'pending' ? ' disabled' : '';
+  const health = line.key === 'dataHealth';   // N-608: the one row that runs a check instead of opening a tab
+  const spec = health ? ['mobileTodayHealth'] : (line.focus ? ['mobileTodayOpen', line.tab, line.focus, one] : ['mobileTodayOpen', line.tab]);
+  const off = line.state === 'pending' || (health && line.state === 'running') ? ' disabled' : '';
   return `<button class="m-today-line${quiet ? ' m-today-line--quiet' : ''}"${act(...spec)}${off}>` +
     `<span class="m-an-dot m-an-dot--${dot}" aria-hidden="true"></span>` +
     `<span class="m-today-text">${body}${sub}</span>` +
@@ -72,9 +75,10 @@ function _mTodayBodyHtml(b) {
 function _mTodayPaint() {
   const st = _mTodayState;
   if (!st || !st.container.isConnected) return;
+  if (typeof _mobileTab === 'string' && _mobileTab !== 'today') return;   // N-608: a slow check must not paint over another tab (m-main is shared)
   const b = buildBriefing({
     today: localDayISO(), baseline: st.visit.baseline, core: st.core, people: st.people, goals: st.goals, actions: st.actions,
-    signoffs: st.signoffs, health: false,   // the tap-to-run Data Health row is its own task (spec N-593 Part B)
+    signoffs: st.signoffs, health: _mTodayHealth,   // idle until the viewer asks (N-608)
   });
   st.container.innerHTML = _mTodayHeader(st.visit.baseline) + _mTodayBodyHtml(b);
 }
@@ -82,7 +86,8 @@ function _mTodayPaint() {
 async function _mTodayLoadSignoffs(run) {
   let signoffs = null;
   try {
-    await mobileLoadBundle(CONFIG.BRIEFING.BUNDLES.signoffs);
+    _mTodayBundle = mobileLoadBundle(CONFIG.BRIEFING.BUNDLES.signoffs);
+    await _mTodayBundle;
     signoffs = await getTodaySignoffs();
   } catch (e) {
     console.warn('Today: sign-offs unavailable', e && e.message);
@@ -115,6 +120,27 @@ async function mobileRefreshToday(container) {
   return mobileRenderToday(container);
 }
 
+// The Data Health row (N-608): load the `health` bundle, run the Overview's reads read-only, show the counts and the time.
+// A tap while it runs is ignored; a tap after a result or a failure runs it again. The result survives a pull-to-refresh.
+async function mobileTodayHealth() {
+  if (_mTodayHealth && _mTodayHealth.state === 'running') return;
+  _mTodayHealth = { state: 'running' };
+  _mTodayPaint();
+  try {
+    // The Overview's reads use the PDP / onboarding / project-team files the sign-off bundle loads. Wait for that load instead of
+    // listing the shared files again (two loaders would insert the same script twice); a failed sign-off load is that line's problem.
+    if (_mTodayBundle) await _mTodayBundle.catch(() => {});
+    await mobileLoadBundle(CONFIG.BRIEFING.BUNDLES.health);
+    const { flags } = await getTodayHealth();
+    const time = new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+    _mTodayHealth = { state: 'done', flags, caption: CONFIG.BRIEFING.TEXT.healthChecked.replace('{time}', time) };
+  } catch (e) {
+    console.warn('Today: Data Health check failed', e && e.message);
+    _mTodayHealth = { state: 'failed' };
+  }
+  _mTodayPaint();
+}
+
 // A tap on a line. Cancels any paint still in flight for Today (the sign-off bundle can land after the tap and would otherwise
 // repaint Today over the tab just opened). Risk takes the optional section / project (N-594); every other tab opens at its root.
 function mobileTodayOpen(tabKey, focus, id) {
@@ -125,4 +151,4 @@ function mobileTodayOpen(tabKey, focus, id) {
 
 function mobileTodayRetry() { return mobileRenderToday(document.getElementById('m-main')); }
 
-registerActions({ mobileTodayOpen, mobileTodayRetry });
+registerActions({ mobileTodayOpen, mobileTodayRetry, mobileTodayHealth });

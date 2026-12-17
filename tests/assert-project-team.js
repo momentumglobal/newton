@@ -742,7 +742,7 @@ ASSERTIONS.push(
       }
       const os = ALL_SOURCES['os-admin.js'];
       // N-583: the report sits on People & access data, the integrity check on Data quality (after Headcount integrity).
-      const tab = os.slice(os.indexOf('async function buildDataHealthSubTab'), os.indexOf('// Diagnostics ErrorTypes'));
+      const tab = os.slice(os.indexOf('async function buildDataHealthSubTab'), os.indexOf('// ── Data Health Tab — render: List Growth'));
       const iHead = tab.indexOf('_dhRenderHeadcountIntegrityHtml(data)');
       const iIntegrity = tab.indexOf('_dhRenderProjectTeamIntegrityHtml(data)');
       const iReport = tab.indexOf('_dhRenderProjectTeamHtml(data)');
@@ -750,7 +750,8 @@ ASSERTIONS.push(
       _assertEqual(iHead > -1 && iIntegrity > iHead && iNext > iIntegrity && iReport > iNext, true, 'integrity check sits on Data quality after Headcount integrity; the report is on People & access data');
       const render = os.slice(os.indexOf('function _dhRenderProjectTeamIntegrityHtml'), os.indexOf('function _ptRenderReportHtml'));
       _assertEqual(/Query error/.test(render), true, 'a failed read renders a Query error badge');
-      const fetchFn = os.slice(os.indexOf('async function _dhFetchQuality'), os.indexOf('// ── Data Health Tab — data fetch: WeeklyActivity anomalies'));
+      const hr = ALL_SOURCES['health-reads.js'];   // N-608: the fetch layer moved out of os-admin.js
+      const fetchFn = hr.slice(hr.indexOf('async function _dhFetchQuality'), hr.indexOf('// ── Data Health Tab — data fetch: WeeklyActivity anomalies'));
       _assertEqual(/projectTeamIntegrity = \{ ok: false, checks: \[\] \}/.test(fetchFn), true, 'a failed read is { ok: false }, not zeros');
       const pt = ALL_SOURCES['project-team.js'];
       const start = pt.indexOf('function ptCheckTeamIntegrity');
@@ -758,7 +759,7 @@ ASSERTIONS.push(
       _assertEqual(/\b90\b/.test(fn), false, 'the window is read from CONFIG, never typed in the probe code');
       _assertEqual(/PROBE_RECENT_DAYS/.test(fn), true, 'control: the probe reads PROBE_RECENT_DAYS');
       const callers = Object.keys(ALL_SOURCES).filter(f => f !== 'project-team.js' && /ptCheckTeamIntegrity\(/.test(ALL_SOURCES[f]));
-      _assertEqual(callers, ['os-admin.js'], 'only the Data Health tab calls the checks');
+      _assertEqual(callers, ['health-reads.js'], 'only the Data Health reads call the checks (N-608: moved out of os-admin.js)');
       const api = ALL_SOURCES['api-admin.js'];
       const rs = api.indexOf('async function getTeamIntegrityInputs');
       const reader = api.slice(rs, api.indexOf('\n}\n', rs));

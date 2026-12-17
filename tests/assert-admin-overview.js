@@ -88,7 +88,8 @@ ASSERTIONS.push(
       const os = ALL_SOURCES['os-admin.js'], ov = ALL_SOURCES['admin-overview.js'];
       _assertEqual(/sub === 'overview'\)\s+content = await buildOverviewTab\(\)/.test(os) && /_adminApplyHighlight\(main\)/.test(os), true, 'render branch + highlight');
       _assertEqual(/_adminHighlightPanel = panel/.test(ov) && /switchTab\(sub\)/.test(ov), true, 'ovOpenFlag');
-      _assertEqual(['_dhFetchLists()', '_dhFetchQuality()', '_dhFetchPeople()', '_dhFetchSystem()'].every(c => ov.indexOf(c) > -1) && /Promise\.all\(keys\.map/.test(ov), true, 'all four fetches, in parallel');
+      const hr = ALL_SOURCES['health-reads.js'];   // N-608: _OV_READS and the slot rule moved out; the page keeps the parallel run and the paint
+      _assertEqual(['_dhFetchLists(o)', '_dhFetchQuality()', '_dhFetchPeople()', '_dhFetchSystem()'].every(c => hr.indexOf(c) > -1) && /Promise\.all\(keys\.map\(k => healthReadSlot\(k\)/.test(ov) && ov.indexOf('_OV_READS = {') === -1, true, 'all four fetches, in parallel');
       _assertEqual([/#[0-9a-fA-F]{3,6}\b/.test(ov + ALL_SOURCES['admin-overview-logic.js']), /style=/.test(ov)], [false, false], 'no hex, no inline style');
     },
   }

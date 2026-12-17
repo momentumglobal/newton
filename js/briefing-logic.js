@@ -211,9 +211,10 @@ function briefingHealth({ health }) {
   const flags = health.flags || [];
   const by = s => flags.filter(f => f.severity === s).length;
   const red = by('red'), amber = by('amber'), info = by('info');
-  if (!red && !amber && !info) return _briefingBase('dataHealth', { state: 'done', text: T.healthClear, severity: 'ok' });
-  return _briefingBase('dataHealth', { state: 'done', count: red + amber + info,
-    text: _briefingText(T.healthFlags, { red, amber, info }), severity: red ? 'danger' : (amber ? 'warn' : 'info') });
+  const cap = health.caption ? { caption: health.caption } : {};   // the caller words the time ("Checked at 14:32"); no clock here
+  if (!red && !amber && !info) return _briefingBase('dataHealth', Object.assign({ state: 'done', text: T.healthClear, severity: 'ok' }, cap));
+  return _briefingBase('dataHealth', Object.assign({ state: 'done', count: red + amber + info,
+    text: _briefingText(T.healthFlags, { red, amber, info }), severity: red ? 'danger' : (amber ? 'warn' : 'info') }, cap));
 }
 
 // ── The briefing ────────────────────────────────────────────────────────

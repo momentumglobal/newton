@@ -520,7 +520,7 @@ ASSERTIONS.push(
       const owners = {
         'js/auth.js': ['signIn'],
         'js/mobile-app.js': ['mobileSignOut', 'mobileBack', 'mobileForceDesktop', 'mobileCloseSheet', 'mobileNav'],
-        'js/mobile-today.js': ['mobileTodayOpen', 'mobileTodayRetry'],   // N-593
+        'js/mobile-today.js': ['mobileTodayOpen', 'mobileTodayRetry', 'mobileTodayHealth'],   // N-593, N-608
         'js/mobile-risk.js': ['mobileRiskProjectOpen', 'mobileRiskMore', 'mobileRiskRetry'],   // N-594
         'js/mobile-team.js': ['mobileTeamPersonOpen', 'mobileTeamMore', 'mobileTeamRetry'],   // N-595
         'js/mobile-prep.js': ['mobilePrepOpen', 'mobilePrepMore', 'mobilePrepRetry'],   // N-596

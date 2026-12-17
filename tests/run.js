@@ -128,6 +128,7 @@ const SOURCE_FILES = [
   path.join(JS_DIR, 'list-growth.js'),   // N-565: list growth telemetry rules (pure; declarations only; before api-admin.js)
   path.join(JS_DIR, 'admin-overview-logic.js'),   // N-584: Admin Overview flags + KPIs (pure; admin.html only)
   path.join(JS_DIR, 'api-admin.js'),   // N-381: declarations only; createSlaDefaultRows is asserted
+  path.join(JS_DIR, 'health-reads.js'),   // N-608: the Data Health reads moved out of os-admin.js (declarations only; admin.html and the mobile health bundle)
   path.join(JS_DIR, 'api-pdp-core.js'), // N-479: PDP switch, access report / re-point, update writers (before api-pdp.js)
   path.join(JS_DIR, 'api-pdp.js'),     // N-433: declarations only
   path.join(JS_DIR, 'api-onboarding-team.js'), // N-502: declarations only (loaded after api-pdp.js, whose status reader it calls)
@@ -458,6 +459,7 @@ const mcpWatchdog = setTimeout(() => {
     .concat(await require('./graph-retry-check.js').run())   // N-569: GET timeout, transient retry, $batch fallback to solo GETs
     .concat(await require('./diag-retention-check.js').run())   // N-564: purge chunks / abort / 404, the audit row, the Admin gate, the unfiltered read
     .concat(await require('./list-growth-check.js').run())   // N-565: monthly snapshot create / baseline-add / exists, the Admin gate, the Data Health recording
+    .concat(await require('./health-reads-check.js').run())   // N-608: the moved Data Health reads, getTodayHealth and the Today Data Health row
     .concat(await require('./wa-keys-check.js').run())   // N-568: WeeklyActivity key writers, clash handling, refusals, optimisticWrite noRetry
     .concat(await require('./survey-completions-check.js').run())   // N-580: createSurveyCompletion key + clash, the _submit order and retry
     .concat(await require('./headcount-keys-check.js').run())   // N-579: RoleHeadcount key on create, clash renumber + retry

@@ -490,7 +490,8 @@ ASSERTIONS.push(
     name: 'N-497 AC12-AC13 Data Health section, load scope and shared-file baselines',
     fn: function () {
       const os = _onbSrc('os-admin.js');
-      _assertEqual(/onbCheckPlans\(await getOnboardingPlanInputs\(\)\)/.test(os) && /onboardingPlans = \{ ok: false, checks: \[\] \}/.test(os), true, 'fetch: pure check, failure is { ok: false }');
+      const hr = _onbSrc('health-reads.js');   // N-608: the fetch moved out of os-admin.js
+      _assertEqual(/onbCheckPlans\(await getOnboardingPlanInputs\(\)\)/.test(hr) && /onboardingPlans = \{ ok: false, checks: \[\] \}/.test(hr), true, 'fetch: pure check, failure is { ok: false }');
       _assertEqual(/_dhRenderOnboardingPlansHtml\(data\)/.test(os) && /Query error/.test(os.slice(os.indexOf('function _dhRenderOnboardingPlansHtml'))), true, 'section rendered, Query error badge on failure');
       _assertEqual(/CONFIG\.ONBOARDING\.DISPLAY_ROWS/.test(os), true, 'Show details capped at DISPLAY_ROWS');
       if (typeof ALL_HTML === 'undefined') _skip('needs ALL_HTML (Node runner only)');

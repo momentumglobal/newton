@@ -6,6 +6,11 @@ function _n583Src() {
   if (typeof ALL_SOURCES === 'undefined') _skip('Source scan needs filesystem access — runs under node tests/run.js, not in the browser runner.');
   return ALL_SOURCES['os-admin.js'];
 }
+// N-608: the Data Health reads (the _dhFetch* layer) live in health-reads.js.
+function _n583HrSrc() {
+  if (typeof ALL_SOURCES === 'undefined') _skip('Source scan needs filesystem access — runs under node tests/run.js, not in the browser runner.');
+  return ALL_SOURCES['health-reads.js'];
+}
 function _n583Fn(src, start, end) {
   const i = src.indexOf(start);
   const j = src.indexOf(end, i);
@@ -102,7 +107,7 @@ ASSERTIONS.push(
     name: 'N-583 AC3/AC6 buildDataHealthSubTab — each branch calls only its fetcher and renders exactly its config panels',
     fn: function () {
       const src = _n583Src();
-      const body = _n583Fn(src, 'async function buildDataHealthSubTab', '// Diagnostics ErrorTypes');
+      const body = _n583Fn(src, 'async function buildDataHealthSubTab', '// ── Data Health Tab — render: List Growth');
       const branches = { 'dh-quality': '_dhFetchQuality', 'dh-people': '_dhFetchPeople', 'dh-system': '_dhFetchSystem' };
       const text = {};
       const iq = body.indexOf("key === 'dh-quality'"), ip = body.indexOf("key === 'dh-people'"), is = body.indexOf("key === 'dh-system'"), il = body.indexOf('const data = await _dhFetchLists()');
@@ -119,9 +124,9 @@ ASSERTIONS.push(
   {
     name: 'N-583 AC6 fetch split — list growth is recorded only by the Lists fetch; nothing else reads another group; old monolith gone',
     fn: function () {
-      const src = _n583Src();
-      _assertEqual(src.indexOf('_dhFetchSectionData'), -1, '_dhFetchSectionData removed');
-      const grab = n => _n583Fn(src, 'async function ' + n + '()', '\n}\n');
+      const src = _n583HrSrc();
+      _assertEqual(src.indexOf('_dhFetchSectionData') + _n583Src().indexOf('_dhFetchSectionData'), -2, '_dhFetchSectionData removed');
+      const grab = n => _n583Fn(src, 'async function ' + n + '(', '\n}\n');
       const lists = grab('_dhFetchLists'), quality = grab('_dhFetchQuality'), people = grab('_dhFetchPeople'), system = grab('_dhFetchSystem');
       _assertEqual([/_dhFetchListGrowth\(/.test(lists), /_dhFetchListGrowth\(/.test(quality + people + system)], [true, false], 'growth snapshot only on Lists & capacity');
       _assertEqual([/getSchemaDiffs/.test(lists), /getColumnIndexStatus/.test(lists), /getDiagnostics\(/.test(system), /getGraphMetricRows/.test(system)], [true, true, true, true], 'groups hold their reads');

@@ -273,7 +273,8 @@ ASSERTIONS.push(
       const sec = os.slice(os.indexOf('function _dhRenderPdpAccessHtml'), os.indexOf('async function applyPdpRepoint'));
       ['Query error', 'Denied', "act('runPdpAccessCheck')", "act('applyPdpRepoint')"].forEach(t =>
         _assertEqual(sec.indexOf(t) > -1, true, 'AC13 section has ' + t));
-      const fetch = os.slice(os.indexOf('async function _dhFetchLists'), os.indexOf('function _dhRenderPdpIdentityHtml'));
+      const hr = ALL_SOURCES['health-reads.js'];   // N-608: the fetch layer moved out of os-admin.js
+      const fetch = hr.slice(hr.indexOf('async function _dhFetchLists'));
       _assertEqual(fetch.length > 0 && !/getPdpAccessReport|repointPdpAccess/.test(fetch), true, 'AC13 nothing read on tab load');
       _assertEqual(/confirmModal\(/.test(os.slice(os.indexOf('async function applyPdpRepoint'))), true, 'AC13 re-point confirms first');
       ['org-chart.js', 'os-admin.js'].forEach(f =>

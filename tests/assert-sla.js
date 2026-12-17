@@ -213,7 +213,7 @@ ASSERTIONS.push(
       ['getItems', 'fetch(', 'document.', 'ANALYTICS_BENCHMARKS'].forEach(t => _assertEqual(fn.includes(t), false, 'AC1 pure, no ' + t));
       ["'Embedded'", "'CoE'", "'Exec Search'", "'MG AI'", "'LCI'", "'Transformation'", "'Internal'"].forEach(t => _assertEqual(fn.includes(t), false, 'AC1 no type literal ' + t));
       const os = ALL_SOURCES['os-admin.js'];
-      const fetchSrc = body(os, 'async function _dhFetchSlaTargets(');
+      const fetchSrc = body(ALL_SOURCES['health-reads.js'], 'async function _dhFetchSlaTargets(');   // N-608: moved out of os-admin.js
       const iMissing = fetchSrc.indexOf('columns.missing.length'), iRows = fetchSrc.indexOf('await getSLATargets()'), iProj = fetchSrc.indexOf('getProjects(false)');
       _assertEqual(iMissing > -1 && iRows > iMissing && iProj > iRows, true, 'AC7 Projects are read only after the list and columns are OK');
       _assertEqual(fetchSrc.includes('integrity = { ok: false }') && fetchSrc.includes('ok: true, missing: [], rows, integrity'), true, 'AC7 failed Projects read -> integrity { ok: false }, rows still returned');

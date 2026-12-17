@@ -1,20 +1,10 @@
 // js/admin-overview.js — Admin OS Overview page renderer (N-584 / ADM-2). admin.html only, after os-admin.js.
 // Runs every Data Health fetch plus the Access / Homepage / retention reads in parallel (ADM2-D1), fills each
 // block as its read settles, and turns the results into flags (admin-overview-logic.js). A flag opens its
-// Data Health sub-tab with the panel highlighted (ADM2-D3). No check logic lives here.
+// Data Health sub-tab with the panel highlighted (ADM2-D3). No check logic lives here; the reads live in health-reads.js (N-608).
 
 let _ovCache = null;   // { at, data } — the last full run; reused for CONFIG.ADMIN_OS.OVERVIEW.CACHE_MS
 let _ovRunId = 0;      // a newer run (Refresh, re-entry) stops an older one painting
-
-const _OV_READS = {
-  lists:     () => _dhFetchLists(),
-  quality:   () => _dhFetchQuality(),
-  people:    () => _dhFetchPeople(),
-  system:    () => _dhFetchSystem(),
-  access:    async () => { const [assignments, leadership] = await Promise.all([getUserAssignments(), getLeadershipAccess()]); return { assignments, leadership }; },
-  homepage:  async () => { const [announcement, effect] = await Promise.all([getAnnouncementMessage(), getSeasonalEffect()]); return { announcement, effect }; },
-  retention: async () => drSelectPurgeable(await getDiagnosticsRetentionRows(), Date.now(), CONFIG.DIAGNOSTICS.retentionDays),
-};
 
 // The page body. The blocks are filled in by _ovRun once the page is on screen.
 async function buildOverviewTab() {
@@ -42,9 +32,8 @@ async function _ovRun(force) {
   if (btn) setButtonLoading(btn, 'Checking…');
   const data = {};
   const keys = Object.keys(_OV_READS);
-  await Promise.all(keys.map(k => _OV_READS[k]()
-    .then(r => { data[k] = Object.assign({}, r, { ok: true }); })
-    .catch(e => { console.warn('Overview: ' + k + ' read failed', e); data[k] = { ok: false }; })
+  await Promise.all(keys.map(k => healthReadSlot(k)
+    .then(slot => { data[k] = slot; })
     .then(() => { if (id === _ovRunId) _ovPaint(data, Object.keys(data).length === keys.length, Date.now()); })));
   if (id !== _ovRunId) return;
   _ovCache = { at: Date.now(), data };

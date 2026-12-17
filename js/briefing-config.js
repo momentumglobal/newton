@@ -37,6 +37,7 @@ CONFIG.BRIEFING = {
     healthClear:     'Data Health: no flags',
     healthFlags:     'Data Health: {red} red, {amber} amber, {info} info',
     healthFailed:    'Data Health check could not run. Tap to retry.',
+    healthChecked:   'Checked at {time}',
   },
   GROUPS: [
     { key: 'needsYou', label: 'Needs you' },
@@ -81,6 +82,13 @@ CONFIG.BRIEFING = {
       'js/onboarding-team.js', 'js/email-brand.js', 'js/onboarding-welcome.js', 'js/onboarding-reminders.js',
       'js/api-pdp-core.js', 'js/api-pdp.js', 'js/api-checklists.js', 'js/api-onboarding.js',
       'js/api-onboarding-team.js', 'js/notifications.js',
+    ],
+    // N-608: the tap-to-run Data Health row. Only what neither mobile.html nor the `signoffs` bundle has (the Admin Overview's
+    // reads and rules); mobileTodayHealth waits for the signoffs bundle first, so project-team.js, pdp-identity.js, onboarding-logic.js
+    // and api-onboarding.js come from there. Add a file here when health-reads.js gains a dependency.
+    health: [
+      'js/admin-os-config.js', 'js/list-growth.js', 'js/diag-retention.js', 'js/api-admin.js', 'js/api-home.js',
+      'js/admin-overview-logic.js', 'js/health-reads.js',
     ],
   },
 };

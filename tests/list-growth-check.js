@@ -55,7 +55,7 @@ function makeCtx(opts = {}) {
   load('api-admin.js');
   sb.__log = log;
   sb.__store = store;
-  sb.__loadOs = () => { load('os-admin.js'); sb.renderOsAdminPage = async () => {}; };
+  sb.__loadOs = () => { load('health-reads.js'); load('os-admin.js'); sb.renderOsAdminPage = async () => {}; };
   return sb;
 }
 
@@ -144,6 +144,18 @@ async function run() {
     const ro = makeCtx({ role: 'dm' }); ro.__loadOs();
     eq((await ro._dhFetchListGrowth(LISTS, [1, 2, 3, 0], [false, false, false, false])).status, 'read-only', 'non-admin');
     eq(ro.__log.created.length, 0, 'no write');
+  });
+
+  await check('N-608 _dhFetchListGrowth / _dhFetchLists with record: false -> status skipped, no write, history still read; without opts it still records', async () => {
+    const p = makeCtx({ rows: [row('2020-01', { A: 1 })] }); p.__loadOs();
+    const g = await p._dhFetchListGrowth(LISTS, [10, 20, 30, 0], [false, false, false, false], { record: false });
+    eq(g.status, 'skipped', 'phone: not recorded');
+    eq(p.__log.created.length + p.__log.updated.length, 0, 'phone: no write');
+    eq(g.rows.length, 1, 'phone: history still read back');
+    const same = makeCtx(); same.__loadOs();
+    eq((await same._dhFetchListGrowth(LISTS, [10, 20, 30, 0], [false, false, false, false], {})).status, 'created', 'an empty opts still records');
+    const hr = fs.readFileSync(path.join(JS, 'health-reads.js'), 'utf8');
+    ok(/_dhFetchListGrowth\(lists, counts, deniedLists, opts\)/.test(hr) && /async function _dhFetchLists\(opts\)/.test(hr), '_dhFetchLists passes opts to the growth step');
   });
 
   await check('AC12 _dhFetchListGrowth: a missing list or a throwing call never throws; status failed, rows []', async () => {

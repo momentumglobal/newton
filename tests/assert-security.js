@@ -870,8 +870,8 @@ ASSERTIONS.push(
       Object.keys(ALL_SOURCES).forEach(f => gone.forEach(id => { if (ALL_SOURCES[f].indexOf(id) > -1) hits.push(f + ': ' + id); }));
       _assertEqual(hits, [], 'no shadow or legacy-scope identifier left in js/');
       _assertEqual(Object.keys(ALL_SOURCES).some(f => ALL_SOURCES[f].indexOf('accessScopeValid') > -1), true, 'control: the scan sees a live identifier');
-      const osa = ALL_SOURCES['os-admin.js'];
-      _assertEqual(/const DH_RETIRED_ERROR_TYPES = \['scope-shadow'\];/.test(osa) && /DH_RETIRED_ERROR_TYPES\.includes\(r\.ErrorType\)\) return;/.test(osa),
+      const osa = ALL_SOURCES['os-admin.js'], hra = ALL_SOURCES['health-reads.js'];   // N-608: the Data Health reads moved to health-reads.js
+      _assertEqual(/const DH_RETIRED_ERROR_TYPES = \['scope-shadow'\];/.test(hra) && /DH_RETIRED_ERROR_TYPES\.includes\(r\.ErrorType\)\) return;/.test(hra),
         true, 'Error Telemetry still skips the historic shadow rows (S-6; N-472 D1)');
       _assertEqual(/_dhPanel\('pdpIdentity', _dhRenderPdpIdentityHtml\(data\)\)\s*\+ _dhPanel\('pdpAccess'/.test(osa) && /_dhPanel\('projectTeamIntegrity'/.test(osa), true, 'Data Health: Access shadow section gone (N-583: panels now per sub-tab)');
     },

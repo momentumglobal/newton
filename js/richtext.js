@@ -381,14 +381,76 @@ function rtClearToolbarButtonHtml() {
        + act('rtClearFormatting') + '>Clear</button>';
 }
 
-// Clears the whole box (not just the selection): repairs mangled structure left by an
-// earlier paste. Dispatches `input` so each caller's save path runs unchanged.
+// ── N-622 addendum: Clear on a highlighted selection ─────────────────
+const RT_INLINE_FORMAT = 'b, strong, i, em, u';
+
+// Moves a block's contents into a new <p>, dropping bold/italic/underline.
+function _rtToPlainParagraph(el) {
+  el.querySelectorAll(RT_INLINE_FORMAT).forEach(f => f.replaceWith(...f.childNodes));
+  const p = document.createElement('p');
+  p.append(...el.childNodes);
+  return p;
+}
+
+// Replaces the highlighted items of a list with plain paragraphs; items before and after
+// stay in lists of the same kind. Returns the new paragraphs.
+function _rtPlainListItems(list, hit) {
+  const items = Array.from(list.children).filter(li => li.tagName === 'LI');
+  const first = items.findIndex(li => hit.has(li));
+  if (first < 0) return [];
+  const last = items.length - 1 - items.slice().reverse().findIndex(li => hit.has(li));
+  const part = arr => {
+    if (!arr.length) return [];
+    const l = list.cloneNode(false);
+    l.append(...arr);
+    return [l];
+  };
+  const paras = items.slice(first, last + 1).map(_rtToPlainParagraph);
+  list.replaceWith(...part(items.slice(0, first)), ...paras, ...part(items.slice(last + 1)));
+  return paras;
+}
+
+// Resets every block the range touches to a plain body paragraph. Tables and callouts
+// (a <div> with a class) are left alone. The touched nodes are collected BEFORE anything
+// moves, because live ranges collapse as soon as their nodes are detached.
+function _rtResetSelection(editor, range) {
+  const hit = new Set();
+  editor.querySelectorAll(':scope > *, :scope > ul > li, :scope > ol > li').forEach(n => {
+    if (range.intersectsNode(n)) hit.add(n);
+  });
+  const made = [];
+  Array.from(editor.children).forEach(el => {
+    if (!hit.has(el)) return;
+    const tag = el.tagName;
+    if (tag === 'UL' || tag === 'OL') {
+      made.push(..._rtPlainListItems(el, hit));
+    } else if (tag === 'H3' || tag === 'P' || (tag === 'DIV' && !el.className)) {
+      const p = _rtToPlainParagraph(el);
+      el.replaceWith(p);
+      made.push(p);
+    }
+  });
+  if (!made.length) return;
+  const r = document.createRange();
+  r.setStartBefore(made[0]);
+  r.setEndAfter(made[made.length - 1]);
+  const sel = window.getSelection();
+  sel.removeAllRanges();
+  sel.addRange(r);
+}
+
+// Toolbar "Clear". With text highlighted: the highlighted lines become plain body text
+// (no heading, bold, italic, underline or list). With nothing highlighted: repairs the
+// whole box (nested headings, empty lines, stray styling) and leaves real formatting alone.
+// Dispatches `input` so each caller's save path runs unchanged.
 function rtClearFormatting() {
   const editor = _rtEditorFromSelection();
   if (!editor) {
     toast('Click inside the text area first, then clear formatting.', { type: 'error' });
     return false;
   }
+  const range = window.getSelection().getRangeAt(0);
+  if (!range.collapsed) _rtResetSelection(editor, range);
   rtNormalizeEditor(editor);
   editor.dispatchEvent(new Event('input', { bubbles: true }));
   toast('Formatting cleared.');

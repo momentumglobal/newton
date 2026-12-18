@@ -447,7 +447,7 @@ ASSERTIONS.push(
       // N-622: the Clear button keeps the selection the same way, and its action is registered.
       h = rtClearToolbarButtonHtml(); noInline(h, 'rtClearToolbarButtonHtml');
       _assertEqual(acts(h), [{ attr: 'data-act-mousedown', spec: 'noop.prevent', args: [] }, { attr: 'data-act', spec: 'rtClearFormatting', args: [] }], 'clear button keeps the editor selection (mousedown prevent) then clears');
-      _assertEqual(typeof rtClearFormatting === 'function' && typeof rtNormalizeEditor === 'function', true, 'N-622 clear + normalise functions are defined');
+      _assertEqual(typeof rtClearFormatting === 'function' && typeof rtNormalizeEditor === 'function' && typeof _rtResetSelection === 'function', true, 'N-622 clear, normalise and reset-selection functions are defined');
       // rtUpdateToolbarState finds buttons by data-rt / data-rt-block, never by handler text.
       const seen = []; const toggled = [];
       const btn = sel => ({ classList: { toggle: (c, on) => toggled.push(sel + '=' + on) } });

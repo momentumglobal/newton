@@ -207,6 +207,7 @@ function _lciReportObsHtml() {
           <button type="button"${act('lciReportFormatBlock', 'H3')} data-rt-block="H3">Heading</button>
           <button type="button"${act('lciReportFormatBlock', 'P')} data-rt-block="P">Body Text</button>
           ${rtTableToolbarButtonHtml()}
+          ${rtClearToolbarButtonHtml()}
         </div>
         <div id="lci-report-obs" class="rb-richtext lci-obs-editor" contenteditable="true"
              data-placeholder="Add observations &amp; recommendations here..."

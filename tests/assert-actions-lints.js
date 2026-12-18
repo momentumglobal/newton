@@ -444,6 +444,10 @@ ASSERTIONS.push(
       // Rich-text table toolbar
       h = rtTableToolbarButtonHtml(); noInline(h, 'rtTableToolbarButtonHtml');
       _assertEqual(acts(h), [{ attr: 'data-act-mousedown', spec: 'noop.prevent', args: [] }, { attr: 'data-act', spec: 'rtInsertTable', args: [] }], 'table button keeps the editor selection (mousedown prevent) then inserts');
+      // N-622: the Clear button keeps the selection the same way, and its action is registered.
+      h = rtClearToolbarButtonHtml(); noInline(h, 'rtClearToolbarButtonHtml');
+      _assertEqual(acts(h), [{ attr: 'data-act-mousedown', spec: 'noop.prevent', args: [] }, { attr: 'data-act', spec: 'rtClearFormatting', args: [] }], 'clear button keeps the editor selection (mousedown prevent) then clears');
+      _assertEqual(typeof rtClearFormatting === 'function' && typeof rtNormalizeEditor === 'function', true, 'N-622 clear + normalise functions are defined');
       // rtUpdateToolbarState finds buttons by data-rt / data-rt-block, never by handler text.
       const seen = []; const toggled = [];
       const btn = sel => ({ classList: { toggle: (c, on) => toggled.push(sel + '=' + on) } });
@@ -461,6 +465,7 @@ ASSERTIONS.push(
           _assertEqual(src.indexOf("act('" + p[1] + "Format', '" + cmd + "')} data-rt=\"" + cmd + "\"") !== -1, true, p[0] + ': ' + cmd + ' button has data-rt'));
         ['H3', 'P'].forEach(tag =>
           _assertEqual(src.indexOf("act('" + p[1] + "FormatBlock', '" + tag + "')} data-rt-block=\"" + tag + "\"") !== -1, true, p[0] + ': ' + tag + ' button has data-rt-block'));
+        _assertEqual(src.indexOf('${rtClearToolbarButtonHtml()}') !== -1, true, p[0] + ': toolbar has the N-622 Clear button');
       });
     },
   },

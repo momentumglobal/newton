@@ -754,6 +754,7 @@ function bpRenderCanvas() {
               <button type="button"${act('bpFormatBlock', 'H3')} data-rt-block="H3">Heading</button>
               <button type="button"${act('bpFormatBlock', 'P')} data-rt-block="P">Body Text</button>
               ${rtTableToolbarButtonHtml()}
+              ${rtClearToolbarButtonHtml()}
               ${rtCalloutToolbarButtonHtml()}
             </div>
             <div class="rb-richtext" contenteditable="true" data-id="${p.id}"

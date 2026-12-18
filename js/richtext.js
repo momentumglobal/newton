@@ -55,10 +55,7 @@ function rtInsertTable(rows, cols) {
   const r = Math.max(2, rows || cfg.TABLE_DEFAULT_ROWS || 3);
   const c = Math.max(1, cols || cfg.TABLE_DEFAULT_COLS || 3);
 
-  const sel = window.getSelection();
-  const node = sel && sel.rangeCount ? sel.getRangeAt(0).commonAncestorContainer : null;
-  const host = node && (node.nodeType === 1 ? node : node.parentElement);
-  const editor = host && host.closest ? host.closest('.rb-richtext') : null;
+  const editor = _rtEditorFromSelection();
   if (!editor) {
     toast('Click inside the text area first, then insert a table.', { type: 'error' });
     return false;
@@ -175,6 +172,11 @@ const RT_PASTE_ALLOWED_TAGS = new Set(['P', 'BR', 'B', 'STRONG', 'I', 'EM', 'U',
 // Word/Google-Docs paragraphs (often <div>-wrapped) and pasted headings
 // (any level) survive as a break instead of merging into one run of text.
 const RT_PASTE_BLOCK_NORMALIZE = { DIV: 'P', H1: 'H3', H2: 'H3', H3: 'H3', H4: 'H3', H5: 'H3', H6: 'H3' };
+// N-622: source tags that count as "a block" when deciding whether a whitespace-only
+// text node (the newlines between blocks in ChatGPT / Word clipboard HTML) is layout
+// noise. Left in, Chrome carries those nodes into the heading shells it creates on paste.
+const RT_PASTE_BLOCK_TAGS = new Set(['P', 'DIV', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'UL', 'OL', 'LI', 'TABLE', 'BLOCKQUOTE', 'PRE', 'HR']);
+const RT_PASTE_BLANK = /^[ \t\r\n]*$/; // not \s: a lone &nbsp; is content (Word's blank-paragraph marker), dropped later
 
 // Recursively cleans a parsed clipboard fragment in place. Children are
 // resolved before their parent so nested disallowed wrappers (e.g. Google
@@ -201,7 +203,36 @@ function _rtCleanPasteNode(node) {
       }
     } else if (child.nodeType === 8) {
       child.remove();
+    } else if (child.nodeType === 3) {
+      _rtCleanPasteText(node, child);
     }
+  });
+}
+
+// N-622: drops whitespace-only text between blocks and turns the newline-plus-indent
+// runs in clipboard HTML into a single space.
+function _rtCleanPasteText(parent, textNode) {
+  const prev = textNode.previousElementSibling || textNode.previousSibling;
+  const next = textNode.nextElementSibling || textNode.nextSibling;
+  const isBlock = n => !!n && n.nodeType === 1 && RT_PASTE_BLOCK_TAGS.has(n.tagName);
+  const container = parent.tagName === 'BODY' || parent.tagName === 'UL' || parent.tagName === 'OL';
+  if (RT_PASTE_BLANK.test(textNode.nodeValue) && (container || isBlock(prev) || isBlock(next))) {
+    textNode.remove();
+    return;
+  }
+  textNode.nodeValue = textNode.nodeValue.replace(/[ \t\r\n]*\n[ \t\r\n]*/g, ' ');
+}
+
+// N-622: runs once on the cleaned fragment. ChatGPT wraps list text in <p> inside <li>
+// (one level of block nesting too many for the toolbar's own markup); Word emits blank
+// &nbsp; paragraphs for spacing, which our paragraph margins already provide.
+function _rtTidyPasteFragment(root) {
+  root.querySelectorAll('li').forEach(li => {
+    const only = li.children.length === 1 && li.children[0].tagName === 'P' ? li.children[0] : null;
+    if (only) only.replaceWith(...only.childNodes);
+  });
+  root.querySelectorAll('p, h3').forEach(el => {
+    if (_rtIsEmptyBlock(el)) el.remove();
   });
 }
 
@@ -213,7 +244,8 @@ function _rtPlainTextToHtml(text) {
 // Delegated paste handler — same document-level pattern as
 // _rtHandleTableFocusEvent above.
 function _rtHandlePaste(e) {
-  if (!e.target.closest || !e.target.closest('.rb-richtext')) return;
+  const editor = e.target.closest ? e.target.closest('.rb-richtext') : null;
+  if (!editor) return;
   e.preventDefault();
 
   const cd = e.clipboardData || window.clipboardData;
@@ -222,11 +254,145 @@ function _rtHandlePaste(e) {
   if (html) {
     const doc = new DOMParser().parseFromString(html, 'text/html');
     _rtCleanPasteNode(doc.body);
+    _rtTidyPasteFragment(doc.body);
     cleanHtml = doc.body.innerHTML;
   } else {
     cleanHtml = _rtPlainTextToHtml((cd && cd.getData('text/plain')) || '');
   }
   document.execCommand('insertHTML', false, cleanHtml);
+  // N-622: Chrome restructures the DOM during insertHTML (pasting inside an <h3> wraps
+  // the pasted blocks in clones of it), so the sanitiser alone can't prevent that.
+  // Repair afterwards, then re-fire `input` so every caller saves the repaired HTML
+  // (the input execCommand fired carries the un-repaired one).
+  rtNormalizeEditor(editor);
+  editor.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+// ── N-622: post-paste repair and "Clear" formatting ──────────────────
+// Tags the editors' own toolbars can produce. Everything else is unwrapped.
+const RT_KEEP_TAGS = new Set(['H3', 'P', 'DIV', 'UL', 'OL', 'LI', 'B', 'STRONG', 'I', 'EM', 'U', 'BR']);
+const RT_TABLE_TAGS = new Set(['TABLE', 'THEAD', 'TBODY', 'TR', 'TH', 'TD']);
+const RT_BLOCK_TAGS_AFTER_WHICH_BR_IS_STRAY = new Set(['P', 'H3', 'UL', 'OL', 'DIV', 'TABLE']);
+
+// An H3/P with no text and nothing that renders (<br>, image, table). A lone &nbsp;
+// counts as no text. <p><br></p> is NOT empty: rtInsertTable leaves one after a table.
+function _rtIsEmptyBlock(el) {
+  return !el.textContent.replace(/\u00a0/g, '').trim() && !el.querySelector('br, img, table');
+}
+
+// Unwraps any tag the toolbars can't produce, and strips attributes from the ones they can
+// (a <div> keeps its class). Table tags are left exactly as they are.
+function _rtStripFormatting(editor) {
+  editor.querySelectorAll('*').forEach(el => {
+    const tag = el.tagName;
+    if (RT_TABLE_TAGS.has(tag)) return;
+    if (!RT_KEEP_TAGS.has(tag)) {
+      el.replaceWith(...el.childNodes);
+      return;
+    }
+    // A <div> only ever carries a class an editor gave it (the briefing pack's callout):
+    // pasted <div>s are turned into <p> by the sanitiser, so no foreign class can arrive on one.
+    const divClass = tag === 'DIV' ? el.getAttribute('class') : null;
+    Array.from(el.attributes).forEach(a => el.removeAttribute(a.name));
+    if (divClass) el.setAttribute('class', divClass);
+  });
+}
+
+// Chrome's insertHTML into an <h3> leaves <h3><p>…</p></h3> shells: unwrap every
+// H3/P that directly contains a block, until none is left.
+function _rtUnwrapNestedBlocks(editor) {
+  const nested = 'h3:has(> p, > h3, > ul, > ol), p:has(> p, > h3, > ul, > ol)';
+  let el = editor.querySelector(nested);
+  while (el) {
+    el.replaceWith(...el.childNodes);
+    el = editor.querySelector(nested);
+  }
+}
+
+// Whitespace-only text directly under the editor or a list, empty H3/P (outside
+// table cells) and a <br> stranded straight after a block.
+function _rtDropEmptyAndStray(editor) {
+  const blank = n => n.nodeType === 3 && RT_PASTE_BLANK.test(n.nodeValue);
+  [editor, ...editor.querySelectorAll('ul, ol')].forEach(box => {
+    Array.from(box.childNodes).forEach(n => { if (blank(n) && box.childNodes.length > 1) n.remove(); });
+  });
+  editor.querySelectorAll('h3, p').forEach(el => {
+    if (el.closest('td, th')) return;
+    const noText = !el.textContent.replace(/\u00a0/g, '').trim();
+    if (el.tagName === 'H3' ? noText : _rtIsEmptyBlock(el)) el.remove();
+  });
+  Array.from(editor.children).forEach(el => {
+    const prev = el.previousElementSibling;
+    if (el.tagName === 'BR' && prev && RT_BLOCK_TAGS_AFTER_WHICH_BR_IS_STRAY.has(prev.tagName)) el.remove();
+  });
+}
+
+// The selection as plain node/offset pairs, or null when it is outside `editor`.
+function _rtSaveSelection(editor) {
+  const sel = window.getSelection();
+  if (!sel || !sel.rangeCount) return null;
+  const r = sel.getRangeAt(0);
+  if (!editor.contains(r.startContainer) || !editor.contains(r.endContainer)) return null;
+  return { sc: r.startContainer, so: r.startOffset, ec: r.endContainer, eo: r.endOffset };
+}
+
+// Restores a saved selection if both ends survived; otherwise parks the caret at the
+// end of the editor so typing never lands outside it.
+function _rtRestoreSelection(editor, saved) {
+  const size = n => (n.nodeType === 3 ? n.nodeValue.length : n.childNodes.length);
+  const r = document.createRange();
+  if (saved && saved.sc.isConnected && saved.ec.isConnected) {
+    r.setStart(saved.sc, Math.min(saved.so, size(saved.sc)));
+    r.setEnd(saved.ec, Math.min(saved.eo, size(saved.ec)));
+  } else {
+    r.selectNodeContents(editor);
+    r.collapse(false);
+  }
+  const sel = window.getSelection();
+  sel.removeAllRanges();
+  sel.addRange(r);
+}
+
+// Repairs the structure of a whole `.rb-richtext` editor in place: no heading/paragraph
+// shells around blocks, no empty headings or paragraphs, no styling the toolbar didn't
+// add. Keeps bold/italic/underline, lists, headings, tables and callouts. Never calls
+// editor.normalize(): merging text nodes would invalidate the saved caret.
+function rtNormalizeEditor(editor) {
+  const saved = _rtSaveSelection(editor);
+  _rtStripFormatting(editor);
+  _rtUnwrapNestedBlocks(editor);
+  _rtDropEmptyAndStray(editor);
+  if (saved || document.activeElement === editor) _rtRestoreSelection(editor, saved);
+}
+
+// The `.rb-richtext` editor holding the caret, or null.
+function _rtEditorFromSelection() {
+  const sel = window.getSelection();
+  const node = sel && sel.rangeCount ? sel.getRangeAt(0).commonAncestorContainer : null;
+  const host = node && (node.nodeType === 1 ? node : node.parentElement);
+  return host && host.closest ? host.closest('.rb-richtext') : null;
+}
+
+// Toolbar "Clear" button. Same mousedown preventDefault as the Table button, for the
+// same reason: a plain button would steal focus and collapse the selection.
+function rtClearToolbarButtonHtml() {
+  return '<button type="button" title="Clear formatting"'
+       + actOn('mousedown', 'noop.prevent')
+       + act('rtClearFormatting') + '>Clear</button>';
+}
+
+// Clears the whole box (not just the selection): repairs mangled structure left by an
+// earlier paste. Dispatches `input` so each caller's save path runs unchanged.
+function rtClearFormatting() {
+  const editor = _rtEditorFromSelection();
+  if (!editor) {
+    toast('Click inside the text area first, then clear formatting.', { type: 'error' });
+    return false;
+  }
+  rtNormalizeEditor(editor);
+  editor.dispatchEvent(new Event('input', { bubbles: true }));
+  toast('Formatting cleared.');
+  return true;
 }
 
 // N-216 fix: richtext.js is also loaded standalone into a bare Node `vm`
@@ -309,6 +475,7 @@ function rtTableDeleteTable() {
 // N-302a: delegated actions owned by this file (js/actions.js).
 registerActions({
   rtInsertTable,
+  rtClearFormatting,
   rtTableAddRow,
   rtTableRemoveRow,
   rtTableAddCol,

@@ -360,6 +360,7 @@ function rbRenderCanvas() {
             <button type="button"${act('rbFormatBlock', 'H3')} data-rt-block="H3">Heading</button>
             <button type="button"${act('rbFormatBlock', 'P')} data-rt-block="P">Body Text</button>
             ${rtTableToolbarButtonHtml()}
+            ${rtClearToolbarButtonHtml()}
           </div>
           <div class="rb-richtext" contenteditable="true" data-id="${block.id}"
             ${actOn('input', 'rbUpdateTextBlock', String(block.id), ACT_HTML).trim()}

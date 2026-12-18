@@ -241,6 +241,7 @@ function mrRenderCanvas({ title, tam, pctContacted, pctResponded,
             <button type="button"${act('mrFormatBlock', 'H3')} data-rt-block="H3">Heading</button>
             <button type="button"${act('mrFormatBlock', 'P')} data-rt-block="P">Body Text</button>
             ${rtTableToolbarButtonHtml()}
+            ${rtClearToolbarButtonHtml()}
           </div>
           <div id="mr-obs-editor" class="rb-richtext"
                contenteditable="true"

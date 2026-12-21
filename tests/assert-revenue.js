@@ -635,7 +635,9 @@ ASSERTIONS.push(
       _assertEqual([y26[2], y26.reduce((a, b) => a + b, 0)], [5250, 5250], 'two March events sum; the 2027 one is not in 2026');
       _assertEqual(computeMonthlyRevenueForYear([], 2027, ev)[1], 15000, 'a future month is included (estimated, no today cap)');
       _assertEqual(computeMonthlyRevenueForYear([], 2026, null), new Array(12).fill(0), 'null events (read failed) = none');
-      const emb = [{ AssignmentID: 'e', StartDate: '2026-01-01', EndDate: '2026-12-31', MonthlyBillRate: 3100, ProjectType: 'Embedded' }];
+      // Stored shape (isoDate: midday UTC) — getAssignmentDataYears reads the year with a local Date, so a bare
+      // 'YYYY-MM-DD' (UTC midnight) is the previous year west of UTC (the New York CI run).
+      const emb = [{ AssignmentID: 'e', StartDate: '2026-01-01T12:00:00Z', EndDate: '2026-12-31T12:00:00Z', MonthlyBillRate: 3100, ProjectType: 'Embedded' }];
       _assertEqual(computeMonthlyRevenueForYear(emb, 2026, ev)[2], computeMonthlyRevenueForYear(emb, 2026)[2] + 5250, 'events add on top of monthly-rate revenue');
       _assertEqual(getAssignmentDataYears(emb, ev), [2026, 2027], 'AC8: 2027 is selectable because a fee lands there');
       _assertEqual(getAssignmentDataYears(emb), [2026], 'no events: assignment years only');

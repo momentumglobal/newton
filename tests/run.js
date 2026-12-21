@@ -129,7 +129,6 @@ const SOURCE_FILES = [
   path.join(JS_DIR, 'admin-overview-logic.js'),   // N-584: Admin Overview flags + KPIs (pure; admin.html only)
   path.join(JS_DIR, 'api-admin.js'),   // N-381: declarations only; createSlaDefaultRows is asserted
   path.join(JS_DIR, 'health-reads.js'),   // N-608: the Data Health reads moved out of os-admin.js (declarations only; admin.html and the mobile health bundle)
-  path.join(JS_DIR, 'fee-backfill.js'),   // N-623: one-off fee backfill — the planner is asserted (declarations + registerActions; admin.html only; retired by N-624)
   path.join(JS_DIR, 'api-pdp-core.js'), // N-479: PDP switch, access report / re-point, update writers (before api-pdp.js)
   path.join(JS_DIR, 'api-pdp.js'),     // N-433: declarations only
   path.join(JS_DIR, 'api-onboarding-team.js'), // N-502: declarations only (loaded after api-pdp.js, whose status reader it calls)

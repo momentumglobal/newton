@@ -367,12 +367,11 @@ function ptOpenRolesFor(roles, email) {
 
 // The Assignments fields a Project Team save writes, or { ok:false, error }.
 //   input = { startDate, endDate ('YYYY-MM-DD'), country, billed ('Yes'|'No'), monthlyRate,
-//             isForecast (bool) }   (retainer / placement are ignored since N-623)
+//             isForecast (bool) }
 //   ctx   = { project, person (People row or null), email (resolved, may be ''), isCreate }
 // Customer / ProjectType / ProjectID are copied from the project on every save. A monthly-rate row
-// clears RetainerFee / PlacementFee; an unbilled row carries no rate (N-116 / N-327). N-623: a
-// split-fee row writes NO fee keys at all — the fees live on each RoleHeadcount (Role page), and the
-// row's stored values are left untouched for the one-off backfill (fee-backfill.js).
+// carries no fee keys: the Exec Search / MG AI fees live on each RoleHeadcount (Role page; N-623), and
+// the Assignments fee columns were dropped by N-624. A split-fee row has no rate; an unbilled row carries no rate (N-116 / N-327).
 // Internal staff are always Billed No with no rates. External partners (N-402) keep Billed and
 // rates as entered (their revenue counts) and have no Level. Person fields only on create —
 // StaffType is copied from the People row then, like Level, and never re-derived.
@@ -403,10 +402,6 @@ function ptBuildMemberFields(input, ctx) {
     Country:         country,
     IsForecast:      i.isForecast === true,
   };
-  if (!split) {
-    fields.RetainerFee  = null;
-    fields.PlacementFee = null;
-  }
   if (fields.MonthlyBillRate !== null && fields.MonthlyBillRate < 0) {
     return { ok: false, error: "Rates can't be negative." };
   }

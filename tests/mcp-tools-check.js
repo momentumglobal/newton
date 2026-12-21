@@ -1037,7 +1037,7 @@ async function run() {
     const rawHist = JSON.stringify(await L.evalInContext('getRoleHistory(201)'));
     ok(rawHist.includes('736455') && rawHist.includes('ZZQ-HM-HIST'), 'positive control: RoleHistory carries the Budget / HM history sentinels');
     const rawAss = JSON.stringify(await L.evalInContext('getAssignments({})'));
-    ok(rawAss.includes('554433') && rawAss.includes('774411') && rawAss.includes('885522') && rawAss.includes('zzq.member@mg.co'), 'positive control (N-394): Assignments carry the bill rate / retainer / placement fee / staff email sentinels');
+    ok(rawAss.includes('554433') && rawAss.includes('zzq.member@mg.co'), 'positive control (N-394): Assignments carry the bill rate / staff email sentinels');
     ok(JSON.stringify(await L.evalInContext('getSalesForecasts()')).includes('4.4417'), 'positive control (N-394): SalesForecasts carry the headcount sentinel');
   });
 

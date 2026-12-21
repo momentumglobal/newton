@@ -1024,7 +1024,7 @@ ASSERTIONS.push(
       const strayLevel = Object.assign({}, pia, { Level: 'TP' });
       const roll = utilisationBandRollup(computeMonthlyRows([dee, strayLevel]));
       _assertEqual([roll.bands, roll.total], [[{ band: 'TP', u: 1, utilised: 1, total: 1 }], { u: 1, utilised: 1, active: 1 }], 'band roll-up: in no band or total, even with a stray Level');
-      const split = Object.assign({}, pia, { AssignmentID: 'A-3', ProjectType: CONFIG.SPLIT_FEE_PROJECT_TYPES[0], MonthlyBillRate: null, RetainerFee: 100, PlacementFee: 200 });
+      const split = Object.assign({}, pia, { AssignmentID: 'A-3', ProjectType: CONFIG.SPLIT_FEE_PROJECT_TYPES[0], MonthlyBillRate: null });
       const splitRows = computeMonthlyRows([split]);
       _assertEqual(splitRows.length >= 1 && splitRows.every(r => r.StaffType === E), true, 'split-fee rows carry StaffType too (N-623: capacity rows only)');
     },

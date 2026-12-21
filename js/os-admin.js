@@ -547,7 +547,7 @@ async function buildDataHealthSubTab(key) {
     const data = await _dhFetchPeople();
     return _dhPanel('pdpIdentity', _dhRenderPdpIdentityHtml(data))
       + _dhPanel('pdpAccess', _dhRenderPdpAccessHtml())
-      + _dhPanel('projectTeamReport', _dhRenderProjectTeamHtml(data) + feeBackfillSectionHtml());   // N-623 one-off (fee-backfill.js; retired by N-624)
+      + _dhPanel('projectTeamReport', _dhRenderProjectTeamHtml(data));
   }
   if (key === 'dh-system') {
     const data = await _dhFetchSystem();

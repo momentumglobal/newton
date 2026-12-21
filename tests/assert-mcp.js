@@ -207,7 +207,7 @@ ASSERTIONS.push(
       if (sc.indexOf('js/api-orgchart.js') === -1) throw new Error('js/api-orgchart.js missing from CONFIG.MCP.scripts');
       if (!(sc.indexOf('js/api.js') < sc.indexOf('js/api-orgchart.js') && sc.indexOf('js/api-orgchart.js') < sc.indexOf('js/analytics.js'))) throw new Error('api-orgchart.js must load after api.js and before analytics.js');
       _assertEqual(sc.slice(-4), ['mcp/newton-guides.js', 'mcp/newton-write-tools.js', 'mcp/newton-report-tools.js', 'mcp/newton-plan-tools.js'], 'tools load last (newton-guides.js, newton-write-tools.js, newton-report-tools.js then newton-plan-tools.js push onto MCP_TOOLS, so they follow newton-tools.js, N-547 / N-548 / N-550 / N-555)');
-      ['MonthlyBillRate', 'RetainerFee', 'PlacementFee', 'ProratedRevenue', 'BilledRevenue', 'UserEmail'].forEach(f => {
+      ['MonthlyBillRate', 'ProratedRevenue', 'BilledRevenue', 'UserEmail'].forEach(f => {
         if (!(m.outputDenyFields.Assignments || []).includes(f)) throw new Error('outputDenyFields.Assignments lacks ' + f);
       });
       if (!(m.outputDenyFields.SalesForecasts || []).includes('ForecastedHeadcount')) throw new Error('outputDenyFields.SalesForecasts lacks ForecastedHeadcount');

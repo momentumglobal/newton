@@ -124,8 +124,8 @@ ASSERTIONS.push(
       _assertEqual([CONFIG.HEADCOUNT.STATUS_OPEN, CONFIG.HEADCOUNT.STATUS_CANCELLED], ['Open', 'Cancelled'], 'headcount statuses');
       _assertEqual(CONFIG.LIST_FIELDS.Placements.includes('HeadcountID'), true, 'Placements projects HeadcountID');
       _assertEqual(CONFIG.LIST_FIELDS.RoleHeadcount,
-        ['Title', 'RoleID', 'ProjectID', 'Sequence', 'OpenDate', 'TargetHireDate', 'Backfill', 'Notes', 'Status', 'CancelledDate', 'HeadcountKey'],
-        'RoleHeadcount projection (N-579: + HeadcountKey)');
+        ['Title', 'RoleID', 'ProjectID', 'Sequence', 'OpenDate', 'TargetHireDate', 'Backfill', 'Notes', 'Status', 'CancelledDate', 'HeadcountKey', 'RetainerFee', 'PlacementFee'],
+        'RoleHeadcount projection (N-579: + HeadcountKey; N-623: + RetainerFee, PlacementFee)');
       _assertEqual(FIELD_ALIASES.RoleHeadcount, {}, 'RoleHeadcount registers as {} (no alias)');
       const idx = CONFIG.INDEX_TARGETS.map(t => t.list + '.' + t.column);
       ['RoleHeadcount.RoleID', 'RoleHeadcount.ProjectID', 'Placements.HeadcountID']

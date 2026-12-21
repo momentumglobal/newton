@@ -305,7 +305,8 @@ function _ppMemberRowHtml(v, r, leadIds) {
 }
 
 // The add / edit panel. Rate inputs follow the PROJECT's type (fixed on this
-// page): split-fee types take Retainer + Placement fee, the rest a monthly rate.
+// page): monthly-rate types take a monthly rate. N-623: split-fee types take no
+// fee here — Retainer and Placement fee are set per headcount on the Role page.
 function _ppMemberFormHtml(v) {
   const isCreate = v.mode === 'add';
   const row = isCreate ? null : v.team.rows.find(r => String(r.id) === String(v.mode));
@@ -350,13 +351,8 @@ function _ppMemberFormHtml(v) {
             </select>
           </div>
           ${split ? `
-          <div class="form-group pp-m-paid">
-            <label for="pp-m-retainer">Retainer (£)</label>
-            <input type="number" id="pp-m-retainer" min="0" step="0.01" value="${val('RetainerFee')}">
-          </div>
-          <div class="form-group pp-m-paid">
-            <label for="pp-m-placement">Placement Fee (£)</label>
-            <input type="number" id="pp-m-placement" min="0" step="0.01" value="${val('PlacementFee')}">
+          <div class="form-group">
+            <span class="form-hint">Retainer and placement fees are set per headcount on each Role page.</span>
           </div>` : `
           <div class="form-group pp-m-paid">
             <label for="pp-m-rate">Monthly Bill Rate (£)</label>
@@ -528,8 +524,6 @@ async function ppSaveMember() {
       country:     _ppVal('pp-m-country'),
       billed:      _ppVal('pp-m-billed'),
       monthlyRate: _ppVal('pp-m-rate'),
-      retainer:    _ppVal('pp-m-retainer'),
-      placement:   _ppVal('pp-m-placement'),
       isForecast:  !!(forecast && forecast.checked),
     }, { project: v.project, person, email, isCreate });
     if (!built.ok) { showFormError('pp-m', built.error); return; }

@@ -6,15 +6,17 @@
 // (Revenue tile expanded detail).
 // N-257: thresholds are neutral dashed lines (_chartThresholdSvg), not RAG
 // bands; only booked months to date below amber are drawn in the danger colour.
+// N-623: feeEvents (getHeadcountFeeEvents) add the Exec Search / MG AI fees per
+// headcount; null = the fee read failed, so the chart says the fees are missing.
 
 function _fmtGBPk(v) {
   return '£' + Math.round(v).toLocaleString('en-GB');
 }
 
 // ── Revenue Line Graph (mirrors People > Team Utilisation) ────────
-function _renderRevenueLineGraph(assignments, year, salesForecasts) {
+function _renderRevenueLineGraph(assignments, year, salesForecasts, feeEvents = []) {
   const MONTH_LABELS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-  const revenue = computeMonthlyRevenueForYear(assignments, year); // array[12]
+  const revenue = computeMonthlyRevenueForYear(assignments, year, feeEvents || []); // array[12]
   const forecastRev = computeMonthlyForecastRevenueForYear(salesForecasts || [], year);
 
   // Combined (estimated + forecast) series, used from the fork month onward
@@ -102,6 +104,7 @@ function _renderRevenueLineGraph(assignments, year, salesForecasts) {
                 padding:20px 20px 12px;margin-bottom:24px'>
       <div style='font-size:13px;font-weight:700;color:var(--brand-tertiary);margin-bottom:8px'>
         Estimated Monthly Revenue ${year}</div>
+      ${feeEvents === null ? `<p class='form-hint'>${escHtml(HEADCOUNT_FEES_UNAVAILABLE_TEXT)}</p>` : ''}
       <svg viewBox='0 0 ${W} ${H}' class='chart-in' style='width:100%;height:auto;display:block'
            xmlns='http://www.w3.org/2000/svg'>
         ${gridLines}

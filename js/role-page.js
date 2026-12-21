@@ -6,7 +6,9 @@
 // keeps Roles highlighted. It shows:
 //   - the role header (title, project, stage, Talent Partner);
 //   - the Headcount section: add (n at a time; reopens a Closed / Cancelled
-//     pipeline — D-3), edit dates / Backfill / Notes, cancel (D-1), restore
+//     pipeline — D-3), edit dates / Backfill / Notes (N-623: and, on an Exec
+//     Search / MG AI project, Retainer / Placement Fee for Project Team
+//     editors only — v.showFees), cancel (D-1), restore
 //     (S-4), and the close/cancel prompt when the last open headcount is
 //     cancelled (S-5). Desktop only (D-6) — this file is loaded on
 //     reporting.html only;
@@ -95,6 +97,10 @@ async function _rpLoad(id) {
     title:   role.Location ? `${role.RoleTitle} (${role.Location})` : (role.RoleTitle || '—'),
     canEdit:  canEditRoleRows(_resolvedRole) && canWriteProject(_resolvedRole, projectId, writableIds),
     readOnly: canEditRoleRows(_resolvedRole) && !canWriteProject(_resolvedRole, projectId, writableIds),   // N-369 banner
+    // N-623 (D5): split-fee fees per headcount, seen and edited by Project Team editors only. UI-only:
+    // RoleHeadcount is Contribute for TPs in SharePoint.
+    showFees: !!project && CONFIG.SPLIT_FEE_PROJECT_TYPES.includes(project.ProjectType)
+      && canEditProjectTeam(_resolvedRole, projectId, writableIds),
     editId:  null,    // headcount row in inline edit, if any
     adding:  false,   // + Add headcount form open
   };
@@ -153,7 +159,7 @@ function _rpPageHtml(v) {
 function _rpHeadcountHtml(v) {
   const { rows, fillMap, counts } = v.state;
   const sorted = rows.slice().sort((a, b) => (Number(a.Sequence) || 0) - (Number(b.Sequence) || 0));
-  const cols = v.canEdit ? 7 : 6;
+  const cols = 6 + (v.showFees ? 2 : 0) + (v.canEdit ? 1 : 0);
   const body = sorted.length
     ? sorted.map(hc => (v.canEdit && String(v.editId) === String(hc.id))
         ? _rpEditRowHtml(v, hc)
@@ -169,7 +175,7 @@ function _rpHeadcountHtml(v) {
       <div class="table-scroll">
         <table class="data-table role-hc-table">
           <thead><tr>
-            <th>Headcount</th><th>Status</th><th>Open Date</th><th>Target Hire Date</th><th>Detail</th><th>Notes</th>${v.canEdit ? '<th></th>' : ''}
+            <th>Headcount</th><th>Status</th><th>Open Date</th><th>Target Hire Date</th><th>Detail</th>${v.showFees ? '<th>Retainer</th><th>Placement Fee</th>' : ''}<th>Notes</th>${v.canEdit ? '<th></th>' : ''}
           </tr></thead>
           <tbody>${body}</tbody>
         </table>
@@ -179,6 +185,12 @@ function _rpHeadcountHtml(v) {
 function _rpLabelHtml(hc) {
   const label = hc.Title || headcountLabel(hc.Sequence);
   return escHtml(label) + (spYesNo(hc.Backfill, false) ? '<span class="checklist-tag">Backfill</span>' : '');
+}
+
+// N-623: a headcount fee for display — '£12,500' or '—' when blank.
+function _rpFeeText(v) {
+  const n = parseFloat(v);
+  return Number.isFinite(n) ? '£' + n.toLocaleString('en-GB', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }) : '—';
 }
 
 function _rpStatusHtml(status) {
@@ -215,6 +227,7 @@ function _rpRowHtml(v, hc) {
               <td>${spDateIn(hc.OpenDate) || '—'}</td>
               <td>${spDateIn(hc.TargetHireDate) || '—'}</td>
               <td class="role-hc-detail">${escHtml(_rpDetailText(v, hc, status))}</td>
+              ${v.showFees ? `<td>${escHtml(_rpFeeText(hc.RetainerFee))}</td><td>${escHtml(_rpFeeText(hc.PlacementFee))}</td>` : ''}
               <td>${escHtml(hc.Notes || '')}</td>
               ${v.canEdit ? `<td><div class="row-actions">${actions.join('')}</div></td>` : ''}
             </tr>`;
@@ -232,6 +245,10 @@ function _rpEditRowHtml(v, hc) {
               <td><input type="date" class="role-hc-input" id="rp-hc-target" aria-label="Target Hire Date"
                 value="${escAttr(spDateIn(hc.TargetHireDate) || '')}"></td>
               <td><label class="role-hc-check"><input type="checkbox" id="rp-hc-backfill"${spYesNo(hc.Backfill, false) ? ' checked' : ''}> Backfill</label></td>
+              ${v.showFees ? `<td><input type="number" class="role-hc-input" id="rp-hc-retainer" min="0" step="0.01" aria-label="Retainer (£)"
+                value="${escAttr(hc.RetainerFee ?? '')}"></td>
+              <td><input type="number" class="role-hc-input" id="rp-hc-placement" min="0" step="0.01" aria-label="Placement Fee (£)"
+                value="${escAttr(hc.PlacementFee ?? '')}"></td>` : ''}
               <td><textarea class="role-hc-input" id="rp-hc-notes" rows="2" aria-label="Notes">${escHtml(hc.Notes || '')}</textarea></td>
               <td><div class="role-hc-actions">
                 <button type="button" class="btn-primary btn-sm"${act('rpSaveHeadcount', id)}>Save</button>
@@ -268,6 +285,18 @@ function _rpAddFormHtml(v) {
             <select id="rp-add-reopen" required>${reopen}</select>
           </div>` : ''}
         </div>
+        ${v.showFees ? `
+        <div class="form-row role-hc-add-row">
+          <div class="form-group">
+            <label for="rp-add-retainer">Retainer (£)</label>
+            <input type="number" id="rp-add-retainer" min="0" step="0.01">
+          </div>
+          <div class="form-group">
+            <label for="rp-add-placement">Placement Fee (£)</label>
+            <input type="number" id="rp-add-placement" min="0" step="0.01">
+          </div>
+        </div>
+        <p class="form-hint">Each headcount added gets these fees. The retainer counts in the Open Date's month; the placement fee in the month of the placement's start date.</p>` : ''}
         <div class="form-group">
           <label class="role-hc-check"><input type="checkbox" id="rp-add-backfill"> Backfill</label>
         </div>
@@ -382,6 +411,13 @@ async function rpSaveHeadcount(id) {
       Backfill:       !!(backfill && backfill.checked),
       Notes:          _rpVal('rp-hc-notes') || null,
     };
+    // N-623: fee keys only for a Project Team editor on a split-fee project — anyone else's save
+    // leaves the stored fees untouched (never nulled).
+    if (v.showFees) {
+      const fees = headcountFeeFields(_rpVal('rp-hc-retainer'), _rpVal('rp-hc-placement'));
+      if (!fees.ok) { toast(fees.error, { type: 'error' }); return; }
+      Object.assign(fields, fees.fields);
+    }
     try {
       await updateHeadcount(Number(id), v.roleId, fields);
     } catch (e) {
@@ -490,6 +526,13 @@ async function rpSaveAddHeadcount() {
       Backfill:       !!(backfill && backfill.checked),
       Notes:          _rpVal('rp-add-notes') || undefined,
     };
+    // N-623: the same fees on every headcount created; a blank fee is simply not written.
+    if (v.showFees) {
+      const fees = headcountFeeFields(_rpVal('rp-add-retainer'), _rpVal('rp-add-placement'));
+      if (!fees.ok) { toast(fees.error, { type: 'error' }); return; }
+      if (fees.fields.RetainerFee !== null)  values.RetainerFee  = fees.fields.RetainerFee;
+      if (fees.fields.PlacementFee !== null) values.PlacementFee = fees.fields.PlacementFee;
+    }
     if (btn) btn.disabled = true;
     let partial = false;
     try {

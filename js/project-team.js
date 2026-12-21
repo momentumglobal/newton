@@ -367,10 +367,12 @@ function ptOpenRolesFor(roles, email) {
 
 // The Assignments fields a Project Team save writes, or { ok:false, error }.
 //   input = { startDate, endDate ('YYYY-MM-DD'), country, billed ('Yes'|'No'), monthlyRate,
-//             retainer, placement (strings / numbers / ''), isForecast (bool) }
+//             isForecast (bool) }   (retainer / placement are ignored since N-623)
 //   ctx   = { project, person (People row or null), email (resolved, may be ''), isCreate }
-// Customer / ProjectType / ProjectID are copied from the project on every save. A row is either
-// monthly-rate or split-fee, never both, and an unbilled row carries neither (N-116 / N-327).
+// Customer / ProjectType / ProjectID are copied from the project on every save. A monthly-rate row
+// clears RetainerFee / PlacementFee; an unbilled row carries no rate (N-116 / N-327). N-623: a
+// split-fee row writes NO fee keys at all — the fees live on each RoleHeadcount (Role page), and the
+// row's stored values are left untouched for the one-off backfill (fee-backfill.js).
 // Internal staff are always Billed No with no rates. External partners (N-402) keep Billed and
 // rates as entered (their revenue counts) and have no Level. Person fields only on create —
 // StaffType is copied from the People row then, like Level, and never re-derived.
@@ -397,14 +399,16 @@ function ptBuildMemberFields(input, ctx) {
     StartDate:       isoDate(start),
     EndDate:         isoDate(end),
     MonthlyBillRate: !split && paid ? num(i.monthlyRate) : null,
-    RetainerFee:     split && paid ? num(i.retainer) : null,
-    PlacementFee:    split && paid ? num(i.placement) : null,
     Billed:          billed,
     Country:         country,
     IsForecast:      i.isForecast === true,
   };
-  if ([fields.MonthlyBillRate, fields.RetainerFee, fields.PlacementFee].some(v => v !== null && v < 0)) {
-    return { ok: false, error: "Rates and fees can't be negative." };
+  if (!split) {
+    fields.RetainerFee  = null;
+    fields.PlacementFee = null;
+  }
+  if (fields.MonthlyBillRate !== null && fields.MonthlyBillRate < 0) {
+    return { ok: false, error: "Rates can't be negative." };
   }
   if (c.isCreate) {
     const external = isExternalStaff(person);       // N-402

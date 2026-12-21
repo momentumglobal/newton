@@ -4,15 +4,21 @@
 
 let _revTrackYear = null;      // selected year, set on first render
 let _revTrackForecasts = null; // SalesForecasts cache for the chart
+let _revTrackFees = [];        // N-623: headcount fee events; null = the fee read failed
 
 async function renderRevenueTrackingPage() {
   const main = document.getElementById('main-content');
   main.innerHTML = dashboardSkeleton(4);
 
   try {
-    const assignments = await getAssignments();
-    _revTrackForecasts = await getSalesForecasts();
-    const years = getAssignmentDataYears(assignments);
+    const [assignments, forecasts, feeEvents] = await Promise.all([
+      getAssignments(),
+      getSalesForecasts(),
+      getHeadcountFeeEvents(),   // N-623: never throws; null = unavailable
+    ]);
+    _revTrackForecasts = forecasts;
+    _revTrackFees = feeEvents;
+    const years = getAssignmentDataYears(assignments, feeEvents || []);
     if (_revTrackYear === null || !years.includes(_revTrackYear)) {
       const thisYear = new Date().getFullYear();
       _revTrackYear = years.includes(thisYear) ? thisYear : years[years.length - 1];
@@ -44,7 +50,7 @@ function _renderRevenueTrackingPage(assignments, years) {
         </select>
       </div>
     </div>
-    ${_renderRevenueLineGraph(assignments, _revTrackYear, _revTrackForecasts || [])}`;
+    ${_renderRevenueLineGraph(assignments, _revTrackYear, _revTrackForecasts || [], _revTrackFees)}`;
 }
 
 // ── Revenue Line Graph ────────────────────────────────────────────

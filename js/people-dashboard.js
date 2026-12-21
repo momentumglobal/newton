@@ -155,10 +155,10 @@ function _kpiCard(label, value, sub, tone) {
     ${sub ? `<div class='ppl-kpi-sub'>${sub}</div>` : ''}
   </div>`;
 }
-async function _renderKPIStrip(allRows, people, assignments) {
+async function _renderKPIStrip(allRows, people, assignments, feeRows = []) {
   const now = new Date();
   const { year: thisY, revYTD, utilYTD, activeCustomers, prevQCustomers, billedHeadcount, prevQHeadcount } =
-    peopleKpiFigures(allRows, assignments, now);
+    peopleKpiFigures(allRows, assignments, now, feeRows);   // N-623: fees add to Revenue YTD only
 
   const _delta = (curr, prev) => {
     const d = curr - prev;
@@ -391,23 +391,28 @@ async function renderPeopleDashboard() {
   const main = document.getElementById('main-content');
   main.innerHTML = dashboardSkeleton(5);
 
-  const [assignments, people, salesForecasts] = await Promise.all([
+  const [assignments, people, salesForecasts, feeEvents] = await Promise.all([
     getAssignments({}),
     getPeople(false),
     getSalesForecasts(),
+    getHeadcountFeeEvents(),   // N-623: never throws; null = unavailable
   ]);
 
   // N-304 / N-424: the sales-forecast line divides by the people who will have started by each month's end.
   const headcountFor = i => activeDeployableCount(people, new Date(new Date().getFullYear(), i + 1, 0));
 
   const allRows = computeMonthlyRows(assignments);
+  // N-623: Exec Search / MG AI fees as revenue-only rows. Revenue panel and Revenue YTD only:
+  // utilisation (panel, line graph, KPI) keeps allRows alone.
+  const feeRows = headcountFeeRevenueRows(feeEvents || []);
 
 const { start, end } = peoplePeriodRange(_dashFilter);
   const periodRows = monthlyRowsInRange(allRows, start, end);
-  const kpiStrip     = await _renderKPIStrip(allRows, people, assignments);
+  const kpiStrip     = await _renderKPIStrip(allRows, people, assignments, feeRows);
   const utilLineGraph = _renderUtilisationLineGraph(allRows, assignments, salesForecasts, headcountFor);
   const utilisPanel  = _renderUtilisationPanel(periodRows, people);
-  const revenuePanel = _renderRevenuePanel(periodRows);
+  const revenuePanel = (feeEvents === null ? `<p class='form-hint'>${escHtml(HEADCOUNT_FEES_UNAVAILABLE_TEXT)}</p>` : '')
+    + _renderRevenuePanel(periodRows.concat(monthlyRowsInRange(feeRows, start, end)));
   const segmentPanel = _renderSegmentationPanel(people);
   const endDatesPanel = _renderEndDatesPanel(people);
   const now      = new Date();

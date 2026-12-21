@@ -287,8 +287,8 @@ const CONFIG = {
   NO_DASHBOARD_PROJECT_TYPES: ['LCI', 'Transformation'],
 
   // Types that bill on a retainer + placement-fee split rather than a monthly
-  // rate. Drives the conditional fee fields on the Assignment and Sales Forecast
-  // forms, and the revenue-recognition branch in revenue-logic.js.
+  // rate. Drives the fee fields on the Role page headcount (N-623) and the Sales
+  // Forecast form, and the revenue-recognition branch in revenue-logic.js.
   SPLIT_FEE_PROJECT_TYPES: ['Exec Search', 'MG AI'],
 
   // ── Project & Role checklists (N-266a) ────────────────────────────
@@ -597,6 +597,7 @@ const CONFIG = {
       'Title', 'RoleID', 'ProjectID', 'Sequence', 'OpenDate',
       'TargetHireDate', 'Backfill', 'Notes', 'Status', 'CancelledDate',
       'HeadcountKey',   // N-579: roleId|sequence, Enforce unique values (headcountKey, headcount.js)
+      'RetainerFee', 'PlacementFee',   // N-623: split-fee fees per headcount (Number, blank allowed)
     ],
     // N-381 (DA-1): SLA targets - one row per project type (default) or per
     // project (override). ProjectID is a plain Number column (no Lookups).
@@ -1990,7 +1991,7 @@ const CONFIG = {
       Roles:          ['Budget', 'Currency', 'HiringManager', 'Notes'],
       Placements:     ['CandidateName', 'SalaryAgreed', 'Currency', 'Notes'],
       RejectedOffers: ['CandidateName', 'SalaryOffered', 'RejectionReason', 'Notes'],
-      RoleHeadcount:  ['Notes'],
+      RoleHeadcount:  ['Notes', 'RetainerFee', 'PlacementFee'],   // N-623: fees per headcount, never returned
       RoleHistory:    ['OldValue', 'NewValue'],   // the stage timeline is re-keyed to from/to (Stage rows only)
       AnomalyAcks:    ['Note'],
       Assignments:    ['MonthlyBillRate', 'RetainerFee', 'PlacementFee', 'ProratedRevenue', 'BilledRevenue', 'UserEmail'],   // N-394: every money column, the computeMonthlyRows revenue columns, and staff emails (names only)

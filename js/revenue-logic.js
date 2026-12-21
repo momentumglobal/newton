@@ -1,42 +1,100 @@
-// js/revenue-logic.js — assignment revenue maths: split-fee recognition (N-116), monthly rows (N-120, N-328),
+// js/revenue-logic.js — assignment revenue maths: split-fee recognition (N-116, N-623), monthly rows (N-120, N-328),
 // revenue and forecast revenue per year, and the Rate label.
 // Pure: no Graph, no DOM. Split out of utils.js (N-474). Uses monthKeyFromISO() / addMonthsToKey() from
 // utils.js (the BST string-slice rule lives there). Loads straight after people-logic.js on every shell and
-// is listed in CONFIG.MCP.scripts. Nothing here runs at load.
+// is listed in CONFIG.MCP.scripts. Nothing here runs at load. N-623: headcountFeeEvents() also calls
+// headcountFillMap / classifyHeadcount (headcount.js) and isKpiExcludedProject (project-types.js) at run time.
 
-// ── Split-fee revenue (N-116) ─────────────────────────────────────────
-// Exec Search and MG AI bill as a retainer up front plus the balance on
-// placement, not a monthly rate. Each is recognised as a single lump sum in a
-// single month, never pro-rated:
-//   retainer  → the month of StartDate
-//   placement → the month AFTER the month of EndDate
-// The placement month therefore falls OUTSIDE the assignment window, and for a
-// December end lands in January of the following year.
+// ── Split-fee revenue (N-116, N-623) ──────────────────────────────────
+// Exec Search and MG AI bill as a retainer up front plus a placement fee, not a
+// monthly rate. Each fee is one lump sum in one month, never pro-rated.
+// N-623 (REV-1): the fees live on each RoleHeadcount row (RetainerFee /
+// PlacementFee), not on the Project Team (Assignments) row:
+//   retainer  → the month of the headcount's OpenDate (any status: a cancelled
+//               headcount keeps its retainer)
+//   placement → the month of the filling Placement's ProvisionalStartDate, or
+//               its OfferAcceptedDate while no start date is entered
+// Fee revenue belongs to the project (project, type, customer, company totals),
+// never to a person. A split-fee assignment now carries capacity only: Project
+// Team dates measure utilisation. Months are read with monthKeyFromISO() (string
+// slice, BST-safe) only. Sales Forecast lines keep their own rule below.
 
 function isSplitFeeAssignment(a) {
   return CONFIG.SPLIT_FEE_PROJECT_TYPES.includes(a?.ProjectType);
 }
 
-// Revenue events for a split-fee assignment. [] for anything else.
-// A blank or zero fee is omitted entirely — a search with no placement fee
-// agreed yet contributes its retainer and nothing more (no zero-amount row).
-function splitFeeRevenueEvents(a) {
-  if (!isSplitFeeAssignment(a)) return [];
-  const events    = [];
-  const retainer  = parseFloat(a.RetainerFee)  || 0;
-  const placement = parseFloat(a.PlacementFee) || 0;
-  const startKey  = monthKeyFromISO(a.StartDate);
-  const endKey    = monthKeyFromISO(a.EndDate);
-  if (retainer && startKey) {
-    events.push({ monthKey: startKey, amount: retainer, kind: 'retainer' });
-  }
-  if (placement && endKey) {
-    events.push({ monthKey: addMonthsToKey(endKey, 1), amount: placement, kind: 'placement' });
-  }
+// A positive fee as a number; blank, zero, negative or unreadable -> 0 (no event).
+function _hcFeeAmount(v) {
+  const n = parseFloat(v);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+// N-623: fee revenue events for every split-fee headcount. projects = Projects rows
+// (getProjects(false)); a headcount whose project is missing, not split-fee or KPI-excluded
+// gives nothing. A headcount with several placements uses the one with the earliest
+// OfferAcceptedDate (Placements.HeadcountID is unique since N-582, so this is a fallback).
+// Event: { monthKey, amount, kind: 'retainer' | 'placement', headcountId, roleId, projectId,
+// customer, projectType }. In memory only — never written anywhere.
+function headcountFeeEvents(headcount, placements, projects) {
+  const byId = new Map((projects || []).filter(Boolean).map(p => [String(p.id), p]));
+  const fillMap = headcountFillMap(placements);
+  const events = [];
+  (headcount || []).forEach(hc => {
+    if (!hc) return;
+    const project = byId.get(String(hc.ProjectID));
+    if (!project || !CONFIG.SPLIT_FEE_PROJECT_TYPES.includes(project.ProjectType) || isKpiExcludedProject(project)) return;
+    const base = {
+      headcountId: String(hc.id),
+      roleId:      Number(hc.RoleID),
+      projectId:   String(project.id),
+      customer:    project.CustomerName || '',
+      projectType: project.ProjectType,
+    };
+    const retainer = _hcFeeAmount(hc.RetainerFee);
+    const openKey  = monthKeyFromISO(hc.OpenDate);
+    if (retainer && openKey) events.push({ monthKey: openKey, amount: retainer, kind: 'retainer', ...base });
+    const placement = _hcFeeAmount(hc.PlacementFee);
+    if (!placement || classifyHeadcount(hc, fillMap) !== 'filled') return;
+    const fill = fillMap.get(String(hc.id)).slice().sort((a, b) =>
+      String(spDateIn(a.OfferAcceptedDate) || '9999').localeCompare(String(spDateIn(b.OfferAcceptedDate) || '9999')))[0];
+    const placeKey = monthKeyFromISO(fill.ProvisionalStartDate || fill.OfferAcceptedDate);
+    if (placeKey) events.push({ monthKey: placeKey, amount: placement, kind: 'placement', ...base });
+  });
   return events;
 }
 
-// Same shape for a SalesForecasts row. The fees are FLAT for the whole line —
+// N-623: shown on a revenue chart / panel when getHeadcountFeeEvents() resolved null.
+const HEADCOUNT_FEES_UNAVAILABLE_TEXT = 'Exec Search / MG AI fees unavailable — figures exclude them.';
+
+// N-623: the events as revenue-only rows in the computeMonthlyRows shape, for the revenue
+// consumers that sum rows (People Dashboard). No person, no capacity: these rows must NEVER
+// reach personUtilisation() or any headcount / utilisation path. Same "not in the future" cap
+// as computeMonthlyRows (opts.now, a Date, pins "today" for tests).
+function headcountFeeRevenueRows(events, opts = {}) {
+  const now = opts.now || new Date();
+  const curKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  return (events || []).filter(ev => ev && ev.monthKey && ev.monthKey <= curKey).map(ev => {
+    const amount = Math.round(ev.amount * 100) / 100;
+    return {
+      AssignmentID:    null,
+      HeadcountID:     ev.headcountId,
+      EmployeeName:    '',
+      Customer:        ev.customer,
+      ProjectType:     ev.projectType,
+      Billed:          'Yes',
+      Year:            monthKeyYear(ev.monthKey),
+      Month:           monthKeyMonth(ev.monthKey),
+      MonthStart:      `${ev.monthKey}-01`,
+      MonthFraction:   0,
+      ProratedRevenue: amount,
+      BilledRevenue:   amount,
+      Capacity:        0,
+      BilledCapacity:  0,
+    };
+  });
+}
+
+// SalesForecasts split-fee lines (unchanged by N-623). The fees are FLAT for the whole line —
 // deliberately NOT multiplied by ForecastedHeadcount. One TP can run several
 // concurrent Exec Search / MG AI engagements, so headcount is not an engagement
 // count; it drives utilisation only and never touches revenue. A headcount of 0
@@ -59,14 +117,10 @@ function splitFeeForecastEvents(f) {
 }
 
 // N-116: one label for both the tracker Rate column and the Gantt tooltip.
+// N-623: split-fee fees live on the headcount, so a split-fee row shows where they are.
 function assignmentRateLabel(a) {
   const gbp = (v) => '£' + Number(v).toLocaleString('en-GB');
-  if (isSplitFeeAssignment(a)) {
-    const r = parseFloat(a.RetainerFee)  || 0;
-    const p = parseFloat(a.PlacementFee) || 0;
-    if (!r && !p) return a.Billed === 'No' ? 'Unbilled' : '—';   // N-327
-    return `${r ? gbp(r) : '—'} + ${p ? gbp(p) : '—'} (split)`;
-  }
+  if (isSplitFeeAssignment(a)) return a.Billed === 'No' ? 'Unbilled' : 'Fees on headcount';   // N-327
   return a.MonthlyBillRate ? gbp(a.MonthlyBillRate) : '—';
 }
 
@@ -97,9 +151,9 @@ function computeMonthlyRows(assignments, opts = {}) {
     const aStart = utcDateOnly(a.StartDate);
     const aEnd   = utcDateOnly(a.EndDate);
     const effectiveEnd = aEnd < capEnd ? aEnd : capEnd;
-    // N-116: null for every non-split-fee assignment, so the branch below is
-    // a no-op and existing revenue figures are byte-identical.
-    const _splitEvents = isSplitFeeAssignment(a) ? splitFeeRevenueEvents(a) : null;
+    // N-623: a split-fee assignment carries capacity only — its fees are recognised
+    // per headcount (headcountFeeEvents), never on the Project Team row.
+    const splitFee = isSplitFeeAssignment(a);
     const cur = new Date(Date.UTC(aStart.getUTCFullYear(), aStart.getUTCMonth(), 1));
     const endMonth = new Date(Date.UTC(effectiveEnd.getUTCFullYear(), effectiveEnd.getUTCMonth(), 1));
     while (cur <= endMonth) {
@@ -114,16 +168,10 @@ function computeMonthlyRows(assignments, opts = {}) {
       const fraction    = daysInMonth > 0 ? daysOverlap / daysInMonth : 0;
       const rate    = parseFloat(a.MonthlyBillRate) || 0;
       const billed  = a.Billed === 'Yes';
-      // N-116: split-fee lines carry no monthly rate. Revenue is the lump sum
-      // due in THIS month (usually nothing); capacity below is unaffected.
       const monthKey = `${year}-${String(month + 1).padStart(2, '0')}`;
       // N-328: a month after the current one only exists for a `through`
       // caller (utilisation) — never recognise revenue in it.
-      const prorated = monthKey > curKey ? 0
-        : _splitEvents
-        ? _splitEvents.filter(ev => ev.monthKey === monthKey)
-                      .reduce((sum, ev) => sum + ev.amount, 0)
-        : rate * fraction;
+      const prorated = monthKey > curKey || splitFee ? 0 : rate * fraction;
       rows.push({
         AssignmentID:     a.AssignmentID,
         EmployeeName:     a.EmployeeName,
@@ -146,40 +194,6 @@ function computeMonthlyRows(assignments, opts = {}) {
       });
       cur.setUTCMonth(cur.getUTCMonth() + 1);
     }
-
-    // N-116: the placement fee lands the month AFTER the assignment ends, which
-    // the loop above never reaches. Emit it as a ZERO-CAPACITY revenue row — the
-    // person is not assigned that month — subject to the same "not in the
-    // future" cap that effectiveEnd applies to every other row.
-    if (_splitEvents) {
-      // N-403: UTC getters -- endMonth is a UTC-midnight Date, so local getters
-      // read the previous month west of UTC. The "today" cap is curKey (same UTC key).
-      const lastKey  = `${endMonth.getUTCFullYear()}-${String(endMonth.getUTCMonth() + 1).padStart(2, '0')}`;
-      const billedFlag = a.Billed === 'Yes';
-      for (const ev of _splitEvents) {
-        if (ev.monthKey <= lastKey)  continue; // already emitted inside the loop
-        if (ev.monthKey > curKey)    continue; // future month, same cap as above
-        const amount = Math.round(ev.amount * 100) / 100;
-        rows.push({
-          AssignmentID:     a.AssignmentID,
-          EmployeeName:     a.EmployeeName,
-          Level:            a.Level,
-          StaffType:        a.StaffType,   // N-402
-          Customer:         a.Customer,
-          ProjectType:      a.ProjectType,
-          Country:          a.Country,
-          Billed:           a.Billed,
-          Year:             monthKeyYear(ev.monthKey),
-          Month:            monthKeyMonth(ev.monthKey),
-          MonthStart:       `${ev.monthKey}-01`,
-          MonthFraction:    0,
-          ProratedRevenue:  amount,
-          BilledRevenue:    billedFlag ? amount : 0,
-          Capacity:         0,
-          BilledCapacity:   0,
-        });
-      }
-    }
   }
   return rows;
 }
@@ -188,20 +202,17 @@ function computeMonthlyRows(assignments, opts = {}) {
 // Pro-rates each assignment's MonthlyBillRate by day-overlap across all 12
 // months of `year`. Includes former, current AND planned assignments
 // (ignores the Billed flag — this is estimated revenue, not billed).
+// N-623: split-fee assignments add nothing; feeEvents (headcountFeeEvents) add
+// each fee in its month, future months included. Omitted / null = no fees.
 // Returns an array of 12 numbers, index 0 = Jan.
-function computeMonthlyRevenueForYear(assignments, year) {
+function computeMonthlyRevenueForYear(assignments, year, feeEvents = []) {
   const months = new Array(12).fill(0);
+  for (const ev of (feeEvents || [])) {
+    if (!ev || !ev.monthKey || monthKeyYear(ev.monthKey) !== year) continue;
+    months[monthKeyMonth(ev.monthKey) - 1] += ev.amount;
+  }
   for (const a of assignments) {
-    // N-116: split-fee lines recognise two lump sums, not a pro-rated rate.
-    // Checked BEFORE the date guards because the placement month sits outside
-    // the assignment window and may belong to a different year entirely.
-    if (isSplitFeeAssignment(a)) {
-      for (const ev of splitFeeRevenueEvents(a)) {
-        if (monthKeyYear(ev.monthKey) !== year) continue;
-        months[monthKeyMonth(ev.monthKey) - 1] += ev.amount;
-      }
-      continue;
-    }
+    if (isSplitFeeAssignment(a)) continue;   // N-623: fees are on the headcount
     if (!a.StartDate || !a.EndDate) continue;
     const aStart = utcDateOnly(a.StartDate);
     const aEnd   = utcDateOnly(a.EndDate);
@@ -263,17 +274,19 @@ function computeMonthlyForecastRevenueForYear(salesForecasts, year) {
 }
 
 // ── Distinct years spanned by assignment data (ascending) ─────────────
-function getAssignmentDataYears(assignments) {
+// N-623: plus every year a headcount fee event falls in — a placement fee can land
+// in a year no assignment touches, and that year must be selectable.
+function getAssignmentDataYears(assignments, feeEvents = []) {
   const years = new Set();
   for (const a of assignments) {
     if (!a.StartDate || !a.EndDate) continue;
     const s = new Date(a.StartDate).getFullYear();
     const e = new Date(a.EndDate).getFullYear();
     for (let y = s; y <= e; y++) years.add(y);
-    // N-116: a placement fee on a December-ending split-fee assignment is
-    // recognised in January of the following year — that year must be
-    // selectable or the revenue is invisible.
-    for (const ev of splitFeeRevenueEvents(a)) years.add(monthKeyYear(ev.monthKey));
+  }
+  for (const ev of (feeEvents || [])) {
+    const y = ev && ev.monthKey ? monthKeyYear(ev.monthKey) : null;
+    if (y) years.add(y);
   }
   if (!years.size) years.add(new Date().getFullYear());
   return [...years].sort((x, y) => x - y);

@@ -6,7 +6,9 @@
 // _cacheInvalidate / graphIsUniqueClash (graph-client.js), updateRoleWithHistory / getPlacements /
 // getRolesForProject (api.js), checkRoleWrite (api-access.js, N-549: called at run
 // time only), the pure headcount rules (headcount.js) and
-// isoDate / spDateIn / runWithConcurrency (utils.js).
+// isoDate / spDateIn / runWithConcurrency (utils.js). N-623: getHeadcountFeeEvents also
+// calls getProjects (api.js), wasListDenied (graph-client.js) and headcountFeeEvents
+// (revenue-logic.js) at run time.
 
 // ── Role headcount (N-306 / HC-1) ────────────────────────────────────
 // A Role is the pipeline; each RoleHeadcount row is one hire slot. EVERY
@@ -25,6 +27,24 @@ async function getHeadcountForProject(projectId) {
 }
 async function getAllHeadcount() {
   return getItems('RoleHeadcount');
+}
+
+// N-623 (REV-1): the Exec Search / MG AI fee revenue events (headcountFeeEvents, revenue-logic.js)
+// from every headcount, every placement and every project (inactive included: a finished search
+// still billed). Resolves null, never throws, when a read fails or is denied (N-285), so a revenue
+// consumer can say "fees unavailable" rather than show a total that silently lacks them.
+async function getHeadcountFeeEvents() {
+  try {
+    const [headcount, placements, projects] = await Promise.all([getAllHeadcount(), getPlacements(), getProjects(false)]);
+    if (['RoleHeadcount', 'Placements', 'Projects'].some(wasListDenied)) {
+      console.warn('N-623: no read access to a list the headcount fees need — fees left out');
+      return null;
+    }
+    return headcountFeeEvents(headcount, placements, projects);
+  } catch (e) {
+    console.warn('N-623: headcount fee events unavailable', e);
+    return null;
+  }
 }
 
 // N-579: a role's headcount read fresh. Numbering from a 30s-old cached read is how one tab could pick a
@@ -144,7 +164,7 @@ async function getPlacementHeadcountIds() {
 // N-307: `count` new headcount on one role (Add Role, + Add headcount).
 // Sequential, numbered from nextHeadcountSequence() read once (fresh, N-579),
 // then ONE syncRoleOpenDate(). `values` = { OpenDate, TargetHireDate, Backfill,
-// Notes }; undefined keys are not written. N-579: a row whose number was taken
+// Notes, N-623: RetainerFee, PlacementFee }; undefined keys are not written. N-579: a row whose number was taken
 // is renumbered by _createKeyedHeadcountRow, and the rows after it continue
 // one above the number it actually got. A failure part-way still syncs, then
 // rethrows with err.created = how many rows landed.

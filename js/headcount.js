@@ -509,6 +509,25 @@ function clampHeadcountCount(v) {
   return Math.min(n, CONFIG.HEADCOUNT.maxPerAdd);
 }
 
+// N-623: the Role page's Retainer / Placement Fee inputs → the two RoleHeadcount fields. Blank → null
+// (clears the fee); a number ≥ 0 is kept to the penny. Negative or unreadable → { ok: false, error } and
+// the caller writes nothing. Only called for a split-fee project and a Project Team editor: every other
+// headcount write leaves both keys out, so a stored fee is never nulled by someone who cannot see it.
+function headcountFeeFields(retainer, placement) {
+  const one = v => {
+    const t = v === null || v === undefined ? '' : String(v).trim();
+    if (!t) return { ok: true, value: null };
+    const n = Number(t);
+    if (!Number.isFinite(n)) return { ok: false, error: 'Enter the fees as numbers.' };
+    if (n < 0) return { ok: false, error: "Retainer and placement fees can't be negative." };
+    return { ok: true, value: Math.round(n * 100) / 100 };
+  };
+  const r = one(retainer), p = one(placement);
+  if (!r.ok) return { ok: false, error: r.error };
+  if (!p.ok) return { ok: false, error: p.error };
+  return { ok: true, fields: { RetainerFee: r.value, PlacementFee: p.value } };
+}
+
 // ── Placement against headcount (N-308 / HC-3) ─────────────────────────
 // A placement is recorded against one OPEN headcount (D-5), never just a
 // role. The picker (desktop forms-placement.js) is built from

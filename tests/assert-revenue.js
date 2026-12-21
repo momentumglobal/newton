@@ -17,39 +17,34 @@ ASSERTIONS.push(
     },
   },
   {
-    name: 'computeMonthlyRows — split-fee revenue: retainer at start, placement fee the month after end (N-116)',
+    name: 'N-623 AC6: computeMonthlyRows — a split-fee assignment with fees carries capacity only: revenue 0, no post-end placement row, same Capacity / DayFrom / DayTo',
     fn: function () {
       const rows = computeMonthlyRows(FIXTURES.analytics2.splitFee.assignments);
-      _assertEqual(rows.length, 4, 'row count');
-      _assertEqual(rows[0].MonthStart, '2024-03-01', 'retainer month MonthStart');
-      _assertEqual(rows[0].ProratedRevenue, 10000, 'retainer month ProratedRevenue');
-      const feeRow = rows[3];
-      _assertEqual(feeRow.MonthStart, '2024-06-01', 'placement fee month MonthStart');
-      _assertEqual(feeRow.ProratedRevenue, 20000, 'placement fee month ProratedRevenue');
-      _assertEqual(feeRow.Capacity, 0, 'placement fee month Capacity');
+      _assertEqual(rows.map(r => r.MonthStart), ['2024-03-01', '2024-04-01', '2024-05-01'], 'Mar-May only: no June placement row');
+      _assertEqual(rows.every(r => r.ProratedRevenue === 0 && r.BilledRevenue === 0), true, 'no revenue on any row (fees are on the headcount)');
+      const asMonthly = computeMonthlyRows([Object.assign({}, FIXTURES.analytics2.splitFee.assignments[0], { ProjectType: 'Embedded', RetainerFee: null, PlacementFee: null })]);
+      _assertEqual(rows.map(r => [r.Capacity, r.BilledCapacity, r.DayFrom, r.DayTo]), asMonthly.map(r => [r.Capacity, r.BilledCapacity, r.DayFrom, r.DayTo]),
+        'Capacity / BilledCapacity / DayFrom / DayTo identical to the same span on a monthly-rate type');
+      _assertEqual(rows[0].Capacity > 0, true, 'capacity still counted');
     },
   },
   {
-    name: 'N-403: computeMonthlyRows — split-fee revenue sums identically in every timezone (retainer never re-emitted)',
+    name: 'N-403 / N-623: computeMonthlyRows — split-fee rows carry zero revenue in every timezone, and no row outside the assignment',
     fn: function () {
       const T = CONFIG.SPLIT_FEE_PROJECT_TYPES[0];
       const A = (id, start, end, fees) => Object.assign({ AssignmentID: id, EmployeeName: 'Sam ' + id, Level: 'Senior', Customer: 'Acme',
                                                         ProjectType: T, Country: 'UK', Billed: 'Yes', StartDate: start, EndDate: end }, fees);
       const sum = rows => rows.reduce((s, r) => s + r.ProratedRevenue, 0);
       const both = computeMonthlyRows([A('b', '2024-01-05', '2024-01-31', { RetainerFee: '100', PlacementFee: '200' })]);
-      _assertEqual(sum(both), 300, 'retainer 100 + placement 200 = 300 (was 400 under America/New_York)');
-      _assertEqual(both.length, 2, 'Jan retainer row + Feb placement row, nothing else');
-      _assertEqual(both[1].MonthStart, '2024-02-01', 'placement lands the month after the end');
-      _assertEqual(both[1].Capacity, 0, 'placement row is zero-capacity');
-      _assertEqual(sum(computeMonthlyRows([A('r', '2024-01-05', '2024-02-20', { RetainerFee: '100' })])), 100, 'retainer only');
-      _assertEqual(sum(computeMonthlyRows([A('p', '2024-01-05', '2024-03-20', { PlacementFee: '200' })])), 200, 'placement only');
+      _assertEqual([sum(both), both.length, both[0].MonthStart], [0, 1, '2024-01-01'], 'one January row, no revenue (fees no longer read from Assignments)');
+      _assertEqual(sum(computeMonthlyRows([A('r', '2024-01-05', '2024-02-20', { RetainerFee: '100', MonthlyBillRate: 3000 })])), 0, 'a stray monthly rate on a split-fee row is not revenue either');
     },
   },
   {
     name: 'computeMonthlyRows — unbilled split-fee line (SDM): capacity but no revenue, no placement-month row (N-327)',
     fn: function () {
       const a = FIXTURES.analytics2.splitFeeUnbilled.assignments;
-      _assertEqual(splitFeeRevenueEvents(a[0]).length, 0, 'no revenue events');
+      _assertEqual(typeof splitFeeRevenueEvents, 'undefined', 'N-623: splitFeeRevenueEvents retired');
       const rows = computeMonthlyRows(a);
       _assertEqual(rows.length, 3, 'row count (Mar-May, no placement month)');
       _assertEqual(rows.every(r => r.ProratedRevenue === 0), true, 'ProratedRevenue 0');
@@ -59,14 +54,15 @@ ASSERTIONS.push(
     },
   },
   {
-    name: 'assignmentRateLabel — Unbilled only for a fee-less Billed=No split-fee line (N-327)',
+    name: 'assignmentRateLabel — split-fee: Unbilled when Billed=No, else "Fees on headcount" (N-327, N-623)',
     fn: function () {
       const a = FIXTURES.analytics2.splitFeeUnbilled.assignments[0];
       _assertEqual(assignmentRateLabel(a), 'Unbilled', 'unbilled split-fee');
-      _assertEqual(assignmentRateLabel({ ...a, Billed: 'Yes' }), '—', 'billed split-fee, no fees yet');
+      _assertEqual(assignmentRateLabel({ ...a, Billed: 'Yes' }), 'Fees on headcount', 'billed split-fee, no fees on the row');
       _assertEqual(assignmentRateLabel({ ...a, ProjectType: 'Embedded' }), '—', 'non-split unbilled, no rate');
-      _assertEqual(assignmentRateLabel({ ...a, RetainerFee: '10000', PlacementFee: '20000' }),
-        '£10,000 + £20,000 (split)', 'fee-bearing row unchanged');
+      _assertEqual(assignmentRateLabel({ ...a, Billed: 'Yes', RetainerFee: '10000', PlacementFee: '20000' }),
+        'Fees on headcount', 'N-623: a row still holding old fees shows where fees live now');
+      _assertEqual(assignmentRateLabel({ ...a, ProjectType: 'Embedded', Billed: 'Yes', MonthlyBillRate: 5000 }), '£5,000', 'monthly rate unchanged');
     },
   },
   // ---- N-323: home.js split ------------------------------------------------
@@ -243,7 +239,9 @@ ASSERTIONS.push(
       _assertEqual(banner.indexOf('UTILISATION_THRESHOLDS'), -1, 'home-banner.js holds no utilisation threshold maths');
       _assertEqual(/\[\s*'SDM'\s*,\s*'STP'\s*,\s*'TP'\s*\]/.test(banner), false, "home-banner.js no longer hard-codes ['SDM','STP','TP']");
       _assertEqual(ALL_SOURCES['home-banner.js'].indexOf('NOT the same maths'), -1, 'the N-323 caveat comment is gone');
-      _assertEqual(banner.split('skip: forecastsDenied').length - 1, 2, 'N-285: util and revenue still skip their CCStatus writes when SalesForecasts is denied');
+      _assertEqual(banner.split('skip: forecastsDenied').length - 1, 1, 'N-285: util still skips its CCStatus write when SalesForecasts is denied');
+      _assertEqual(/const revenueUnknown = forecastsDenied \|\| feeEvents === null;/.test(banner) && /\{ title: 'revenue', rag: ragRevenue, skip: revenueUnknown \}/.test(banner), true,
+        'N-285 / N-623: revenue skips its CCStatus write when SalesForecasts is denied or the headcount fee read failed');
       _assertEqual(banner.indexOf('if (s.skip) continue;') !== -1, true, 'N-285: the skip is still honoured');
     },
   },
@@ -356,7 +354,7 @@ ASSERTIONS.push(
       const sf = computeMonthlyRows(FIXTURES.analytics2.splitFee.assignments);
       _assertEqual([sf[0].DayFrom, sf[0].DayTo], [10, 31], 'first split-fee month: 10-31 Mar');
       _assertEqual([sf[2].DayFrom, sf[2].DayTo], [1, 20], 'last month: 1-20 May');
-      _assertEqual(sf[3].DayFrom === undefined && sf[3].DayTo === undefined, true, 'placement-fee row has no day span');
+      _assertEqual(sf.length, 3, 'N-623: no placement-fee row after the assignment');
       const bst = computeMonthlyRows([{ AssignmentID: 'z', EmployeeName: 'Zoe', Level: 'TP', Billed: 'Yes', StartDate: '2024-10-20', EndDate: '2024-11-03' }]);
       _assertEqual(bst.map(r => [r.Month, r.DayFrom, r.DayTo]), [[10, 20, 31], [11, 1, 3]], 'span across the 27 Oct clock change');
       _assertEqual(personUtilisation(bst).total, 0.4871, '12/31 + 3/30 person-months (0.3871 + 0.1)');
@@ -380,7 +378,7 @@ ASSERTIONS.push(
       const split = { AssignmentID: 's', EmployeeName: 'Sid', Level: 'TP', Billed: 'Yes', ProjectType: CONFIG.SPLIT_FEE_PROJECT_TYPES[0],
                       RetainerFee: '1000', PlacementFee: '5000', StartDate: d(-5), EndDate: d(70) };
       const sfRows = computeMonthlyRows([split], { through: new Date(Date.now() + 150 * DAY) });
-      _assertEqual(sfRows.reduce((s, r) => s + r.ProratedRevenue, 0), 1000, 'retainer only — the future placement fee never appears');
+      _assertEqual(sfRows.reduce((s, r) => s + r.ProratedRevenue, 0), 0, 'N-623: no revenue at all on a split-fee assignment (fees are on the headcount)');
       _assertEqual(sfRows.every(r => r.Capacity > 0), true, 'no zero-capacity placement row in the future');
     },
   },
@@ -556,6 +554,247 @@ ASSERTIONS.push(
         _assertEqual(Object.keys(ALL_SOURCES).filter(f => /function\s+revenueByProjectType\s*\(/.test(ALL_SOURCES[f])), ['people-logic.js'],
           'defined only in people-logic.js');
       }
+    },
+  }
+);
+
+// ── N-623 (REV-1): Exec Search / MG AI revenue from headcount dates ─────
+// Fixtures are built inline: a split-fee project (P-1), a CoE project (P-2), an Embedded project (P-3)
+// and a no-dashboard project (P-4). Months are read by string slice, so these hold in every NEWTON_TZ.
+function _n623Fx() {
+  const T = CONFIG.SPLIT_FEE_PROJECT_TYPES[0];
+  const projects = [
+    { id: '1', CustomerName: 'Acme Search', ProjectType: T },
+    { id: '2', CustomerName: 'Beta CoE', ProjectType: 'CoE' },
+    { id: '3', CustomerName: 'Gamma', ProjectType: 'Embedded' },
+    { id: '4', CustomerName: 'Delta LCI', ProjectType: CONFIG.NO_DASHBOARD_PROJECT_TYPES[0] },
+  ];
+  const H = (id, pid, extra) => Object.assign({ id: String(id), RoleID: 10 + Number(pid), ProjectID: pid, Sequence: id, Status: 'Open',
+    OpenDate: '2026-11-03T12:00:00Z' }, extra);
+  return { T, projects, H };
+}
+
+ASSERTIONS.push(
+  {
+    name: 'N-623 AC1/AC3/AC4: headcountFeeEvents — retainer in the Open Date month (any status, cancelled included); none without an Open Date or a positive fee',
+    fn: function () {
+      const { T, projects, H } = _n623Fx();
+      const ev = headcountFeeEvents([H(1, 1, { RetainerFee: 5000 })], [], projects);
+      _assertEqual(ev, [{ monthKey: '2026-11', amount: 5000, kind: 'retainer', headcountId: '1', roleId: 11, projectId: '1', customer: 'Acme Search', projectType: T }],
+        'AC1: £5,000 retainer in 2026-11, project-attributed (no person on the event)');
+      _assertEqual(headcountFeeEvents([H(1, 1, { RetainerFee: '5000', Status: CONFIG.HEADCOUNT.STATUS_CANCELLED, PlacementFee: 9000 })], [], projects).map(e => [e.kind, e.monthKey]),
+        [['retainer', '2026-11']], 'AC3: a cancelled headcount keeps its retainer and has no placement fee');
+      _assertEqual(headcountFeeEvents([H(1, 1, { RetainerFee: 5000, OpenDate: null })], [], projects), [], 'AC4: no Open Date, no retainer');
+      ['', null, 0, '0', -100, 'abc'].forEach(v =>
+        _assertEqual(headcountFeeEvents([H(1, 1, { RetainerFee: v, PlacementFee: v })], [{ id: 'p', HeadcountID: 1, OfferAcceptedDate: '2026-12-01T12:00:00Z' }], projects), [],
+          'AC4: fee ' + JSON.stringify(v) + ' gives no event'));
+      _assertEqual(headcountFeeEvents([H(1, 9, { RetainerFee: 5000 })], [], projects), [], 'unknown project: nothing');
+      _assertEqual(headcountFeeEvents(null, null, null), [], 'null inputs');
+      _assertEqual(headcountFeeEvents([H(1, 1, { RetainerFee: 5000, OpenDate: '2026-10-31T23:30:00Z' })], [], projects)[0].monthKey, '2026-10', 'string slice, never a local Date getter (BST)');
+    },
+  },
+  {
+    name: 'N-623 AC2: headcountFeeEvents — placement fee in the Provisional Start month, else the Offer Accepted month; nothing for an open headcount or a fill with neither date',
+    fn: function () {
+      const { projects, H } = _n623Fx();
+      const hc = [H(1, 1, { PlacementFee: 15000 })];
+      const P = extra => Object.assign({ id: 'p1', HeadcountID: 1, OfferAcceptedDate: '2026-12-10T12:00:00Z' }, extra);
+      _assertEqual(headcountFeeEvents(hc, [P({ ProvisionalStartDate: '2027-02-01T12:00:00Z' })], projects).map(e => [e.kind, e.monthKey, e.amount]),
+        [['placement', '2027-02', 15000]], 'start date month');
+      _assertEqual(headcountFeeEvents(hc, [P({ ProvisionalStartDate: null })], projects).map(e => e.monthKey), ['2026-12'], 'no start date: Offer Accepted month (D6)');
+      _assertEqual(headcountFeeEvents(hc, [P({ ProvisionalStartDate: null, OfferAcceptedDate: null })], projects), [], 'neither date: no placement event');
+      _assertEqual(headcountFeeEvents(hc, [], projects), [], 'open headcount (no placement): no placement event');
+      _assertEqual(headcountFeeEvents(hc, [P({ HeadcountID: 2, ProvisionalStartDate: '2027-02-01T12:00:00Z' })], projects), [], 'a placement on another headcount does not fill this one');
+      const two = [P({ id: 'late', OfferAcceptedDate: '2027-01-05T12:00:00Z', ProvisionalStartDate: '2027-03-01T12:00:00Z' }),
+                   P({ id: 'early', OfferAcceptedDate: '2026-12-02T12:00:00Z', ProvisionalStartDate: '2027-01-15T12:00:00Z' })];
+      _assertEqual(headcountFeeEvents(hc, two, projects).map(e => e.monthKey), ['2027-01'], 'several placements: the earliest Offer Accepted one');
+      _assertEqual(headcountFeeEvents([H(1, 1, { PlacementFee: 15000, Status: CONFIG.HEADCOUNT.STATUS_CANCELLED })], [P({})], projects).map(e => e.kind), ['placement'],
+        'a placement wins over a Cancelled flag (classifyHeadcount: filled)');
+    },
+  },
+  {
+    name: 'N-623 AC5: headcountFeeEvents — CoE / Embedded / no-dashboard headcount carrying fees give nothing; CoE / Embedded revenue unchanged by fee events',
+    fn: function () {
+      const { projects, H } = _n623Fx();
+      const fees = { RetainerFee: 5000, PlacementFee: 9000 };
+      const fill = [2, 3, 4].map(n => ({ id: 'p' + n, HeadcountID: n, OfferAcceptedDate: '2026-12-01T12:00:00Z' }));
+      _assertEqual(headcountFeeEvents([H(2, 2, fees), H(3, 3, fees), H(4, 4, fees)], fill, projects), [], 'no events for CoE, Embedded or a KPI-excluded project');
+      const emb = [{ AssignmentID: 'e', StartDate: '2026-01-01', EndDate: '2026-12-31', MonthlyBillRate: 3100, ProjectType: 'Embedded' }];
+      _assertEqual(computeMonthlyRevenueForYear(emb, 2026, []), computeMonthlyRevenueForYear(emb, 2026), 'Embedded revenue: [] events = no argument');
+      _assertEqual(computeMonthlyRows(emb).map(r => r.ProratedRevenue), computeMonthlyRows(emb).map(r => r.ProratedRevenue), 'monthly rows deterministic');
+    },
+  },
+  {
+    name: 'N-623 AC7/AC8: computeMonthlyRevenueForYear adds fee events in their months (future included); split-fee assignments add 0; getAssignmentDataYears includes a fee-only year',
+    fn: function () {
+      const T = CONFIG.SPLIT_FEE_PROJECT_TYPES[0];
+      const split = [{ AssignmentID: 's', ProjectType: T, StartDate: '2026-01-01', EndDate: '2026-12-31', RetainerFee: 1000, PlacementFee: 2000, MonthlyBillRate: 700 }];
+      _assertEqual(computeMonthlyRevenueForYear(split, 2026), new Array(12).fill(0), 'without events: split-fee revenue is 0');
+      const ev = [{ monthKey: '2026-03', amount: 5000 }, { monthKey: '2026-03', amount: 250 }, { monthKey: '2027-02', amount: 15000 }];
+      const y26 = computeMonthlyRevenueForYear(split, 2026, ev);
+      _assertEqual([y26[2], y26.reduce((a, b) => a + b, 0)], [5250, 5250], 'two March events sum; the 2027 one is not in 2026');
+      _assertEqual(computeMonthlyRevenueForYear([], 2027, ev)[1], 15000, 'a future month is included (estimated, no today cap)');
+      _assertEqual(computeMonthlyRevenueForYear([], 2026, null), new Array(12).fill(0), 'null events (read failed) = none');
+      const emb = [{ AssignmentID: 'e', StartDate: '2026-01-01', EndDate: '2026-12-31', MonthlyBillRate: 3100, ProjectType: 'Embedded' }];
+      _assertEqual(computeMonthlyRevenueForYear(emb, 2026, ev)[2], computeMonthlyRevenueForYear(emb, 2026)[2] + 5250, 'events add on top of monthly-rate revenue');
+      _assertEqual(getAssignmentDataYears(emb, ev), [2026, 2027], 'AC8: 2027 is selectable because a fee lands there');
+      _assertEqual(getAssignmentDataYears(emb), [2026], 'no events: assignment years only');
+      _assertEqual(getAssignmentDataYears([], null).length, 1, 'nothing at all: the current year');
+    },
+  },
+  {
+    name: 'N-623 AC9 (pure): headcountFeeRevenueRows are revenue-only rows capped at this month — Revenue YTD and By Project Type include them, utilisation is identical with and without',
+    fn: function () {
+      const T = CONFIG.SPLIT_FEE_PROJECT_TYPES[0];
+      const now = new Date(2026, 10, 20);   // 20 Nov 2026
+      const ev = [{ monthKey: '2026-03', amount: 5000.004, kind: 'retainer', headcountId: '7', projectId: '1', customer: 'Acme Search', projectType: T },
+                  { monthKey: '2026-12', amount: 9000, kind: 'placement', headcountId: '7', projectId: '1', customer: 'Acme Search', projectType: T }];
+      const fee = headcountFeeRevenueRows(ev, { now });
+      _assertEqual(fee.length, 1, 'December (after this month) is capped, like computeMonthlyRows');
+      _assertEqual(fee[0], { AssignmentID: null, HeadcountID: '7', EmployeeName: '', Customer: 'Acme Search', ProjectType: T, Billed: 'Yes', Year: 2026, Month: 3,
+        MonthStart: '2026-03-01', MonthFraction: 0, ProratedRevenue: 5000, BilledRevenue: 5000, Capacity: 0, BilledCapacity: 0 }, 'row shape: no person, no capacity, pence-rounded');
+      _assertEqual(headcountFeeRevenueRows(null), [], 'null events');
+      const tp = { AssignmentID: 'a', EmployeeName: 'Tia', Level: 'TP', Billed: 'Yes', Customer: 'Gamma', ProjectType: 'Embedded', MonthlyBillRate: 3000,
+                   StartDate: '2026-01-01T12:00:00Z', EndDate: '2026-12-31T12:00:00Z' };
+      const rows = computeMonthlyRows([tp], { through: now }).filter(r => r.Year === 2026 && r.Month <= 11);
+      _assertEqual(personUtilisation(rows.concat(fee)), personUtilisation(rows), 'utilisation unchanged by fee rows');
+      _assertEqual(utilisationBandRollup(rows.concat(fee)).total.active, utilisationBandRollup(rows).total.active + 1,
+        'control: the band roll-up WOULD count a fee row as a phantom person — why only the revenue consumers may take them (source guard below)');
+      const k0 = peopleKpiFigures(rows, [tp], now), k1 = peopleKpiFigures(rows, [tp], now, fee);
+      _assertEqual([k1.revYTD - k0.revYTD, k1.utilYTD === k0.utilYTD, k1.billedHeadcount === k0.billedHeadcount], [5000, true, true], 'Revenue YTD + fees; utilisation and headcount identical');
+      const byType = revenueByProjectType(rows.concat(fee));
+      _assertEqual((byType.rows.find(x => x.type === T) || {}).revenue, 5000, 'By Project Type shows the fee under its split-fee type');
+    },
+  },
+  {
+    name: 'N-623 AC10 (pure): computeRevenueRAG / revenueForecastCalc take fee events — no events = the old answer; events move it',
+    fn: function () {
+      const t = CONFIG.REVENUE_THRESHOLDS;
+      const now = new Date();
+      const key = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
+      _assertEqual(computeRevenueRAG([], [], []), computeRevenueRAG([], []), 'empty events = no argument');
+      _assertEqual(computeRevenueRAG([], [], null), 'red', 'null events: as no fees');
+      const big = [0, 1, 2].map(i => ({ monthKey: addMonthsToKey(key, i), amount: t.green }))
+        .filter(e => monthKeyYear(e.monthKey) === now.getFullYear());
+      _assertEqual(computeRevenueRAG([], [], big), 'green', 'control: fees at the green line each month lift red to green');
+      _assertEqual(revenueForecastCalc([], [], big).thisMonth, t.green, 'this month includes the fee');
+    },
+  },
+  {
+    name: 'N-623 AC12 (pure): headcountFeeFields — blank clears, numbers kept to the penny, negative or unreadable refused',
+    fn: function () {
+      _assertEqual(headcountFeeFields('5000', ''), { ok: true, fields: { RetainerFee: 5000, PlacementFee: null } }, 'blank placement clears');
+      _assertEqual(headcountFeeFields(' 12.346 ', 0), { ok: true, fields: { RetainerFee: 12.35, PlacementFee: 0 } }, 'penny rounding; zero allowed');
+      _assertEqual(headcountFeeFields(null, undefined), { ok: true, fields: { RetainerFee: null, PlacementFee: null } }, 'both blank');
+      _assertEqual(headcountFeeFields('-1', '10').ok, false, 'negative retainer refused');
+      _assertEqual(headcountFeeFields('10', '-0.01').error, "Retainer and placement fees can't be negative.", 'negative placement refused');
+      _assertEqual(headcountFeeFields('abc', '10').ok, false, 'unreadable refused');
+    },
+  },
+  {
+    name: 'N-623 source guards: fees only behind showFees (Project Team editors, split-fee); no other headcount write sends them; Project page has no fee inputs; MCP denies them',
+    fn: function () {
+      if (typeof ALL_SOURCES === 'undefined') _skip('Source scan needs filesystem access — runs under node tests/run.js, not in the browser runner.');
+      const rp = ALL_SOURCES['role-page.js'];
+      _assertEqual(/showFees: !!project && CONFIG\.SPLIT_FEE_PROJECT_TYPES\.includes\(project\.ProjectType\)\s*&& canEditProjectTeam\(_resolvedRole, projectId, writableIds\)/.test(rp), true, 'showFees = split-fee && canEditProjectTeam');
+      const fn = name => { const a = rp.indexOf('async function ' + name + '('); return rp.slice(a, rp.indexOf('\n}\n', a)); };
+      ['rpSaveHeadcount', 'rpSaveAddHeadcount'].forEach(n => {
+        const body = fn(n);
+        const gate = body.indexOf('if (v.showFees) {');
+        _assertEqual(gate > -1 && body.indexOf('headcountFeeFields(') > gate && body.split('headcountFeeFields(').length === 2, true, n + ': fees read only inside if (v.showFees)');
+      });
+      ['rpCancelHeadcount', 'rpRestoreHeadcount'].forEach(n => _assertEqual(/RetainerFee|PlacementFee|headcountFeeFields/.test(fn(n)), false, n + ' sends no fee keys'));
+      const hc = ALL_SOURCES['api-headcount.js'];
+      ['cancelHeadcount', 'restoreHeadcount', 'cancelOpenHeadcount'].forEach(n => {
+        const a = hc.indexOf('async function ' + n + '(');
+        _assertEqual(/RetainerFee|PlacementFee/.test(hc.slice(a, hc.indexOf('\n}\n', a))), false, n + ' never writes fees');
+      });
+      _assertEqual(/pp-m-retainer|pp-m-placement|RetainerFee|PlacementFee/.test(ALL_SOURCES['project-page.js']), false, 'Project page: no fee inputs or fields');
+      _assertEqual(['RetainerFee', 'PlacementFee'].every(f => CONFIG.MCP.outputDenyFields.RoleHeadcount.includes(f)), true, 'AC15: MCP never returns RoleHeadcount fees');
+      const pd = ALL_SOURCES['people-dashboard.js'];
+      _assertEqual(/_renderUtilisationLineGraph\(allRows,/.test(pd) && /_renderUtilisationPanel\(periodRows, people\)/.test(pd) && !/feeRows[^;]*_renderUtilisation|_renderUtilisation[^;]*feeRows/.test(pd), true,
+        'People Dashboard: fee rows never reach the utilisation panel or line graph');
+      _assertEqual(/function\s+splitFeeRevenueEvents\s*\(/.test(Object.values(ALL_SOURCES).join('\n')), false, 'splitFeeRevenueEvents deleted');
+    },
+  }
+);
+
+// ── N-623 one-off fee backfill (fee-backfill.js) — delete with the tool (N-624) ─────────────
+function _n623Bf() {
+  const T = CONFIG.SPLIT_FEE_PROJECT_TYPES[0];
+  const projects = [{ id: '1', CustomerName: 'Acme Search', ProjectType: T }, { id: '2', CustomerName: 'Two Searches', ProjectType: T }];
+  const roles = [{ id: '11', RoleTitle: 'CFO', Location: 'London' }, { id: '21', RoleTitle: 'CTO' }, { id: '22', RoleTitle: 'CPO' }];
+  const headcount = [
+    { id: '101', RoleID: 11, ProjectID: 1, Sequence: 1, Title: 'Headcount 1', OpenDate: '2026-10-01T12:00:00Z' },
+    { id: '201', RoleID: 21, ProjectID: 2, Sequence: 1, Title: 'Headcount 1', OpenDate: '2026-11-01T12:00:00Z' },
+    { id: '202', RoleID: 22, ProjectID: 2, Sequence: 1, Title: 'Headcount 1', OpenDate: null },
+    { id: '203', RoleID: 22, ProjectID: 2, Sequence: 2, Title: 'Headcount 2', RetainerFee: 100 },   // has a fee: never a candidate
+  ];
+  const A = (id, pid, extra) => Object.assign({ id: String(id), EmployeeName: 'P' + id, ProjectID: pid, ProjectType: T, Customer: 'x',
+    StartDate: '2026-09-01T12:00:00Z', EndDate: '2026-12-31T12:00:00Z', RetainerFee: 5000, PlacementFee: 15000 }, extra);
+  return { T, projects, roles, headcount, A };
+}
+
+ASSERTIONS.push(
+  {
+    name: 'N-623 AC14 planHeadcountFeeBackfill — one row per non-forecast split-fee assignment with a fee; candidates = that project\'s fee-less headcount; single candidate pre-picked once',
+    fn: function () {
+      const { projects, roles, headcount, A } = _n623Bf();
+      const assigns = [
+        A(1, 1), A(2, 1, { EmployeeName: 'Q2' }),                    // two people on one search, one candidate
+        A(3, 2),                                                     // two candidates
+        A(4, null),                                                  // no ProjectID
+        A(5, 1, { IsForecast: true }), A(6, 1, { ProjectType: 'CoE' }), A(7, 1, { RetainerFee: null, PlacementFee: '' }),
+      ];
+      const plan = planHeadcountFeeBackfill(assigns, headcount, roles, projects);
+      _assertEqual(plan.rows.map(r => r.id), ['1', '2', '3', '4'], 'forecast, CoE and fee-less rows excluded; sorted by project then person');
+      _assertEqual(plan.summary, { total: 4, ready: 3, prePicked: 1, noHeadcount: 1 }, 'summary');
+      const byId = Object.fromEntries(plan.rows.map(r => [r.id, r]));
+      _assertEqual([byId['1'].defaultPick, byId['2'].defaultPick], ['101', null], 'the shared single candidate is pre-picked for the first row only');
+      _assertEqual(byId['1'].candidates[0].label, 'CFO (London) — Headcount 1 (2026-10-01)', 'candidate label: role — headcount (Open Date)');
+      _assertEqual(byId['3'].candidates.map(c => c.id), ['202', '201'], 'two fee-less candidates, by role then number; a headcount with a fee is not offered');
+      _assertEqual(byId['3'].candidates[0].label, 'CPO — Headcount 1 (no Open Date)', 'no Open Date shown');
+      _assertEqual([byId['4'].state, byId['4'].candidates], ['no-headcount', []], 'no ProjectID: skip — no headcount');
+      _assertEqual([byId['1'].retainer, byId['1'].placement], [5000, 15000], 'fees carried');
+    },
+  },
+  {
+    name: 'N-623 AC14 feeBackfillWrites — preview writes nothing; fill blanks only; each headcount once; skip / not chosen; a re-run writes nothing; CSV lists every row',
+    fn: function () {
+      const { projects, roles, headcount, A } = _n623Bf();
+      const assigns = [A(1, 1), A(2, 1, { EmployeeName: 'Q2' }), A(3, 2), A(4, null)];
+      const plan = planHeadcountFeeBackfill(assigns, headcount, roles, projects);
+      let out = feeBackfillWrites(plan, {}, headcount);
+      _assertEqual(out.writes, [{ rowId: '1', headcountId: '101', roleId: 11, fields: { RetainerFee: 5000, PlacementFee: 15000 } }], 'only the pre-picked row writes by default');
+      _assertEqual(out.outcomes, { 4: 'Skip — no headcount', 1: 'To write', 2: 'Not chosen', 3: 'Not chosen' }, 'an outcome for every row');
+      out = feeBackfillWrites(plan, { 2: '101', 3: '201' }, headcount);
+      _assertEqual([out.outcomes['2'], out.writes.map(w => w.headcountId)], ['Headcount already used in this run', ['101', '201']], 'a headcount is used once per run');
+      _assertEqual(feeBackfillWrites(plan, { 1: FEE_BACKFILL_SKIP }, headcount).outcomes['1'], 'Skipped', 'skip');
+      _assertEqual(feeBackfillWrites(plan, { 3: '999' }, headcount).outcomes['3'], 'Not chosen', 'a headcount that is not a candidate is never written');
+      const halfSet = headcount.map(h => h.id === '101' ? Object.assign({}, h, { PlacementFee: 7 }) : h);
+      _assertEqual(feeBackfillWrites(plan, {}, halfSet).writes[0].fields, { RetainerFee: 5000 }, 'fill blanks only: a fee set since the preview is kept');
+      const moved = headcount.map(h => h.id === '101' ? Object.assign({}, h, { ProjectID: 2 }) : h);
+      _assertEqual(feeBackfillWrites(plan, {}, moved).outcomes['1'], 'Headcount no longer on this project', 'moved headcount refused');
+      // Re-run after Apply: the written headcount now has fees, so it is no longer a candidate.
+      const after = headcount.map(h => h.id === '101' ? Object.assign({}, h, { RetainerFee: 5000, PlacementFee: 15000 }) : h);
+      const plan2 = planHeadcountFeeBackfill(assigns, after, roles, projects);
+      _assertEqual(feeBackfillWrites(plan2, {}, after).writes, [], 're-run: nothing written');
+      const csv = feeBackfillCsvRows(plan, { 3: '201' }, feeBackfillWrites(plan, { 3: '201' }, headcount).outcomes);
+      _assertEqual(csv.map(r => [r.person, r.outcome]), [['P1', 'To write'], ['Q2', 'Not chosen'], ['P3', 'To write'], ['P4', 'Skip — no headcount']], 'CSV: every row and its outcome');
+      _assertEqual(csv[2].headcount, 'CTO — Headcount 1 (2026-11-01)', 'CSV names the picked headcount');
+      _assertEqual(ptToCsv(FEE_BACKFILL_CSV_COLUMNS, csv).split('\r\n').length, 5, 'CSV: header + 4 rows');
+    },
+  },
+  {
+    name: 'N-623 backfill source guards — admin.html only, reads fresh, writes only through updateHeadcount, mounted once in Data Health',
+    fn: function () {
+      if (typeof ALL_SOURCES === 'undefined') _skip('Source scan needs filesystem access — runs under node tests/run.js, not in the browser runner.');
+      const fb = ALL_SOURCES['fee-backfill.js'];
+      _assertEqual(/\b(createItem|updateItem|deleteItem|getItems?)\(/.test(_vendorStripJsComments(fb).join('\n')), false, 'no direct Graph CRUD');
+      _assertEqual((fb.match(/updateHeadcount\(/g) || []).length, 1, 'one write path: updateHeadcount');
+      _assertEqual(/\['Assignments', 'RoleHeadcount', 'Roles', 'Projects'\]\.forEach\(l => _cacheInvalidate\(l\)\)/.test(fb), true, 'preview reads fresh');
+      _assertEqual((ALL_SOURCES['os-admin.js'].match(/feeBackfillSectionHtml\(\)/g) || []).length, 1, 'mounted once (Project Team report panel)');
+      _assertEqual(CONFIG.MCP.scripts.includes('js/fee-backfill.js'), false, 'not an MCP script');
     },
   }
 );

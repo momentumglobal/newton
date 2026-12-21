@@ -1373,10 +1373,11 @@ function computeSnapshotMetrics(roles, weekActivity, weekPlacements, allActivity
 // Current month = estimated only; forecast = avg of estimated + forecast over
 // the current month + next 2 (clamped to December). Pure: uses the Revenue
 // Tracking helpers in utils.js and CONFIG.REVENUE_THRESHOLDS.
-function revenueForecastCalc(forecasts, assigns) {
+// N-623: feeEvents (headcountFeeEvents) add the Exec Search / MG AI fees; omitted = none.
+function revenueForecastCalc(forecasts, assigns, feeEvents = []) {
   const now   = new Date();
   const year  = now.getFullYear();
-  const estByMonth      = computeMonthlyRevenueForYear(assigns, year);          // array[12]
+  const estByMonth      = computeMonthlyRevenueForYear(assigns, year, feeEvents);   // array[12]
   const forecastByMonth = computeMonthlyForecastRevenueForYear(forecasts, year); // array[12]
 
   const m = now.getMonth();
@@ -1389,9 +1390,9 @@ function revenueForecastCalc(forecasts, assigns) {
   return { thisMonth, forecast: combinedAvg };
 }
 
-function computeRevenueRAG(forecasts, assigns) {
+function computeRevenueRAG(forecasts, assigns, feeEvents = []) {
   const t = CONFIG.REVENUE_THRESHOLDS;
-  const { forecast } = revenueForecastCalc(forecasts, assigns);
+  const { forecast } = revenueForecastCalc(forecasts, assigns, feeEvents);
   if (forecast >= t.green) return 'green';
   if (forecast >= t.amber) return 'amber';
   return 'red';

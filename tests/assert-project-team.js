@@ -199,9 +199,10 @@ ASSERTIONS.push(
       _assertEqual([f.MonthlyBillRate, f.RetainerFee, f.PlacementFee, f.Billed], [5000, null, null, 'Yes'], 'monthly type: rate only');
       _assertEqual([f.EmployeeName, f.Level, f.UserEmail, f.IsLeadDM], ['Ann', 'STP', 'ann@x.com', false], 'create: person fields, email lower-cased');
       const s = b({}, { project: exec }).fields;
-      _assertEqual([s.MonthlyBillRate, s.RetainerFee, s.PlacementFee], [null, 1000, 2000], 'split type: fees only');
+      _assertEqual([s.MonthlyBillRate, 'RetainerFee' in s, 'PlacementFee' in s], [null, false, false], 'N-623 split type: no rate and no fee keys (stored fees untouched)');
       const u = b({ billed: 'No' }, { project: exec }).fields;
-      _assertEqual([u.MonthlyBillRate, u.RetainerFee, u.PlacementFee, u.Billed], [null, null, null, 'No'], 'unbilled split: no fees (N-327)');
+      _assertEqual([u.MonthlyBillRate, 'RetainerFee' in u, 'PlacementFee' in u, u.Billed], [null, false, false, 'No'], 'unbilled split: no rate, no fee keys (N-327, N-623)');
+      _assertEqual(b({ retainer: '-5' }, { project: exec }).ok, true, 'N-623: retainer / placement inputs are ignored');
       _assertEqual(b({ billed: 'No' }).fields.MonthlyBillRate, null, 'unbilled monthly: no rate');
       _assertEqual(b({ monthlyRate: '' }).fields.MonthlyBillRate, null, 'blank rate -> null');
       const i = b({}, { person: ita, email: '' }).fields;
@@ -541,7 +542,7 @@ ASSERTIONS.push(
       const f = b({});
       _assertEqual([f.StaffType, f.Level, f.Billed, f.MonthlyBillRate], [E, '', 'Yes', 5000], 'partner: StaffType copied, no Level, billed with a rate');
       const s = b({ project: exec });
-      _assertEqual([s.RetainerFee, s.PlacementFee], [1000, 2000], 'partner on a split-fee project keeps the fees');
+      _assertEqual(['RetainerFee' in s, 'PlacementFee' in s], [false, false], 'N-623: partner on a split-fee project — fee keys never written from the Project Team');
       _assertEqual(ptBuildMemberFields(Object.assign({}, base, { billed: 'No' }), { project: emb, person: pia, email: '', isCreate: true }).fields.Billed, 'No', 'Billed stays editable');
       const d = b({ person: ann });
       _assertEqual([d.StaffType, d.Level], ['', 'STP'], 'deployable: blank StaffType, Level copied');

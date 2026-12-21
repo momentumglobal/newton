@@ -142,13 +142,15 @@ function assignmentOverlapsDays(a, fromISO, toISO) {
 // (people-dashboard.js); the mobile tiles were retired in N-591. It keeps its
 // own markup (N-351). `now` is a parameter so tests can pin it. Forecast
 // assignments are excluded from both counts, as on desktop.
-function peopleKpiFigures(allRows, assignments, now) {
+// N-623: feeRows (headcountFeeRevenueRows) count toward Revenue YTD only — never utilisation.
+function peopleKpiFigures(allRows, assignments, now, feeRows = []) {
   const year  = now.getFullYear();
   const today = new Date(year, now.getMonth(), now.getDate());
 
   // Revenue and utilisation — current year to date (person-based, N-328)
   const ytdRows = monthlyRowsInRange(allRows, new Date(year, 0, 1), today);
-  const revYTD  = ytdRows.reduce((s, r) => s + r.BilledRevenue, 0);
+  const ytdFees = monthlyRowsInRange(feeRows || [], new Date(year, 0, 1), today);
+  const revYTD  = ytdRows.concat(ytdFees).reduce((s, r) => s + r.BilledRevenue, 0);
   const utilYTD = personUtilisation(ytdRows).ratio;
 
   // Last day of the previous quarter

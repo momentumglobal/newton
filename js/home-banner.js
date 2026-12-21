@@ -33,14 +33,15 @@ async function saveCCStatus(existing, title, rag) {
 }
 
 async function refreshCCBanner() {
- const [roles, acts13, forecasts, assigns, people, projects, stageRows] = await Promise.all([
+ const [roles, acts13, forecasts, assigns, people, projects, stageRows, feeEvents] = await Promise.all([
   getAllRoles(),
   getActivityForAnalytics(13),
   getItems('SalesForecasts'),
   getItems('Assignments'),
   getPeople(false),
   getItems('Projects'),
-  getRoleStageHistory().catch(e => { console.warn('N-274: stage history read failed', e); return []; })
+  getRoleStageHistory().catch(e => { console.warn('N-274: stage history read failed', e); return []; }),
+  getHeadcountFeeEvents()   // N-623: Exec Search / MG AI fees per headcount; never throws, null = unavailable
  ]);
  // N-285: read straight after the Promise.all — see wasListDenied(). With no
  // forecast access, util/revenue must not be computed from an empty list.
@@ -84,8 +85,10 @@ async function refreshCCBanner() {
   // Utilisation RAG - shared with the CC Utilisation tile (analytics.js, N-325)
   const ragUtil = computeUtilisationRAG(forecasts, assigns, people);
 
-  // Revenue RAG - shared with the CC Revenue tile (analytics.js, N-323)
-  const ragRevenue = computeRevenueRAG(forecasts, assigns);
+  // Revenue RAG - shared with the CC Revenue tile (analytics.js, N-323). N-623: + headcount fees.
+  const ragRevenue = computeRevenueRAG(forecasts, assigns, feeEvents || []);
+  // N-623: a failed fee read is missing data too — the revenue row is left as it was, like N-285.
+  const revenueUnknown = forecastsDenied || feeEvents === null;
 
   // Write to CCStatus SP list
   // N-285: util and revenue both depend on SalesForecasts. When this account
@@ -95,7 +98,7 @@ async function refreshCCBanner() {
     { title: 'health',  rag: ragHealth  },
     { title: 'people',  rag: ragPeople  },
     { title: 'util',    rag: ragUtil,    skip: forecastsDenied },
-    { title: 'revenue', rag: ragRevenue, skip: forecastsDenied },
+    { title: 'revenue', rag: ragRevenue, skip: revenueUnknown },
   ];
   const existing = await getItems('CCStatus');
   const ccRecipients = await getCcRecipients();
@@ -116,7 +119,7 @@ async function refreshCCBanner() {
   }
 
 
-  renderCCBadges(ragHealth, ragPeople, forecastsDenied ? 'neutral' : ragUtil, forecastsDenied ? 'neutral' : ragRevenue);
+  renderCCBadges(ragHealth, ragPeople, forecastsDenied ? 'neutral' : ragUtil, revenueUnknown ? 'neutral' : ragRevenue);
 }
 
 function renderCCBadges(health, people, util, revenue) {

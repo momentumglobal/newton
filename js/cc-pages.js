@@ -3,7 +3,7 @@
 // ── Main renderer ──────────────────────────────────────────────────
 async function renderCCOverview(container) {
   container.innerHTML = dashboardSkeleton(4);
-  const [allRoles, allActs13, forecasts, assigns, people, allProjects, snapshots, allStageRows, allHeadcount, placementIds, bizGoals, bizActions] = await Promise.all([
+  const [allRoles, allActs13, forecasts, assigns, people, allProjects, snapshots, allStageRows, allHeadcount, placementIds, bizGoals, bizActions, feeEvents] = await Promise.all([
     getAllRoles(),
     getActivityForAnalytics(13),
     getItems('SalesForecasts'),
@@ -17,6 +17,7 @@ async function renderCCOverview(container) {
     // N-534: null = the read failed (the tile says so); a denied list reads as [] and wasListDenied() tells them apart.
     getBusinessGoals().catch(e => { console.warn('N-534: goals read failed', e); return null; }),
     getBusinessActions().catch(e => { console.warn('N-534: actions read failed', e); return null; }),
+    getHeadcountFeeEvents(),   // N-623: Exec Search / MG AI fees per headcount; never throws, null = unavailable
   ]);
   // N-274: time-in-stage flag. Health reads 13 weeks of activity —
   // isRoleFlagged windows its conversion rule to ROLE_FLAG.conversion itself.
@@ -39,7 +40,7 @@ async function renderCCOverview(container) {
   const ragPeople = 'grey';
   // N-285: no forecast access = no data, not a red result.
   const ragUtil    = forecastsDenied ? 'grey' : computeUtilisationRAG(forecasts, assigns, people);
-  const ragRevenue = forecastsDenied ? 'grey' : computeRevenueRAG(forecasts, assigns);
+  const ragRevenue = forecastsDenied ? 'grey' : computeRevenueRAG(forecasts, assigns, feeEvents || []);
   // N-108: company-wide flagged-role trend, Health tile only — see the
   // Scope note in specs/N-108.md for why Revenue/People/Utilisation don't
   // get one.
@@ -50,7 +51,7 @@ async function renderCCOverview(container) {
       <h2>MG Command Centre</h2>
     </div>
     <div class="cc-grid" id="cc-grid">
-      ${ccTileHTML('revenue', 'Revenue', ragRevenue, forecastsDenied ? CONFIG.CC_FORECAST_DENIED_TEXT : ccRevenueStats(forecasts, assigns))}
+      ${ccTileHTML('revenue', 'Revenue', ragRevenue, forecastsDenied ? CONFIG.CC_FORECAST_DENIED_TEXT : ccRevenueStats(forecasts, assigns, feeEvents || []))}
       ${ccTileHTML('health', 'Project Health', ragHealth, ccHealthStats(roles, acts13, stageHistory, openSince), healthTrendHTML)}
       ${ccTileHTML('people', 'People', ragPeople, ccPeopleStats(roles, acts13, stageHistory))}
       ${ccTileHTML('util',   'Utilisation',    ragUtil,   forecastsDenied ? CONFIG.CC_FORECAST_DENIED_TEXT : ccUtilStats(forecasts, assigns, people))}
@@ -59,7 +60,7 @@ async function renderCCOverview(container) {
 
   const grid = document.getElementById('cc-grid');
   // allRoles / allProjects (unfiltered) map the detail's later reads (N-333).
-  grid._data = { roles, acts13, stageHistory, openSince, forecasts, assigns, people, projects, allRoles, allProjects };
+  grid._data = { roles, acts13, stageHistory, openSince, forecasts, assigns, people, projects, allRoles, allProjects, feeEvents };
   attachTileExpand(grid);
 }
 
@@ -171,17 +172,17 @@ function ccUtilStats(forecasts, assigns, people) {
 // Reuses the Revenue Tracking helpers (utils.js) and chart (revenue-chart.js).
 // Current month = estimated only; 3-month forecast = avg of est. + forecast
 // over the current month + next 2.
-function ccRevenueStats(forecasts, assigns) {
-  const { thisMonth, forecast } = revenueForecastCalc(forecasts, assigns);
+function ccRevenueStats(forecasts, assigns, feeEvents = []) {
+  const { thisMonth, forecast } = revenueForecastCalc(forecasts, assigns, feeEvents);
   return `${_fmtGBPk(thisMonth)} this month · ${_fmtGBPk(forecast)} avg forecast (next 3 months)`;
 }
 // N-323: revenueForecastCalc() and computeRevenueRAG() moved to analytics.js
 // (shared with the home Command Centre banner).
 
 function renderRevenueDetail(data) {
-  const { assigns, forecasts } = data;
+  const { assigns, forecasts, feeEvents } = data;
   const year = new Date().getFullYear();
-  return _renderRevenueLineGraph(assigns, year, forecasts);
+  return _renderRevenueLineGraph(assigns, year, forecasts, feeEvents);   // N-623: null shows the "fees unavailable" note
 }
 
 // ── RAG logic ──────────────────────────────────────────────────────

@@ -532,7 +532,7 @@ async function run() {
     const down = await newLoader({ fail: ['SalesForecasts'] });
     const d = await down.call('utilisation', {});
     ok(d.degraded.includes('SalesForecasts'), 'degraded says SalesForecasts');
-    ok(d.outlook.months.slice(cur + 1).every(m => m.salesForecastPct === m.forecastPct), 'without forecasts the sales % equals the plain forecast');
+    ok(d.outlook.months.slice(cur + 1).every(m => m.salesForecastPct === (m.forecastPct || null)), 'without forecasts the sales % equals the plain forecast');   // N-625: a 0 % month has no sales point (salesForecastUtil)
   });
 
   await check('N-394 AC8 project_team = ptSortTeam on the Project Team read: current + upcoming, lead DM by name, bench / forecast / other-project rows never listed, ended on request, no email', async () => {

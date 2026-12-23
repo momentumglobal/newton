@@ -6,6 +6,10 @@ on:
   push:
     branches: ["main"]
 
+  # N-625: pull requests into main run the tests only (build and deploy are skipped)
+  pull_request:
+    branches: ["main"]
+
   # Allows you to run this workflow manually from the Actions tab
   workflow_dispatch:
 
@@ -15,16 +19,13 @@ permissions:
   pages: write
   id-token: write
 
-# Allow only one concurrent deployment, skipping runs queued between the run in-progress and latest queued.
-# However, do NOT cancel in-progress runs as we want to allow these production deployments to complete.
-concurrency:
-  group: "pages"
-  cancel-in-progress: false
-
 jobs:
   # Blocks deploy on a failing calc assertion (N-095), and on a timezone
   # dependence in any of three zones (N-134).
   test:
+    # N-625: runs pull request code, so read-only (replaces the top-level block for this job)
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -49,6 +50,23 @@ jobs:
         run: NEWTON_TZ=UTC node tests/run.js
       - name: Test — America/New_York (behind UTC — the N-130 class)
         run: NEWTON_TZ=America/New_York node tests/run.js
+
+  # N-625: the suite again on dates that have not happened yet. Warns only: nothing `needs` it
+  # and it is not a required check, so a failure months away never holds up a fix.
+  future-dates:
+    if: github.event_name != 'workflow_dispatch'
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Setup Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - name: Test on future dates
+        run: node tests/future-dates.js
       # N-538: build and deploy are separate jobs (the standard Pages pattern), so
   # the artifact upload finishes before deploy-pages looks for it. Hypothesis
   # fix for the intermittent "Found 0 artifact(s)" deploy fail (8 Oct, 20 Nov,
@@ -56,6 +74,7 @@ jobs:
   # No job-level permissions here: build inherits the top-level block.
   build:
     needs: test
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -95,6 +114,12 @@ jobs:
 
   deploy:
     needs: build
+    # One deployment at a time; runs queued between the one in progress and the latest are
+    # skipped, and a production deploy is never cancelled. On this job only (N-625), so pull
+    # request runs neither wait for it nor displace a pending one.
+    concurrency:
+      group: "pages"
+      cancel-in-progress: false
     # Job-level permissions REPLACE the top-level block for this job (they
     # don't merge) — pages/id-token must be repeated. No contents: this job
     # checks nothing out (N-220 removed the last-deploy tag push; N-538 moved

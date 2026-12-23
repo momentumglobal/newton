@@ -9,8 +9,8 @@
 // N-568 adds the ActivityKey rules (bottom of the file).
 //
 // Conventions kept exactly as the UIs always had them (specs/N-548.md Gotchas):
-//  * WeekEndingDate is the SUNDAY of the week. Yeare is read off the day STRING and WeekNumber from
-//    getISOWeek(day) — never new Date(...).getFullYear(), which shifts a boundary day under BST (N-129).
+//  * WeekEndingDate is the SUNDAY of the week. Yeare is the ISO week-year, weeklyYear(day) (N-627), and
+//    WeekNumber is getISOWeek(day) — never new Date(...).getFullYear(), which shifts a boundary day under BST (N-129).
 //  * Field names are ASYMMETRIC: write Yeare / InterviewTwoPlus; the same values read back as Year /
 //    Interview2Plus (FIELD_ALIASES.WeeklyActivity). `key` is the read name, `writeKey` the write name.
 
@@ -69,6 +69,12 @@ function weeklyResolveWeek(input, today) {
   throw new Error('The week must be a date (YYYY-MM-DD), "this week" or "last week".');
 }
 
+// N-627: the ISO week-year of a 'YYYY-MM-DD' day, the year that goes with getISOWeek(day). It is the
+// year of that week's Thursday, so 2027-01-03 is in 2026 (week 53). String maths only (F-12).
+function weeklyYear(day) {
+  return Number(addDaysISO(sundayOnOrAfterISO(day), -3).slice(0, 4));
+}
+
 // A message when `sunday` is a week that has not ended yet beyond this one (weeks ahead are never
 // logged); null when it is this week or earlier.
 function weeklyWeekRefusal(sunday, today) {
@@ -102,7 +108,7 @@ function weeklyFields({ projectId, roleId, tpEmail, weekEnding, counts, now }) {
   if (projectId !== undefined && projectId !== null) fields.ProjectIDLookupId = parseInt(projectId, 10);
   fields.RoleIDLookupId = parseInt(roleId, 10);
   fields.TalentPartner  = tpEmail || undefined;
-  fields.Yeare          = Number(weekEnding.slice(0, 4));
+  fields.Yeare          = weeklyYear(weekEnding);
   fields.WeekNumber     = getISOWeek(weekEnding);
   fields.WeekEndingDate = isoDate(weekEnding);
   WEEKLY_COUNT_FIELDS.forEach(f => {

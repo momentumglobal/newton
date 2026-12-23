@@ -110,7 +110,7 @@ async function run() {
     eq(wk[0].method, 'POST', 'create is a POST');
     const f = wk[0].fields;
     eq(f.Source, 'claude', 'Source');
-    eq(f.Yeare, Number(thisSunday.slice(0, 4)), 'Yeare read off the Sunday string');
+    eq(f.Yeare, Number(T.addDays(thisSunday, -3).slice(0, 4)), 'Yeare is the ISO week-year of the Sunday');
     ok(String(f.WeekEndingDate).startsWith(thisSunday), 'WeekEndingDate is the Sunday: ' + f.WeekEndingDate);
     eq([f.RoleIDLookupId, f.ProjectIDLookupId, f.Outreach, f.Hires, f.Responses, f.TalentPartner], [201, 101, 12, 1, 0, 'tp.one@mg.co'], 'values (uncounted = 0)');
     const allowedKeys = h.config.MCP.writeLists.WeeklyActivity.create;

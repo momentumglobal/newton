@@ -67,7 +67,7 @@ async function _weeklyFormContext(existingData, preselectedRoleId, preselectedPr
   const projectOptions = buildProjectOptionsHtml(selectableProjects, existingProjectId);
   const today = localDayISO();
   const defaultWeek = existingData?.WeekNumber || getISOWeek(today);
-  const defaultYear = existingData?.Year || new Date().getFullYear();
+  const defaultYear = existingData?.Year || weeklyYear(today);
   // If single project, pre-load TP's own roles immediately
   let preloadedRoleOptions = '';
   if (lockProject) {
@@ -209,18 +209,16 @@ async function loadTalentPartnersForWeekly(projectId, selectedEmail = null) {
 }
 function autoFillWeekYear(dateStr) {
   if (!dateStr) return;
-  document.getElementById('weekly-year').value = new Date(dateStr).getFullYear();
+  document.getElementById('weekly-year').value = weeklyYear(dateStr);
   document.getElementById('weekly-weeknum').value = getISOWeek(dateStr);
 }
 
 // Single consumer, this file only.
 // N-204: inverse of getISOWeek/getWeekEnding — given an ISO week number and a
-// calendar year, returns that week's Sunday as 'YYYY-MM-DD'. Same Sunday-
+// ISO week-year, returns that week's Sunday as 'YYYY-MM-DD'. Same Sunday-
 // boundary convention as getWeekEnding, same local-getter approach (no
 // toISOString — see the N-129 comment inside utils.js's getWeekEnding()).
-// Week 1/52/53 can resolve into an adjacent calendar year; the returned
-// string reflects the RESOLVED year, which callers must reconcile against
-// any displayed Year field themselves. Returns null for out-of-range input
+// Week 52/53's Sunday can fall in the next calendar year. Returns null for out-of-range input
 // rather than a garbage date.
 function weekEndingFromWeekNumber(year, weekNum) {
   if (!Number.isFinite(year) || !Number.isFinite(weekNum) || weekNum < 1 || weekNum > 53) {
@@ -239,9 +237,8 @@ function weekEndingFromWeekNumber(year, weekNum) {
 }
 
 // N-204: inverse of autoFillWeekYear. Week Number → Week Ending Date, using
-// the currently-displayed Year. If the resolved week's Sunday lands in a
-// different calendar year (week 1/52/53 edge cases), corrects the Year field
-// to match so the three fields never end up mismatched.
+// the currently-displayed Year, then Year and Week are re-read off that date so
+// the three fields never end up mismatched (week 53 typed in a 52-week year).
 function autoFillWeekEndingFromWeekNum(weekNumStr) {
   const weekNum = parseInt(weekNumStr, 10);
   if (!Number.isFinite(weekNum) || weekNum < 1 || weekNum > 53) return;
@@ -252,8 +249,7 @@ function autoFillWeekEndingFromWeekNum(weekNumStr) {
   if (!weekEnding) return;
   const dateField = document.querySelector('input[name="WeekEndingDate"]');
   if (dateField) dateField.value = weekEnding;
-  const resolvedYear = Number(weekEnding.slice(0, 4));
-  if (resolvedYear !== year) yearField.value = resolvedYear;
+  autoFillWeekYear(weekEnding);
 }
 // N-568: "this role / Talent Partner / week is already logged" — the message, plus a button that opens
 // the existing row's edit form when its id is known (a pre-check hit; a server refusal carries none).

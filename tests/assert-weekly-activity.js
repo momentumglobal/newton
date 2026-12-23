@@ -5,17 +5,53 @@
 
 ASSERTIONS.push(
   {
+    name: 'N-627 weeklyYear is the ISO week-year, so Yeare and WeekNumber agree at the year ends',
+    fn: function () {
+      [['2027-01-03', 2026, 53], ['2028-01-02', 2027, 52], ['2027-01-10', 2027, 1], ['2026-01-04', 2026, 1],
+       ['2027-01-01', 2026, 53], ['2026-12-30', 2026, 53]].forEach(function (c) {
+        var f = weeklyFields({ roleId: '7', weekEnding: c[0], counts: {}, now: 'T' });
+        _assertEqual([weeklyYear(c[0]), f.Yeare, f.WeekNumber], [c[1], c[1], c[2]], c[0]);
+      });
+      var fri = weekEndingDate(2026, 53);
+      _assertEqual([fri.getFullYear(), fri.getMonth(), fri.getDate()], [2027, 0, 1], 'blank-date fallback for 2026 week 53 lands in that week');
+    },
+  },
+  {
+    name: 'N-627 the form keeps date, Year and Week Number in step over week 53',
+    fn: function () {
+      if (typeof ALL_SOURCES === 'undefined') return;
+      var src = ALL_SOURCES['forms-weekly.js'];
+      _assertEqual(src.includes('existingData?.Year || weeklyYear(today)'), true, 'new entry defaults to the ISO week-year');
+      var from = src.indexOf('function autoFillWeekYear(');
+      var to = src.indexOf('// N-568: "this role', from);
+      var els = { year: { value: '2026' }, week: { value: '' }, date: { value: '' } };
+      var doc = {
+        getElementById: function (id) { return id === 'weekly-year' ? els.year : els.week; },
+        querySelector: function () { return els.date; },
+      };
+      var f = new Function('document', 'weeklyYear', 'getISOWeek', src.slice(from, to) +
+        'return { date: autoFillWeekYear, week: autoFillWeekEndingFromWeekNum };')(doc, weeklyYear, getISOWeek);
+      f.date('2027-01-03');
+      _assertEqual([String(els.year.value), String(els.week.value)], ['2026', '53'], 'date -> year, week');
+      f.week('53');
+      _assertEqual([els.date.value, String(els.year.value), String(els.week.value)], ['2027-01-03', '2026', '53'], 'week 53 -> date');
+      els.year.value = '2027';
+      f.week('53');
+      _assertEqual([els.date.value, String(els.year.value), String(els.week.value)], ['2028-01-09', '2028', '1'], 'week 53 in a 52-week year is the next week 1');
+    },
+  },
+  {
     name: 'N-548 AC1 weeklyFields golden parity: the exact field object the single-role form, the bulk grid and mobile quick-log built before the extraction, on boundary Sundays (BST start / end, year ends)',
     fn: function () {
       var counts = { Outreach: '12', Responses: 3, Screened: '', Submitted: undefined, Interview1: '2', Interview2Plus: '1', FinalInterview: 0, Offers: 'x', Hires: '1' };
       var now = '2026-11-27T09:00:00.000Z';
       // Expected values written out by hand from the old builders (forms-weekly.js submitWeeklyForm, bulk-activity.js
-      // _bulkFieldsFor; the mobile quick-log builder was retired in N-591): year off the day STRING, ISO week, parseInt(...)||0, write names.
+      // _bulkFieldsFor; the mobile quick-log builder was retired in N-591): ISO week-year off the day STRING (N-627), ISO week, parseInt(...)||0, write names.
       [
         ['2026-10-25', 2026, 43],   // BST ends
         ['2026-03-29', 2026, 13],   // BST starts
         ['2026-12-27', 2026, 52],
-        ['2027-01-03', 2027, 53],   // ISO week 53 of 2026 belongs to a 2027 Sunday: the year is the Sunday's year
+        ['2027-01-03', 2026, 53],   // N-627: week 53 of 2026 ends on a 2027 Sunday; the year follows the week number
       ].forEach(function (c) {
         var f = weeklyFields({ projectId: '5', roleId: '7', tpEmail: 'a@b.co', weekEnding: c[0], counts: counts, now: now });
         _assertEqual(f.Yeare, c[1], c[0] + ' Yeare');

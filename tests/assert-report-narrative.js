@@ -312,7 +312,7 @@ ASSERTIONS.push(
       });
       _assertEqual(compared, 25, 'cases compared');
       // positive control: the oracle really does see a difference when the numbers move
-      _assertEqual(_n550RefKpiStrip(I.roles, I.activity, 'quarter', I.placements, hcFull) === _n550RefKpiStrip(I.roles, [], 'quarter', I.placements, hcFull), false, 'control: the oracle is sensitive to the activity');
+      _assertEqual(_n550RefKpiStrip(I.roles, I.activity, 'year', I.placements, hcFull) === _n550RefKpiStrip(I.roles, [], 'year', I.placements, hcFull), false, 'control: the oracle is sensitive to the activity');
     },
   },
   {

@@ -172,6 +172,9 @@ async function run() {
     const all = await ad.read({ report: '1501' });
     if (covered(all)) ok(all.facts.byRole.rows.length >= 3, 'all roles when there is no filter: ' + all.facts.byRole.rows.length);
     const t2 = await boot('tp2');
+    // N-625: report 1501 is 'this_year', so add a row dated today; in early January the fixture's 1-12 week old rows are all last year
+    const tp2Row = t2.lists.WeeklyActivity.find(a => String(a.id) === '602');
+    t2.lists.WeeklyActivity.push(Object.assign({}, tp2Row, { id: '699', WeekEndingDate: T.localDay(new Date()) + 'T12:00:00Z' }));
     const own = await t2.read({ report: '1501' });
     ok(own.facts.byRole.rows.every(x => [202, 204].includes(x.roleId)), 'tp.two sees only their own roles: ' + JSON.stringify(own.facts.byRole.rows.map(x => x.roleId)));
     eq(own.facts.activityByTalentPartner.map(x => x.name), ['Tom Two'], 'only their own activity, by display name');

@@ -50,24 +50,7 @@ jobs:
         run: NEWTON_TZ=UTC node tests/run.js
       - name: Test — America/New_York (behind UTC — the N-130 class)
         run: NEWTON_TZ=America/New_York node tests/run.js
-
-  # N-625: the suite again on dates that have not happened yet. Warns only: nothing `needs` it
-  # and it is not a required check, so a failure months away never holds up a fix.
-  future-dates:
-    if: github.event_name != 'workflow_dispatch'
-    permissions:
-      contents: read
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v5
-      - name: Setup Node
-        uses: actions/setup-node@v5
-        with:
-          node-version: '24'
-      - name: Test on future dates
-        run: node tests/future-dates.js
-      # N-538: build and deploy are separate jobs (the standard Pages pattern), so
+  # N-538: build and deploy are separate jobs (the standard Pages pattern), so
   # the artifact upload finishes before deploy-pages looks for it. Hypothesis
   # fix for the intermittent "Found 0 artifact(s)" deploy fail (8 Oct, 20 Nov,
   # 26 Nov 2026); it was a back-to-back upload + deploy in one job before.
@@ -135,3 +118,20 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5
+
+  # N-625: the suite again on dates that have not happened yet. Warns only: nothing `needs` it
+  # and it is not a required check, so a failure months away never holds up a fix.
+  future-dates:
+    if: github.event_name != 'workflow_dispatch'
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Setup Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - name: Test on future dates
+        run: node tests/future-dates.js

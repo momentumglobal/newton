@@ -163,7 +163,7 @@ function _n550PanelInputs() {
     { id: 4, ProjectIDLookupId: 101, RoleTitle: 'Closed one', Stage: 'Closed', TalentPartner: 'b@x.co', OpenDate: _n550Iso(_n550Today(-90)) },
     { id: 5, ProjectIDLookupId: 101, RoleTitle: 'Old hold', Stage: 'On-hold', TalentPartner: 'b@x.co', OpenDate: _n550Iso(_n550Today(-90)) },
   ];
-  const wk = n => _n550Iso(_n550Today(-7 * n)) + 'T00:00:00Z';
+  const wk = n => _n550Iso(_n550Today(-7 * n)) + 'T12:00:00Z';
   const yw = n => ({ Year: _n550Today(-7 * n).getFullYear(), WeekNumber: getISOWeek(_n550Today(-7 * n)) });   // renderKPIStrip filters on Year / WeekNumber
   const activity = [
     { RoleIDLookupId: 1, WeekEndingDate: wk(0), ...yw(0), Outreach: 30, Responses: 6, Screened: 5, Submitted: 4, Interview1: 2, Interview2Plus: 1, FinalInterview: 0, Offers: 1, Hires: 1 },

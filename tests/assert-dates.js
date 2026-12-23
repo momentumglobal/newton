@@ -245,3 +245,52 @@ ASSERTIONS.push(
     },
   }
 );
+
+// N-626: KPI periods go by the week-ending Sunday. "Today" is pinned by swapping the global Date for
+// the length of one check, so these assert the same thing on every real date.
+function _n626On(y, m, d, fn) {
+  const Real = Date;
+  globalThis.Date = class extends Real {
+    constructor(...args) { if (args.length) super(...args); else super(y, m - 1, d, 10, 0, 0); }
+  };
+  try { return fn(); } finally { globalThis.Date = Real; }
+}
+// Which of month / quarter / year the row counts in.
+function _n626In(day, year, week) {
+  const row = { WeekEndingDate: day + 'T12:00:00Z', Year: year, WeekNumber: week };
+  return ['month', 'quarter', 'year'].filter(p => activityInKpiPeriod(row, p));
+}
+
+ASSERTIONS.push(
+  {
+    name: 'N-626 — week 53 counts in January, the month of its week-ending Sunday',
+    fn: function () {
+      _n626On(2027, 1, 5, () => _assertEqual(_n626In('2027-01-03', 2027, 53), ['month', 'quarter', 'year'], 'in Jan 2027'));
+      _n626On(2026, 12, 30, () => _assertEqual(_n626In('2027-01-03', 2027, 53), [], 'in Dec 2026'));
+    },
+  },
+  {
+    name: 'N-626 — month and quarter boundaries follow the date, not the week number',
+    fn: function () {
+      _n626On(2026, 2, 10, () => _assertEqual(_n626In('2026-02-01', 2026, 5), ['month', 'quarter', 'year'], 'week 5 is February'));
+      _n626On(2027, 3, 10, () => _assertEqual(_n626In('2027-04-04', 2027, 13), ['year'], 'week 13 2027 is not Q1'));
+      _n626On(2027, 4, 10, () => _assertEqual(_n626In('2027-04-04', 2027, 13), ['month', 'quarter', 'year'], 'week 13 2027 is April'));
+    },
+  },
+  {
+    name: 'N-626 — no week counts in both the current and the previous KPI period',
+    fn: function () {
+      _n626On(2027, 4, 10, () => {
+        ['month', 'quarter', 'year'].forEach(p => {
+          const prev = getDetailPeriodRange(getPreviousPeriod(p));
+          for (let w = 0; w < 110; w++) {
+            const day = new Date(Date.UTC(2026, 0, 4 + 7 * w, 12));
+            const row = { WeekEndingDate: day.toISOString(), Year: day.getUTCFullYear(), WeekNumber: getISOWeek(day) };
+            const both = activityInKpiPeriod(row, p) && day >= prev.start && day <= prev.end;
+            _assertEqual(both, false, p + ' ' + row.WeekEndingDate);
+          }
+        });
+      });
+    },
+  }
+);

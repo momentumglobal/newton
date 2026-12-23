@@ -19,6 +19,14 @@ permissions:
   pages: write
   id-token: write
 
+# Allow only one concurrent deployment, skipping runs queued between the run in-progress and latest queued.
+# However, do NOT cancel in-progress runs as we want to allow these production deployments to complete.
+# The whole run is queued, so an older push can't deploy after a newer one. N-625: each pull request
+# has its own group, so it neither waits for a deployment nor displaces a queued one.
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.ref) || 'pages' }}
+  cancel-in-progress: false
+
 jobs:
   # Blocks deploy on a failing calc assertion (N-095), and on a timezone
   # dependence in any of three zones (N-134).
@@ -97,12 +105,6 @@ jobs:
 
   deploy:
     needs: build
-    # One deployment at a time; runs queued between the one in progress and the latest are
-    # skipped, and a production deploy is never cancelled. On this job only (N-625), so pull
-    # request runs neither wait for it nor displace a pending one.
-    concurrency:
-      group: "pages"
-      cancel-in-progress: false
     # Job-level permissions REPLACE the top-level block for this job (they
     # don't merge) — pages/id-token must be repeated. No contents: this job
     # checks nothing out (N-220 removed the last-deploy tag push; N-538 moved
@@ -120,9 +122,10 @@ jobs:
         uses: actions/deploy-pages@v5
 
   # N-625: the suite again on dates that have not happened yet. Warns only: nothing `needs` it
-  # and it is not a required check, so a failure months away never holds up a fix.
+  # and it is not a required check, so a failure months away never holds up a fix. Pull requests
+  # only (every change reaches main through one), so it never keeps a deployment waiting.
   future-dates:
-    if: github.event_name != 'workflow_dispatch'
+    if: github.event_name == 'pull_request'
     permissions:
       contents: read
     runs-on: ubuntu-latest

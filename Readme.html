@@ -1856,6 +1856,15 @@ js/diag-buffer.js &rarr; js/frame-guard.js &rarr; js/theme-init.js &rarr; js/ven
 
       <div class="changelog-entry">
         <div class="changelog-date">December 2026</div>
+        <div class="changelog-title">KPI periods follow the week-ending date (N-626)</div>
+        <ul>
+          <li>Month, Quarter and Year KPIs now count a week by its week-ending Sunday, not its week number.</li>
+          <li>Week 53 (28 December 2026 to 3 January 2027) counts in January 2027. Before, it counted in no month or quarter.</li>
+        </ul>
+      </div>
+
+      <div class="changelog-entry">
+        <div class="changelog-date">December 2026</div>
         <div class="changelog-title">Tests no longer depend on today&rsquo;s date; pull requests (N-625)</div>
         <ul>
           <li>Three tests that would have failed from 1 January 2027, blocking every deploy, are fixed. No app code changed.</li>

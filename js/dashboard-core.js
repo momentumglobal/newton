@@ -4,14 +4,11 @@ let _dashPeriod       = 'quarter'; // KPI ribbon: 'month' | 'quarter' | 'year'
 let _dashDetailPeriod = 'this_month'; // Detail panels filter
 let _dashProjectId    = null;
 // ── KPI period helpers ────────────────────────────────────────────────
+// N-626: a week belongs to the month, quarter and year of its week-ending Sunday - the same
+// rule as the detail panels and the previous-period arrows. Never derive these from WeekNumber.
 function activityInKpiPeriod(a, period) {
-  const now = new Date();
-  const year = Number(a.Year), week = Number(a.WeekNumber);
-  const cy = now.getFullYear(), cm = now.getMonth();
-  if (period === 'month')   return year === cy && Math.floor((week - 1) / 4.33) === cm;
-  if (period === 'quarter') return year === cy && Math.floor((week - 1) / 13) === Math.floor(cm / 3);
-  if (period === 'year')    return year === cy;
-  return true;
+  if (period !== 'month' && period !== 'quarter' && period !== 'year') return true;
+  return activityInDetailPeriod(a, 'this_' + period);
 }
 // ── Detail period helpers ─────────────────────────────────────────────
 function getDetailPeriodRange(period) {
